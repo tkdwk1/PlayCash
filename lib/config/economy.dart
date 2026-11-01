@@ -23,6 +23,13 @@ class Economy {
   static const int goldenBoxMin = 50;
   static const int goldenBoxMax = 200;
 
+  // ── 팝업 광고 (일반 상자 개봉 시 확률 노출) ──
+  /// 일반 상자 개봉마다 팝업 광고가 뜰 확률
+  static const double popupAdChance = 0.2;
+
+  /// 팝업 광고 닫기(X) 버튼이 활성화되기까지의 시간(초)
+  static const int popupAdCloseDelaySeconds = 3;
+
   // ── 3.4 추가 보너스 ──
   /// n회 개봉마다 선택형 고단가 광고 제안
   static const int adOfferEvery = 5;
@@ -34,7 +41,7 @@ class Economy {
   static const int attendancePoints = 10;
   static const int streakForRouletteTicket = 7;
   static const List<int> rouletteRewards = [10, 30, 50, 100, 300, 1000];
-  static const List<int> rouletteWeights = [35, 30, 18, 10, 5, 2];
+  static const List<int> rouletteWeights = [55, 25, 10, 3, 2, 1];
 
   // ── 5.2 파티 부스터 ──
   static const int partyBoosterMultiplier = 2;

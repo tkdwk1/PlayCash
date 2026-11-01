@@ -26,13 +26,30 @@ Future<void> showBoxOpenDialog(BuildContext context, {required bool golden}) asy
     return;
   }
 
-  final r = s.openNormalBox();
-  await showDialog<void>(
-    context: context,
-    builder: (_) => _BoxRevealDialog(points: r.points, golden: false, goldenDropped: r.goldenDropped),
-  );
-  if (r.adOffered && context.mounted) {
-    await _showAdOffer(context);
+  while (context.mounted && s.normalBoxes > 0) {
+    final r = s.openNormalBox();
+    // 일반 상자 개봉 시 확률적으로 팝업 광고 먼저 노출
+    if (r.popupAd && context.mounted) {
+      await _showPopupAdDialog(context);
+      if (!context.mounted) return;
+    }
+
+    final openMore = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _BoxRevealDialog(
+        points: r.points,
+        golden: false,
+        goldenDropped: r.goldenDropped,
+        remainingBoxes: s.normalBoxes,
+      ),
+    );
+
+    if (r.adOffered && context.mounted) {
+      await _showAdOffer(context);
+    }
+
+    if (openMore != true) break;
   }
 }
 
@@ -41,11 +58,13 @@ class _BoxRevealDialog extends StatefulWidget {
     required this.points,
     required this.golden,
     this.goldenDropped = false,
+    this.remainingBoxes = 0,
   });
 
   final int points;
   final bool golden;
   final bool goldenDropped;
+  final int remainingBoxes;
 
   @override
   State<_BoxRevealDialog> createState() => _BoxRevealDialogState();
@@ -78,6 +97,8 @@ class _BoxRevealDialogState extends State<_BoxRevealDialog>
             final opened = _c.value >= 0.5;
             final t = ((_c.value - 0.5) * 2).clamp(0.0, 1.0);
             final count = (widget.points * Curves.easeOut.transform(t)).round();
+            final ready = _c.isCompleted;
+            final canOpenMore = !widget.golden && widget.remainingBoxes > 0;
             return Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -115,7 +136,7 @@ class _BoxRevealDialogState extends State<_BoxRevealDialog>
                   child: Text('+${fmtNum(count)} P',
                       style: const TextStyle(fontSize: 36, fontWeight: FontWeight.w900)),
                 ),
-                if (widget.goldenDropped && _c.isCompleted) ...[
+                if (widget.goldenDropped && ready) ...[
                   const SizedBox(height: 12),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -134,18 +155,188 @@ class _BoxRevealDialogState extends State<_BoxRevealDialog>
                     ),
                   ),
                 ],
-                const SizedBox(height: 20),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton(
-                    onPressed: _c.isCompleted ? () => Navigator.pop(context) : null,
-                    child: const Text('확인'),
+                if (!widget.golden) ...[
+                  const SizedBox(height: 8),
+                  Text('남은 상자 ${widget.remainingBoxes}개',
+                      style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                ],
+                const SizedBox(height: 18),
+                if (widget.golden)
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: ready ? () => Navigator.pop(context, false) : null,
+                      child: const Text('닫기'),
+                    ),
+                  )
+                else
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: ready ? () => Navigator.pop(context, false) : null,
+                          child: const Text('닫기'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        flex: 2,
+                        child: FilledButton.icon(
+                          onPressed: ready && canOpenMore
+                              ? () => Navigator.pop(context, true)
+                              : null,
+                          icon: const Icon(Icons.inventory_2, size: 18),
+                          label: Text(canOpenMore
+                              ? '하나 더 개봉 (${widget.remainingBoxes})'
+                              : '남은 상자 없음'),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
               ],
             );
           },
         ),
+      ),
+    );
+  }
+}
+
+/// 일반 상자 개봉 시 확률적으로 노출되는 팝업(전면) 광고
+Future<void> _showPopupAdDialog(BuildContext context) {
+  return showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => const _PopupAdDialog(),
+  );
+}
+
+class _PopupAdDialog extends StatefulWidget {
+  const _PopupAdDialog();
+
+  @override
+  State<_PopupAdDialog> createState() => _PopupAdDialogState();
+}
+
+class _PopupAdDialogState extends State<_PopupAdDialog> {
+  int _remain = Economy.popupAdCloseDelaySeconds;
+  Timer? _t;
+
+  static const _samples = [
+    ('게이밍 기어 특가전', '마우스·키보드·헤드셋 최대 40% 할인', Icons.headset_mic, AppColors.purple),
+    ('스팀 시즌 세일', '인기 FPS 타이틀 주말 한정 할인', Icons.sports_esports, AppColors.blue),
+    ('에너지 드링크 제로', '밤샘 스쿼드를 위한 무설탕 부스트', Icons.bolt, AppColors.teal),
+  ];
+
+  late final _ad = _samples[DateTime.now().millisecond % _samples.length];
+
+  @override
+  void initState() {
+    super.initState();
+    _t = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (_remain <= 1) t.cancel();
+      setState(() => _remain--);
+    });
+  }
+
+  @override
+  void dispose() {
+    _t?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final canClose = _remain <= 0;
+    final (title, sub, icon, color) = _ad;
+    return Dialog(
+      backgroundColor: AppColors.surface,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            height: 200,
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [color.withValues(alpha: 0.7), AppColors.surfaceHigh],
+              ),
+            ),
+            child: Stack(
+              children: [
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: Colors.black45,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: const Text('AD · 팝업 광고',
+                        style: TextStyle(fontSize: 10, color: Colors.white70)),
+                  ),
+                ),
+                Positioned(
+                  top: 0,
+                  right: 0,
+                  child: canClose
+                      ? IconButton.filled(
+                          style: IconButton.styleFrom(backgroundColor: Colors.black54),
+                          icon: const Icon(Icons.close, color: Colors.white, size: 18),
+                          onPressed: () => Navigator.pop(context),
+                        )
+                      : Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: Colors.black54,
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: Text('$_remain초',
+                              style: const TextStyle(fontSize: 12, color: Colors.white)),
+                        ),
+                ),
+                Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const SizedBox(height: 16),
+                      Icon(icon, size: 54, color: Colors.white),
+                      const SizedBox(height: 12),
+                      Text(title,
+                          style: const TextStyle(
+                              fontSize: 20, fontWeight: FontWeight.w900, color: Colors.white)),
+                      const SizedBox(height: 4),
+                      Text(sub,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(fontSize: 13, color: Colors.white70)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                const Expanded(
+                  child: Text('[데모] 일반 상자 개봉 시 확률 노출되는 팝업 광고',
+                      style: TextStyle(fontSize: 11, color: AppColors.textSecondary)),
+                ),
+                TextButton(
+                  onPressed: canClose ? () => Navigator.pop(context) : null,
+                  child: Text(canClose ? '닫기' : '$_remain초 후 닫기'),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

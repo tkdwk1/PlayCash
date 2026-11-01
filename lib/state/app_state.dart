@@ -13,10 +13,14 @@ class BoxOpenResult {
     required this.points,
     required this.goldenDropped,
     required this.adOffered,
+    required this.popupAd,
   });
 
   final int points;
   final bool goldenDropped;
+
+  /// 팝업 광고 노출 여부 (확률)
+  final bool popupAd;
 
   /// 3.4 선택형 고단가 광고 제안 여부
   final bool adOffered;
@@ -62,6 +66,7 @@ class AppState extends ChangeNotifier {
   int normalBoxes = 0;
   int goldenBoxes = 0;
   int openedCount = 0;
+  int popupAdsShown = 0;
   final List<RewardLog> logs = [];
 
   int get remainingDailyBoxes => max(0, Economy.dailyBoxCap - todayBoxesEarned);
@@ -149,11 +154,20 @@ class AppState extends ChangeNotifier {
     final pts = max(1, (raw * Economy.rewardRate).round());
     final golden = _rng.nextDouble() < Economy.goldenDropRate;
     if (golden) goldenBoxes++;
-    final offer = openedCount % Economy.adOfferEvery == 0 &&
+    final popup = _rng.nextDouble() < Economy.popupAdChance;
+    if (popup) popupAdsShown++;
+    // 팝업 광고가 뜬 회차에는 보너스 광고 제안을 생략해 광고가 연달아 뜨지 않게 함
+    final offer = !popup &&
+        openedCount % Economy.adOfferEvery == 0 &&
         _rng.nextDouble() < Economy.adOfferChance;
     _log('리워드 상자 개봉', pts, RewardSource.box);
     notifyListeners();
-    return BoxOpenResult(points: pts, goldenDropped: golden, adOffered: offer);
+    return BoxOpenResult(
+      points: pts,
+      goldenDropped: golden,
+      adOffered: offer,
+      popupAd: popup,
+    );
   }
 
   /// 광고 시청 완료 후 호출

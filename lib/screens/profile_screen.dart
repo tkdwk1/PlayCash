@@ -78,6 +78,7 @@ class ProfileScreen extends StatelessWidget {
                   _param('일반 상자 포인트', '${Economy.normalBoxMin}~${Economy.normalBoxMax}P'),
                   _param('황금상자 드롭률', '${(Economy.goldenDropRate * 100).round()}%'),
                   _param('황금상자 포인트', '${Economy.goldenBoxMin}~${Economy.goldenBoxMax}P'),
+                  _param('일반 상자 팝업 광고 확률', '${(Economy.popupAdChance * 100).round()}%'),
                   _param('보너스 광고 제안', '${Economy.adOfferEvery}회 개봉마다'),
                   _param('파티 부스터', 'x${Economy.partyBoosterMultiplier}'),
                   _param('최소 매치 시간', '${Economy.minMatchMinutes}분'),
