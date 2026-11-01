@@ -1,0 +1,20 @@
+name: steamcash
+description: "스팀캐시 - 게이머를 위한 실시간 보상형 컴패니언 앱 (프로토타입)"
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.6.0   # Flutter 3.27 이상 (Color.withValues 사용)
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true

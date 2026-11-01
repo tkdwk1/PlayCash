@@ -1,0 +1,44 @@
+import 'package:flutter/material.dart';
+
+import 'screens/main_shell.dart';
+import 'screens/onboarding_screen.dart';
+import 'state/app_state.dart';
+import 'theme/app_theme.dart';
+
+void main() {
+  runApp(SteamCashApp(state: AppState()));
+}
+
+class SteamCashApp extends StatelessWidget {
+  const SteamCashApp({super.key, required this.state});
+
+  final AppState state;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppScope(
+      state: state,
+      child: MaterialApp(
+        title: '스팀캐시',
+        debugShowCheckedModeBanner: false,
+        theme: buildTheme(),
+        home: const _Root(),
+      ),
+    );
+  }
+}
+
+class _Root extends StatelessWidget {
+  const _Root();
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.of(context);
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 400),
+      child: s.onboarded
+          ? const MainShell(key: ValueKey('main'))
+          : const OnboardingScreen(key: ValueKey('onboarding')),
+    );
+  }
+}
