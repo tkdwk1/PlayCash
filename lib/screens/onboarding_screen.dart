@@ -1,0 +1,421 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../state/app_state.dart';
+import '../theme/app_theme.dart';
+import '../widgets/common.dart';
+
+/// 가입 흐름: 본인인증(1인 1계정) → 스팀 로그인 → PUBG 닉네임 연결/소유 검증
+class OnboardingScreen extends StatefulWidget {
+  const OnboardingScreen({super.key});
+
+  @override
+  State<OnboardingScreen> createState() => _OnboardingScreenState();
+}
+
+class _OnboardingScreenState extends State<OnboardingScreen> {
+  int _step = 0; // 0 소개, 1 본인인증, 2 스팀, 3 PUBG
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.of(context);
+    final step = _step == 0
+        ? 0
+        : !s.phoneVerified
+            ? 1
+            : s.steamId == null
+                ? 2
+                : 3;
+
+    return Scaffold(
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (step > 0) _StepIndicator(current: step),
+              Expanded(
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 300),
+                  child: switch (step) {
+                    0 => _Intro(onStart: () => setState(() => _step = 1)),
+                    1 => const _PhoneStep(),
+                    2 => const _SteamStep(),
+                    _ => const _PubgStep(),
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _StepIndicator extends StatelessWidget {
+  const _StepIndicator({required this.current});
+
+  final int current;
+
+  @override
+  Widget build(BuildContext context) {
+    const labels = ['본인인증', '스팀 로그인', 'PUBG 연결'];
+    const colors = [AppColors.coral, AppColors.blue, AppColors.orange];
+    return Row(
+      children: List.generate(3, (i) {
+        final active = i + 1 <= current;
+        return Expanded(
+          child: Padding(
+            padding: EdgeInsets.only(right: i < 2 ? 6 : 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 300),
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: active ? colors[i] : AppColors.border,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(labels[i],
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: active ? AppColors.textPrimary : AppColors.textSecondary,
+                      fontWeight: FontWeight.w600,
+                    )),
+              ],
+            ),
+          ),
+        );
+      }),
+    );
+  }
+}
+
+class _Intro extends StatelessWidget {
+  const _Intro({required this.onStart});
+
+  final VoidCallback onStart;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Spacer(),
+        Container(
+          width: 80,
+          height: 80,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [AppColors.blue, AppColors.purple],
+            ),
+            borderRadius: BorderRadius.circular(22),
+          ),
+          child: const Icon(Icons.redeem, size: 42, color: Colors.white),
+        ),
+        const SizedBox(height: 24),
+        const Text('스팀캐시',
+            style: TextStyle(fontSize: 34, fontWeight: FontWeight.w900)),
+        const SizedBox(height: 12),
+        const Text(
+          '보상을 위해 게임을 하는 게 아닌,\n게임을 즐기다 보니 보상이 얹힌다.',
+          style: TextStyle(fontSize: 17, height: 1.5, color: AppColors.textSecondary),
+        ),
+        const SizedBox(height: 32),
+        const _Feature(icon: Icons.sports_esports, color: AppColors.orange,
+            text: '배틀그라운드 매치를 자동으로 감지해 상자 지급'),
+        const _Feature(icon: Icons.inventory_2, color: AppColors.gold,
+            text: '상자를 열어 포인트 획득, 확률로 황금상자까지'),
+        const _Feature(icon: Icons.groups, color: AppColors.teal,
+            text: '파티를 맺고 함께 플레이하면 시간 보상 부스터'),
+        const _Feature(icon: Icons.card_giftcard, color: AppColors.coral,
+            text: '모은 포인트로 상품권 교환'),
+        const Spacer(),
+        FilledButton(onPressed: onStart, child: const Text('시작하기')),
+      ],
+    );
+  }
+}
+
+class _Feature extends StatelessWidget {
+  const _Feature({required this.icon, required this.color, required this.text});
+
+  final IconData icon;
+  final Color color;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.15),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, color: color, size: 20),
+          ),
+          const SizedBox(width: 12),
+          Expanded(child: Text(text, style: const TextStyle(fontSize: 14))),
+        ],
+      ),
+    );
+  }
+}
+
+// ── 1. 본인인증 ──
+class _PhoneStep extends StatefulWidget {
+  const _PhoneStep();
+
+  @override
+  State<_PhoneStep> createState() => _PhoneStepState();
+}
+
+class _PhoneStepState extends State<_PhoneStep> {
+  final _name = TextEditingController();
+  final _phone = TextEditingController();
+  final _code = TextEditingController();
+  bool _sent = false;
+  int _remain = 0;
+  Timer? _timer;
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _name.dispose();
+    _phone.dispose();
+    _code.dispose();
+    super.dispose();
+  }
+
+  void _send() {
+    if (_name.text.trim().isEmpty || _phone.text.trim().length < 10) {
+      showSnack(context, '이름과 휴대폰 번호를 정확히 입력해주세요');
+      return;
+    }
+    setState(() {
+      _sent = true;
+      _remain = 180;
+    });
+    _timer?.cancel();
+    _timer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (_remain <= 0) return t.cancel();
+      setState(() => _remain--);
+    });
+    showSnack(context, '[데모] 인증번호는 123456 입니다');
+  }
+
+  void _verify() {
+    if (_code.text != '123456') {
+      showSnack(context, '인증번호가 일치하지 않습니다');
+      return;
+    }
+    AppScope.read(context).verifyPhone(
+      name: _name.text.trim(),
+      phoneNumber: _phone.text.trim(),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.only(top: 32),
+      children: [
+        const Text('본인인증',
+            style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900)),
+        const SizedBox(height: 8),
+        const Text('스팀캐시는 1인 1계정 원칙으로 운영됩니다.\n(실서비스: KCB 등 본인인증 모듈 연동)',
+            style: TextStyle(color: AppColors.textSecondary, height: 1.5)),
+        const SizedBox(height: 28),
+        TextField(
+          controller: _name,
+          decoration: const InputDecoration(labelText: '이름'),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _phone,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(labelText: '휴대폰 번호', hintText: '01012345678'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            SizedBox(
+              height: 56,
+              child: OutlinedButton(
+                onPressed: _send,
+                child: Text(_sent ? '재전송' : '인증요청'),
+              ),
+            ),
+          ],
+        ),
+        if (_sent) ...[
+          const SizedBox(height: 12),
+          TextField(
+            controller: _code,
+            keyboardType: TextInputType.number,
+            maxLength: 6,
+            decoration: InputDecoration(
+              labelText: '인증번호 6자리',
+              suffixText: '${_remain ~/ 60}:${(_remain % 60).toString().padLeft(2, '0')}',
+              counterText: '',
+            ),
+          ),
+          const SizedBox(height: 24),
+          FilledButton(onPressed: _verify, child: const Text('인증 완료')),
+        ],
+      ],
+    );
+  }
+}
+
+// ── 2. 스팀 로그인 ──
+class _SteamStep extends StatefulWidget {
+  const _SteamStep();
+
+  @override
+  State<_SteamStep> createState() => _SteamStepState();
+}
+
+class _SteamStepState extends State<_SteamStep> {
+  bool _loading = false;
+
+  Future<void> _login() async {
+    setState(() => _loading = true);
+    await AppScope.read(context).linkSteam();
+    if (mounted) setState(() => _loading = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 32),
+        const Text('스팀 계정 연결',
+            style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900)),
+        const SizedBox(height: 8),
+        const Text(
+          '하나의 스팀 계정은 하나의 스팀캐시 ID에만 연결할 수 있어요.\n비밀번호는 스팀캐시에 저장되지 않습니다.',
+          style: TextStyle(color: AppColors.textSecondary, height: 1.5),
+        ),
+        const Spacer(),
+        const Icon(Icons.link, size: 72, color: AppColors.blue),
+        const Spacer(),
+        FilledButton.icon(
+          style: FilledButton.styleFrom(backgroundColor: const Color(0xFF1B2838)),
+          onPressed: _loading ? null : _login,
+          icon: _loading
+              ? const SizedBox(
+                  width: 18, height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2))
+              : const Icon(Icons.videogame_asset, color: Colors.white),
+          label: Text(_loading ? '스팀 로그인 중...' : 'Steam으로 로그인',
+              style: const TextStyle(color: Colors.white)),
+        ),
+        const SizedBox(height: 8),
+        const Text('[데모] 실제 서비스에서는 Steam OpenID 2.0 웹 로그인으로 연결됩니다.',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 11, color: AppColors.textSecondary)),
+      ],
+    );
+  }
+}
+
+// ── 3. PUBG 닉네임 ──
+class _PubgStep extends StatefulWidget {
+  const _PubgStep();
+
+  @override
+  State<_PubgStep> createState() => _PubgStepState();
+}
+
+class _PubgStepState extends State<_PubgStep> {
+  final _nick = TextEditingController();
+  bool _loading = false;
+
+  @override
+  void dispose() {
+    _nick.dispose();
+    super.dispose();
+  }
+
+  Future<void> _verify() async {
+    setState(() => _loading = true);
+    final ok = await AppScope.read(context).verifyPubgNickname(_nick.text);
+    if (!mounted) return;
+    setState(() => _loading = false);
+    if (!ok) showSnack(context, '닉네임을 확인할 수 없습니다 (3자 이상)');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.of(context);
+    return ListView(
+      padding: const EdgeInsets.only(top: 32),
+      children: [
+        const Text('배틀그라운드 연결',
+            style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900)),
+        const SizedBox(height: 8),
+        const Text('PUBG 인게임 닉네임을 입력해주세요.',
+            style: TextStyle(color: AppColors.textSecondary)),
+        const SizedBox(height: 20),
+        AccentCard(
+          color: AppColors.blue,
+          child: Row(
+            children: [
+              const Icon(Icons.check_circle, color: AppColors.teal),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Steam 연결됨 · ${s.steamName}',
+                        style: const TextStyle(fontWeight: FontWeight.w700)),
+                    Text('SteamID ${s.steamId}',
+                        style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        TextField(
+          controller: _nick,
+          decoration: const InputDecoration(
+            labelText: 'PUBG 닉네임',
+            prefixIcon: Icon(Icons.person_search),
+          ),
+        ),
+        const SizedBox(height: 16),
+        const AccentCard(
+          color: AppColors.orange,
+          child: Text(
+            '2단계 자동 소유 검증 (타인 닉네임 도용 방지)\n'
+            '① 즉시 검증: 연동된 Steam의 최근 2주 PUBG 플레이 시간과 입력한 닉네임의 최근 14일 매치 생존시간을 대조해 즉시 연결합니다.\n'
+            '② 자동 확정: 가입 후 평소처럼 첫 매치를 플레이하면 Steam 실행 기록과 PUBG 매치 생성 시각을 백그라운드에서 교차 검증해 정식 인증됩니다.',
+            style: TextStyle(fontSize: 12.5, height: 1.5, color: AppColors.textSecondary),
+          ),
+        ),
+        const SizedBox(height: 24),
+        FilledButton(
+          onPressed: _loading ? null : _verify,
+          child: Text(_loading ? '검증 중...' : '연결하고 시작하기'),
+        ),
+      ],
+    );
+  }
+}

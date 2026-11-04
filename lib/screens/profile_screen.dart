@@ -1,0 +1,155 @@
+import 'package:flutter/material.dart';
+
+import '../config/economy.dart';
+import '../state/app_state.dart';
+import '../theme/app_theme.dart';
+import '../widgets/common.dart';
+
+class ProfileScreen extends StatelessWidget {
+  const ProfileScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.of(context);
+    return Scaffold(
+      appBar: AppBar(title: const Text('내 정보')),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+        children: [
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  const CircleAvatar(
+                    radius: 28,
+                    backgroundColor: AppColors.purple,
+                    child: Icon(Icons.person, color: Colors.white, size: 30),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(s.userName ?? '',
+                            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                        Text(_maskPhone(s.phone ?? ''),
+                            style: const TextStyle(color: AppColors.textSecondary)),
+                      ],
+                    ),
+                  ),
+                  const TagChip('본인인증 완료', color: AppColors.teal),
+                ],
+              ),
+            ),
+          ),
+          const SectionTitle('연결된 계정 (배틀그라운드 집중)'),
+          _LinkedTile(
+            icon: Icons.videogame_asset,
+            color: AppColors.blue,
+            title: 'Steam (OpenID 2.0)',
+            subtitle: '${s.steamName} · ${s.steamId}',
+            badgeText: '연동됨',
+            badgeColor: AppColors.teal,
+          ),
+          const SizedBox(height: 8),
+          _LinkedTile(
+            icon: Icons.sports_esports,
+            color: AppColors.orange,
+            title: 'PUBG: BATTLEGROUNDS',
+            subtitle: s.firstMatchCrossChecked
+                ? '${s.pubgNickname ?? ''} · 1·2단계 매치 교차검증 완료'
+                : '${s.pubgNickname ?? ''} · 1단계 플레이시간 대조 완료 (첫 매치 시 정식 확정)',
+            badgeText: s.firstMatchCrossChecked ? '정식 인증' : '1차 인증',
+            badgeColor: s.firstMatchCrossChecked ? AppColors.teal : AppColors.gold,
+          ),
+          const SectionTitle('이코노미 파라미터 (흑자 개편안)'),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                children: [
+                  _param('시간 보상 일일 한도', '${Economy.dailyBoxCap}개 (생존 ${Economy.minutesPerBox}분당 1개)'),
+                  _param('일일 미션 8종 상자', '총 ${Economy.dailyMissionTotalBoxes}개'),
+                  _param('일반 상자 포인트', '${Economy.normalBoxMin}~${Economy.normalBoxMax}P (평균 2.5P)'),
+                  _param('일반 상자 팝업 광고 확률', '${(Economy.popupAdChance * 100).round()}%'),
+                  _param('선택형 보너스 광고 제안', '매 개봉 시 ${(Economy.adOfferChance * 100).round()}% (+${Economy.adOfferReward}P)'),
+                  _param('황금상자 드롭률 · 포인트', '${(Economy.goldenDropRate * 100).round()}% · ${Economy.goldenBoxMin}~${Economy.goldenBoxMax}P'),
+                  _param('일일 출석 룰렛', '${Economy.dailyRouletteRewards.first}~${fmtNum(Economy.dailyRouletteRewards.last)}P (평균 4.46P)'),
+                  _param('특별 룰렛 티켓 드롭', '연속 ${Economy.minStreakForSpecialTicket}일+ 시 ${(Economy.specialTicketDropRate * 100).round()}% 확률'),
+                  _param('특별 룰렛 포인트', '${Economy.specialRouletteRewards.first}~${fmtNum(Economy.specialRouletteRewards.last)}P (평균 19.64P)'),
+                  _param('파티 부스터', 'x${Economy.partyBoosterMultiplier}'),
+                  _param('최소 생존 시간', '${Economy.minMatchMinutes}분'),
+                  _param('보상율', '${(Economy.rewardRate * 100).round()}%'),
+                ],
+              ),
+            ),
+          ),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(4, 6, 4, 0),
+            child: Text('lib/config/economy.dart 에서 수정할 수 있어요.',
+                style: TextStyle(fontSize: 11, color: AppColors.textSecondary)),
+          ),
+          const SectionTitle('데모 도구'),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              OutlinedButton(onPressed: () => s.debugAddBoxes(5), child: const Text('상자 +5')),
+              OutlinedButton(onPressed: s.debugCompleteAllMissions, child: const Text('일일 미션 전체 달성')),
+              OutlinedButton(onPressed: () => s.debugAddPoints(5000), child: const Text('포인트 +5,000')),
+              OutlinedButton(onPressed: s.debugSetStreak3, child: const Text('연속출석 3일 세팅')),
+              OutlinedButton(onPressed: s.debugGiveTicket, child: const Text('특별 티켓 +1')),
+              OutlinedButton(onPressed: s.debugResetDaily, child: const Text('하루 경과')),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  static String _maskPhone(String p) =>
+      p.length < 8 ? p : '${p.substring(0, 3)}-****-${p.substring(p.length - 4)}';
+
+  Widget _param(String k, String v) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        child: Row(
+          children: [
+            Text(k, style: const TextStyle(color: AppColors.textSecondary)),
+            const Spacer(),
+            Text(v, style: const TextStyle(fontWeight: FontWeight.w700)),
+          ],
+        ),
+      );
+}
+
+class _LinkedTile extends StatelessWidget {
+  const _LinkedTile({
+    required this.icon,
+    required this.color,
+    required this.title,
+    required this.subtitle,
+    required this.badgeText,
+    required this.badgeColor,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String title;
+  final String subtitle;
+  final String badgeText;
+  final Color badgeColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: ListTile(
+        leading: Icon(icon, color: color),
+        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+        subtitle: Text(subtitle,
+            style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+        trailing: TagChip(badgeText, color: badgeColor),
+      ),
+    );
+  }
+}
