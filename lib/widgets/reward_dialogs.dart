@@ -12,11 +12,17 @@ import '../utils/format.dart';
 // 상자 개봉 연출
 // ════════════════════════════════════════
 
-Future<void> showBoxOpenDialog(BuildContext context, {required bool golden}) async {
+Future<void> showBoxOpenDialog(
+  BuildContext context, {
+  required bool golden,
+}) async {
   final s = AppScope.read(context);
   if (golden) {
-    final watched = await showRewardedAd(context,
-        seconds: Economy.goldenAdSeconds, title: '황금상자 개봉 광고');
+    final watched = await showRewardedAd(
+      context,
+      seconds: Economy.goldenAdSeconds,
+      title: '황금상자 개봉 광고',
+    );
     if (!watched || !context.mounted) return;
     final pts = s.openGoldenBox();
     await showDialog<void>(
@@ -34,6 +40,7 @@ Future<void> showBoxOpenDialog(BuildContext context, {required bool golden}) asy
       if (!context.mounted) return;
     }
 
+    if (!context.mounted) return;
     final openMore = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
@@ -73,8 +80,9 @@ class _BoxRevealDialog extends StatefulWidget {
 class _BoxRevealDialogState extends State<_BoxRevealDialog>
     with SingleTickerProviderStateMixin {
   late final _c = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 1400))
-    ..forward();
+    vsync: this,
+    duration: const Duration(milliseconds: 1400),
+  )..forward();
 
   @override
   void dispose() {
@@ -93,7 +101,9 @@ class _BoxRevealDialogState extends State<_BoxRevealDialog>
         child: AnimatedBuilder(
           animation: _c,
           builder: (context, _) {
-            final shake = _c.value < 0.5 ? sin(_c.value * 60) * 0.12 * (1 - _c.value * 2) : 0.0;
+            final shake = _c.value < 0.5
+                ? sin(_c.value * 60) * 0.12 * (1 - _c.value * 2)
+                : 0.0;
             final opened = _c.value >= 0.5;
             final t = ((_c.value - 0.5) * 2).clamp(0.0, 1.0);
             final count = (widget.points * Curves.easeOut.transform(t)).round();
@@ -102,8 +112,10 @@ class _BoxRevealDialogState extends State<_BoxRevealDialog>
             return Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(widget.golden ? '황금상자' : '리워드 상자',
-                    style: TextStyle(color: color, fontWeight: FontWeight.w800)),
+                Text(
+                  widget.golden ? '황금상자' : '리워드 상자',
+                  style: TextStyle(color: color, fontWeight: FontWeight.w800),
+                ),
                 const SizedBox(height: 20),
                 SizedBox(
                   height: 120,
@@ -116,7 +128,9 @@ class _BoxRevealDialogState extends State<_BoxRevealDialog>
                           height: 120 * t + 20,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: color.withValues(alpha: 0.25 * (1 - t) + 0.05),
+                            color: color.withValues(
+                              alpha: 0.25 * (1 - t) + 0.05,
+                            ),
                           ),
                         ),
                       Transform.rotate(
@@ -133,13 +147,21 @@ class _BoxRevealDialogState extends State<_BoxRevealDialog>
                 const SizedBox(height: 12),
                 Opacity(
                   opacity: opened ? 1 : 0,
-                  child: Text('+${fmtNum(count)} P',
-                      style: const TextStyle(fontSize: 36, fontWeight: FontWeight.w900)),
+                  child: Text(
+                    '+${fmtNum(count)} P',
+                    style: const TextStyle(
+                      fontSize: 36,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
                 ),
                 if (widget.goldenDropped && ready) ...[
                   const SizedBox(height: 12),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
                     decoration: BoxDecoration(
                       color: AppColors.gold.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(10),
@@ -149,23 +171,35 @@ class _BoxRevealDialogState extends State<_BoxRevealDialog>
                       children: [
                         Icon(Icons.star, color: AppColors.gold, size: 18),
                         SizedBox(width: 6),
-                        Text('황금상자 드롭!',
-                            style: TextStyle(color: AppColors.gold, fontWeight: FontWeight.w800)),
+                        Text(
+                          '황금상자 드롭!',
+                          style: TextStyle(
+                            color: AppColors.gold,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
                       ],
                     ),
                   ),
                 ],
                 if (!widget.golden) ...[
                   const SizedBox(height: 8),
-                  Text('남은 상자 ${widget.remainingBoxes}개',
-                      style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                  Text(
+                    '남은 상자 ${widget.remainingBoxes}개',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
                 ],
                 const SizedBox(height: 18),
                 if (widget.golden)
                   SizedBox(
                     width: double.infinity,
                     child: FilledButton(
-                      onPressed: ready ? () => Navigator.pop(context, false) : null,
+                      onPressed: ready
+                          ? () => Navigator.pop(context, false)
+                          : null,
                       child: const Text('닫기'),
                     ),
                   )
@@ -174,7 +208,9 @@ class _BoxRevealDialogState extends State<_BoxRevealDialog>
                     children: [
                       Expanded(
                         child: OutlinedButton(
-                          onPressed: ready ? () => Navigator.pop(context, false) : null,
+                          onPressed: ready
+                              ? () => Navigator.pop(context, false)
+                              : null,
                           child: const Text('닫기'),
                         ),
                       ),
@@ -186,9 +222,11 @@ class _BoxRevealDialogState extends State<_BoxRevealDialog>
                               ? () => Navigator.pop(context, true)
                               : null,
                           icon: const Icon(Icons.inventory_2, size: 18),
-                          label: Text(canOpenMore
-                              ? '하나 더 개봉 (${widget.remainingBoxes})'
-                              : '남은 상자 없음'),
+                          label: Text(
+                            canOpenMore
+                                ? '하나 더 개봉 (${widget.remainingBoxes})'
+                                : '남은 상자 없음',
+                          ),
                         ),
                       ),
                     ],
@@ -223,7 +261,12 @@ class _PopupAdDialogState extends State<_PopupAdDialog> {
   Timer? _t;
 
   static const _samples = [
-    ('게이밍 기어 특가전', '마우스·키보드·헤드셋 최대 40% 할인', Icons.headset_mic, AppColors.purple),
+    (
+      '게이밍 기어 특가전',
+      '마우스·키보드·헤드셋 최대 40% 할인',
+      Icons.headset_mic,
+      AppColors.purple,
+    ),
     ('스팀 시즌 세일', '인기 FPS 타이틀 주말 한정 할인', Icons.sports_esports, AppColors.blue),
     ('에너지 드링크 제로', '밤샘 스쿼드를 위한 무설탕 부스트', Icons.bolt, AppColors.teal),
   ];
@@ -273,13 +316,18 @@ class _PopupAdDialogState extends State<_PopupAdDialog> {
                   top: 0,
                   left: 0,
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
                     decoration: BoxDecoration(
                       color: Colors.black45,
                       borderRadius: BorderRadius.circular(6),
                     ),
-                    child: const Text('AD · 팝업 광고',
-                        style: TextStyle(fontSize: 10, color: Colors.white70)),
+                    child: const Text(
+                      'AD · 팝업 광고',
+                      style: TextStyle(fontSize: 10, color: Colors.white70),
+                    ),
                   ),
                 ),
                 Positioned(
@@ -287,18 +335,32 @@ class _PopupAdDialogState extends State<_PopupAdDialog> {
                   right: 0,
                   child: canClose
                       ? IconButton.filled(
-                          style: IconButton.styleFrom(backgroundColor: Colors.black54),
-                          icon: const Icon(Icons.close, color: Colors.white, size: 18),
+                          style: IconButton.styleFrom(
+                            backgroundColor: Colors.black54,
+                          ),
+                          icon: const Icon(
+                            Icons.close,
+                            color: Colors.white,
+                            size: 18,
+                          ),
                           onPressed: () => Navigator.pop(context),
                         )
                       : Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
                           decoration: BoxDecoration(
                             color: Colors.black54,
                             borderRadius: BorderRadius.circular(16),
                           ),
-                          child: Text('$_remain초',
-                              style: const TextStyle(fontSize: 12, color: Colors.white)),
+                          child: Text(
+                            '$_remain초',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: Colors.white,
+                            ),
+                          ),
                         ),
                 ),
                 Center(
@@ -308,13 +370,23 @@ class _PopupAdDialogState extends State<_PopupAdDialog> {
                       const SizedBox(height: 16),
                       Icon(icon, size: 54, color: Colors.white),
                       const SizedBox(height: 12),
-                      Text(title,
-                          style: const TextStyle(
-                              fontSize: 20, fontWeight: FontWeight.w900, color: Colors.white)),
+                      Text(
+                        title,
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w900,
+                          color: Colors.white,
+                        ),
+                      ),
                       const SizedBox(height: 4),
-                      Text(sub,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(fontSize: 13, color: Colors.white70)),
+                      Text(
+                        sub,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: Colors.white70,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -326,8 +398,13 @@ class _PopupAdDialogState extends State<_PopupAdDialog> {
             child: Row(
               children: [
                 const Expanded(
-                  child: Text('[데모] 일반 상자 개봉 시 확률 노출되는 팝업 광고',
-                      style: TextStyle(fontSize: 11, color: AppColors.textSecondary)),
+                  child: Text(
+                    '[데모] 일반 상자 개봉 시 확률 노출되는 팝업 광고',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
                 ),
                 TextButton(
                   onPressed: canClose ? () => Navigator.pop(context) : null,
@@ -345,32 +422,53 @@ class _PopupAdDialogState extends State<_PopupAdDialog> {
 Future<void> _showAdOffer(BuildContext context) async {
   final accept = await showModalBottomSheet<bool>(
     context: context,
+    useSafeArea: true,
     backgroundColor: AppColors.surface,
-    builder: (ctx) => Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Icon(Icons.local_fire_department, color: AppColors.orange, size: 40),
-          const SizedBox(height: 12),
-          Text('보너스 찬스! 광고 보고 +${Economy.adOfferReward}P',
+    builder: (ctx) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 24, 24, 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Icon(
+              Icons.local_fire_department,
+              color: AppColors.orange,
+              size: 40,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              '보너스 찬스! 광고 보고 +${Economy.adOfferReward}P',
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 6),
-          const Text('원하실 때만 시청하세요. 건너뛰어도 불이익은 없어요.',
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              '원하실 때만 시청하세요. 건너뛰어도 불이익은 없어요.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: AppColors.textSecondary)),
-          const SizedBox(height: 20),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('광고 보기')),
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('다음에')),
-        ],
+              style: TextStyle(color: AppColors.textSecondary),
+            ),
+            const SizedBox(height: 20),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('광고 보기'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('다음에'),
+            ),
+          ],
+        ),
       ),
     ),
   );
   if (accept != true || !context.mounted) return;
   final s = AppScope.read(context);
-  final ok = await showRewardedAd(context, seconds: Economy.bonusAdSeconds, title: '보너스 광고');
+  final ok = await showRewardedAd(
+    context,
+    seconds: Economy.bonusAdSeconds,
+    title: '보너스 광고',
+  );
   if (ok) s.claimAdOffer();
 }
 
@@ -378,8 +476,11 @@ Future<void> _showAdOffer(BuildContext context) async {
 // 보상형 광고 (목업) - 실제: google_mobile_ads RewardedAd
 // ════════════════════════════════════════
 
-Future<bool> showRewardedAd(BuildContext context,
-    {required int seconds, required String title}) async {
+Future<bool> showRewardedAd(
+  BuildContext context, {
+  required int seconds,
+  required String title,
+}) async {
   final r = await Navigator.of(context).push<bool>(
     MaterialPageRoute(
       fullscreenDialog: true,
@@ -430,12 +531,21 @@ class _FakeAdPageState extends State<_FakeAdPage> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.play_circle_outline, size: 96, color: Colors.white24),
+                  const Icon(
+                    Icons.play_circle_outline,
+                    size: 96,
+                    color: Colors.white24,
+                  ),
                   const SizedBox(height: 16),
-                  Text(widget.title, style: const TextStyle(color: Colors.white54)),
+                  Text(
+                    widget.title,
+                    style: const TextStyle(color: Colors.white54),
+                  ),
                   const SizedBox(height: 4),
-                  const Text('[데모] 보상형 동영상 광고 영역',
-                      style: TextStyle(color: Colors.white30, fontSize: 12)),
+                  const Text(
+                    '[데모] 보상형 동영상 광고 영역',
+                    style: TextStyle(color: Colors.white30, fontSize: 12),
+                  ),
                   const SizedBox(height: 24),
                   SizedBox(
                     width: 220,
@@ -458,13 +568,18 @@ class _FakeAdPageState extends State<_FakeAdPage> {
                       label: const Text('보상 받기'),
                     )
                   : Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
                       decoration: BoxDecoration(
                         color: Colors.white12,
                         borderRadius: BorderRadius.circular(20),
                       ),
-                      child: Text('$_remain초 후 보상',
-                          style: const TextStyle(color: Colors.white)),
+                      child: Text(
+                        '$_remain초 후 보상',
+                        style: const TextStyle(color: Colors.white),
+                      ),
                     ),
             ),
             Positioned(
@@ -513,15 +628,22 @@ class _RouletteDialog extends StatefulWidget {
 
 class _RouletteDialogState extends State<_RouletteDialog>
     with SingleTickerProviderStateMixin {
-  late final _c = AnimationController(vsync: this, duration: const Duration(seconds: 4));
+  late final _c = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 4),
+  );
   Animation<double>? _angle;
   int? _result;
   DailyAttendanceSpinResult? _attendanceResult;
   bool _spinning = false;
 
   static const _colors = [
-    AppColors.blue, AppColors.purple, AppColors.teal,
-    AppColors.orange, AppColors.coral, AppColors.gold,
+    AppColors.blue,
+    AppColors.purple,
+    AppColors.teal,
+    AppColors.orange,
+    AppColors.coral,
+    AppColors.gold,
   ];
 
   List<int> get _rewards => widget.isSpecial
@@ -550,8 +672,10 @@ class _RouletteDialogState extends State<_RouletteDialog>
     final seg = 2 * pi / n;
     // 포인터는 상단(-pi/2). idx 세그먼트 중앙이 상단에 오도록 회전
     final target = 2 * pi * 6 - (idx * seg + seg / 2);
-    _angle = Tween<double>(begin: 0, end: target)
-        .animate(CurvedAnimation(parent: _c, curve: Curves.easeOutCubic));
+    _angle = Tween<double>(
+      begin: 0,
+      end: target,
+    ).animate(CurvedAnimation(parent: _c, curve: Curves.easeOutCubic));
     setState(() => _spinning = true);
     _c.forward(from: 0).then((_) {
       if (widget.isSpecial) {
@@ -583,12 +707,20 @@ class _RouletteDialogState extends State<_RouletteDialog>
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(title,
-                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+            Text(
+              title,
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
+            ),
             const SizedBox(height: 6),
-            Text(sub,
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary, height: 1.4)),
+            Text(
+              sub,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 11.5,
+                color: AppColors.textSecondary,
+                height: 1.4,
+              ),
+            ),
             const SizedBox(height: 16),
             SizedBox(
               width: 240,
@@ -609,22 +741,40 @@ class _RouletteDialogState extends State<_RouletteDialog>
                       ),
                     ),
                   ),
-                  const Icon(Icons.arrow_drop_down, size: 48, color: Colors.white),
+                  const Icon(
+                    Icons.arrow_drop_down,
+                    size: 48,
+                    color: Colors.white,
+                  ),
                 ],
               ),
             ),
             const SizedBox(height: 16),
             if (_result != null) ...[
-              Text('+${fmtNum(_rewards[_result!])} P 당첨!',
-                  style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: AppColors.gold)),
+              Text(
+                '+${fmtNum(_rewards[_result!])} P 당첨!',
+                style: const TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w900,
+                  color: AppColors.gold,
+                ),
+              ),
               if (_attendanceResult != null) ...[
                 const SizedBox(height: 6),
-                Text('연속 ${_attendanceResult!.streak}일 출석 달성!',
-                    style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                Text(
+                  '연속 ${_attendanceResult!.streak}일 출석 달성!',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
                 if (_attendanceResult!.specialTicketDropped) ...[
                   const SizedBox(height: 10),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
                     decoration: BoxDecoration(
                       color: AppColors.gold.withValues(alpha: 0.16),
                       borderRadius: BorderRadius.circular(10),
@@ -632,10 +782,20 @@ class _RouletteDialogState extends State<_RouletteDialog>
                     child: const Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.confirmation_number, color: AppColors.gold, size: 18),
+                        Icon(
+                          Icons.confirmation_number,
+                          color: AppColors.gold,
+                          size: 18,
+                        ),
                         SizedBox(width: 6),
-                        Text('보너스! 특별 룰렛 티켓 1장 획득!',
-                            style: TextStyle(color: AppColors.gold, fontWeight: FontWeight.w800, fontSize: 13)),
+                        Text(
+                          '보너스! 특별 룰렛 티켓 1장 획득!',
+                          style: TextStyle(
+                            color: AppColors.gold,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 13,
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -648,9 +808,13 @@ class _RouletteDialogState extends State<_RouletteDialog>
               child: _result == null
                   ? FilledButton(
                       onPressed: _spinning ? null : _spin,
-                      child: Text(_spinning
-                          ? '돌아가는 중...'
-                          : (widget.isSpecial ? '돌리기 (특별 티켓 1장)' : '출석하고 룰렛 돌리기')),
+                      child: Text(
+                        _spinning
+                            ? '돌아가는 중...'
+                            : (widget.isSpecial
+                                  ? '돌리기 (특별 티켓 1장)'
+                                  : '출석하고 룰렛 돌리기'),
+                      ),
                     )
                   : FilledButton(
                       onPressed: () => Navigator.pop(context),
@@ -658,7 +822,10 @@ class _RouletteDialogState extends State<_RouletteDialog>
                     ),
             ),
             if (_result == null && !_spinning)
-              TextButton(onPressed: () => Navigator.pop(context), child: const Text('닫기')),
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('닫기'),
+              ),
           ],
         ),
       ),
@@ -679,27 +846,43 @@ class _WheelPainter extends CustomPainter {
     final seg = 2 * pi / values.length;
     for (var i = 0; i < values.length; i++) {
       final paint = Paint()..color = colors[i % colors.length];
-      canvas.drawArc(Rect.fromCircle(center: center, radius: r),
-          -pi / 2 + i * seg, seg, true, paint);
+      canvas.drawArc(
+        Rect.fromCircle(center: center, radius: r),
+        -pi / 2 + i * seg,
+        seg,
+        true,
+        paint,
+      );
       final tp = TextPainter(
         text: TextSpan(
           text: '${values[i]}P',
-          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 14),
+          style: const TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.w900,
+            fontSize: 14,
+          ),
         ),
         textDirection: TextDirection.ltr,
       )..layout();
       final a = -pi / 2 + i * seg + seg / 2;
       canvas.save();
-      canvas.translate(center.dx + cos(a) * r * 0.65, center.dy + sin(a) * r * 0.65);
+      canvas.translate(
+        center.dx + cos(a) * r * 0.65,
+        center.dy + sin(a) * r * 0.65,
+      );
       canvas.rotate(a + pi / 2);
       tp.paint(canvas, Offset(-tp.width / 2, -tp.height / 2));
       canvas.restore();
     }
     canvas.drawCircle(center, 18, Paint()..color = AppColors.surface);
-    canvas.drawCircle(center, r, Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 4
-      ..color = Colors.white24);
+    canvas.drawCircle(
+      center,
+      r,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 4
+        ..color = Colors.white24,
+    );
   }
 
   @override
@@ -716,7 +899,8 @@ Future<void> showSettlementSheet(BuildContext context, Settlement st) {
     isScrollControlled: true,
     backgroundColor: AppColors.surface,
     shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
     builder: (_) => _SettlementView(st: st),
   );
 }
@@ -732,8 +916,10 @@ class _SettlementView extends StatefulWidget {
 
 class _SettlementViewState extends State<_SettlementView>
     with SingleTickerProviderStateMixin {
-  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1800))
-    ..forward();
+  late final _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1800),
+  )..forward();
 
   @override
   void dispose() {
@@ -754,22 +940,30 @@ class _SettlementViewState extends State<_SettlementView>
           children: [
             Center(
               child: Container(
-                width: 40, height: 4,
-                decoration: BoxDecoration(color: AppColors.border, borderRadius: BorderRadius.circular(2)),
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.border,
+                  borderRadius: BorderRadius.circular(2),
+                ),
               ),
             ),
             const SizedBox(height: 16),
-            Text(win ? '이겼닭! 오늘 저녁은 치킨이닭!' : '매치 종료 · 정산',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w900,
-                  color: win ? AppColors.gold : AppColors.textPrimary,
-                )),
+            Text(
+              win ? '이겼닭! 오늘 저녁은 치킨이닭!' : '매치 종료 · 정산',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w900,
+                color: win ? AppColors.gold : AppColors.textPrimary,
+              ),
+            ),
             const SizedBox(height: 4),
-            Text('${m.map} · ${m.mode} · #${m.rank}/${m.totalTeams} · ${m.kills}킬 · 딜량 ${m.damage}',
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: AppColors.textSecondary)),
+            Text(
+              '${m.map} · ${m.mode} · #${m.rank}/${m.totalTeams} · ${m.kills}킬 · 딜량 ${m.damage}',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: AppColors.textSecondary),
+            ),
             const SizedBox(height: 24),
             AnimatedBuilder(
               animation: _c,
@@ -777,17 +971,32 @@ class _SettlementViewState extends State<_SettlementView>
                 final v = Curves.easeOutCubic.transform(_c.value);
                 return Column(
                   children: [
-                    Text('+${(widget.st.total * v).round()}',
-                        style: const TextStyle(fontSize: 56, fontWeight: FontWeight.w900, color: AppColors.teal)),
-                    const Text('리워드 상자 적립',
-                        style: TextStyle(color: AppColors.textSecondary)),
+                    Text(
+                      '+${(widget.st.total * v).round()}',
+                      style: const TextStyle(
+                        fontSize: 56,
+                        fontWeight: FontWeight.w900,
+                        color: AppColors.teal,
+                      ),
+                    ),
+                    const Text(
+                      '리워드 상자 적립',
+                      style: TextStyle(color: AppColors.textSecondary),
+                    ),
                   ],
                 );
               },
             ),
             const SizedBox(height: 24),
-            _row(Icons.timer, '생존 시간 보상 (${Economy.minutesPerBox}분당 1개)', '${widget.st.timeBoxes}개', AppColors.blue,
-                badge: widget.st.boosted ? 'x${Economy.partyBoosterMultiplier} 부스터' : null),
+            _row(
+              Icons.timer,
+              '생존 시간 보상 (${Economy.minutesPerBox}분당 1개)',
+              '${widget.st.timeBoxes}개',
+              AppColors.blue,
+              badge: widget.st.boosted
+                  ? 'x${Economy.partyBoosterMultiplier} 부스터'
+                  : null,
+            ),
             _row(
               Icons.assignment_turned_in,
               '일일 미션 달성 (미션함에서 수령)',
@@ -799,14 +1008,18 @@ class _SettlementViewState extends State<_SettlementView>
             if (m.rejectReason != null)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
-                child: Text('보상 제외: ${m.rejectReason}',
-                    style: const TextStyle(color: AppColors.coral, fontSize: 12)),
+                child: Text(
+                  '보상 제외: ${m.rejectReason}',
+                  style: const TextStyle(color: AppColors.coral, fontSize: 12),
+                ),
               ),
             if (widget.st.boosted)
               const Padding(
                 padding: EdgeInsets.only(top: 8),
-                child: Text('파티원 정보가 매치 API와 일치해 부스터가 적용되었습니다.',
-                    style: TextStyle(color: AppColors.teal, fontSize: 12)),
+                child: Text(
+                  '파티원 정보가 매치 API와 일치해 부스터가 적용되었습니다.',
+                  style: TextStyle(color: AppColors.teal, fontSize: 12),
+                ),
               ),
             const SizedBox(height: 20),
             FilledButton(
@@ -819,14 +1032,20 @@ class _SettlementViewState extends State<_SettlementView>
     );
   }
 
-  Widget _row(IconData icon, String label, String valueText, Color c, {String? badge}) {
+  Widget _row(
+    IconData icon,
+    String label,
+    String valueText,
+    Color c, {
+    String? badge,
+  }) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         children: [
           Icon(icon, color: c, size: 20),
           const SizedBox(width: 10),
-          Text(label),
+          Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
           if (badge != null) ...[
             const SizedBox(width: 6),
             Container(
@@ -835,7 +1054,14 @@ class _SettlementViewState extends State<_SettlementView>
                 color: AppColors.teal.withValues(alpha: 0.2),
                 borderRadius: BorderRadius.circular(6),
               ),
-              child: Text(badge, style: const TextStyle(fontSize: 11, color: AppColors.teal, fontWeight: FontWeight.w800)),
+              child: Text(
+                badge,
+                style: const TextStyle(
+                  fontSize: 11,
+                  color: AppColors.teal,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
             ),
           ],
           const Spacer(),

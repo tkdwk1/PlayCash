@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../config/economy.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import '../utils/format.dart';
 import '../widgets/common.dart';
 
 class ProfileScreen extends StatelessWidget {
@@ -116,8 +117,12 @@ class ProfileScreen extends StatelessWidget {
         child: Row(
           children: [
             Text(k, style: const TextStyle(color: AppColors.textSecondary)),
-            const Spacer(),
-            Text(v, style: const TextStyle(fontWeight: FontWeight.w700)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(v,
+                  textAlign: TextAlign.end,
+                  style: const TextStyle(fontWeight: FontWeight.w700)),
+            ),
           ],
         ),
       );
