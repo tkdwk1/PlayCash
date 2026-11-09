@@ -12,6 +12,24 @@
 .swiftpm/
 migrate_working_dir/
 
+# Secrets & Environment variables (Security Rule)
+.env
+.env.*
+*.env
+*.key
+*.pem
+
+# Firebase / Keystore configs
+google-services.json
+GoogleService-Info.plist
+android/key.properties
+*.jks
+*.keystore
+
+# Cloud / Conflict copies
+*-DESKTOP-*
+*-LAPTOP-*
+
 # IntelliJ related
 *.iml
 *.ipr
