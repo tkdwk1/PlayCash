@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:steamcash/config/economy.dart';
-import 'package:steamcash/data/mock_data.dart';
-import 'package:steamcash/main.dart';
-import 'package:steamcash/state/app_state.dart';
+import 'package:playcash/config/economy.dart';
+import 'package:playcash/data/mock_data.dart';
+import 'package:playcash/main.dart';
+import 'package:playcash/state/app_state.dart';
 
 void main() {
   test('시간 보상 상자 한도(20개)를 채워도 일일 미션 상자는 한도 외로 추가 지급된다', () {
@@ -35,8 +35,8 @@ void main() {
   });
 
   testWidgets('온보딩 첫 화면이 뜬다', (tester) async {
-    await tester.pumpWidget(SteamCashApp(state: AppState()));
-    expect(find.text('스팀캐시'), findsOneWidget);
+    await tester.pumpWidget(PlayCashApp(state: AppState()));
+    expect(find.text('플레이캐시'), findsOneWidget);
     expect(find.text('시작하기'), findsOneWidget);
   });
 }

@@ -56,6 +56,8 @@ class PlayerStats {
     required this.kda,
     required this.avgDamage,
     required this.avgRank,
+    this.mainRole = '올라운더',
+    this.top10Rate = 42.5,
   });
 
   final String nickname;
@@ -65,6 +67,12 @@ class PlayerStats {
 
   /// 최근 20판 평균 등수
   final double avgRank;
+
+  /// 주 포지션 (돌격, 저격, 오더, 올라운더)
+  final String mainRole;
+
+  /// 탑10 비율 (%)
+  final double top10Rate;
 }
 
 class GiftCard {
@@ -113,7 +121,10 @@ class PartyPost {
     required this.memo,
     required this.createdAt,
     this.isMine = false,
-  });
+    List<PlayerStats>? members,
+  }) : members = members != null
+            ? List<PlayerStats>.from(members)
+            : <PlayerStats>[leader];
 
   final String id;
   final PlayerStats leader;
@@ -125,6 +136,7 @@ class PartyPost {
   final DateTime createdAt;
   final bool isMine;
   bool requested = false;
+  final List<PlayerStats> members;
 
   bool get isFull => currentMembers >= maxMembers;
 }

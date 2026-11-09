@@ -1,5 +1,5 @@
-name: steamcash
-description: "스팀캐시 - 게이머를 위한 실시간 보상형 컴패니언 앱 (프로토타입)"
+name: playcash
+description: "플레이캐시 (PlayCash) - 배틀그라운드 게이머를 위한 실시간 보상형 컴패니언 앱"
 publish_to: 'none'
 version: 0.1.0+1
 

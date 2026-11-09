@@ -407,6 +407,9 @@ class AppState extends ChangeNotifier {
         return;
       }
       post.currentMembers++;
+      if (myStats != null && !post.members.contains(myStats!)) {
+        post.members.add(myStats!);
+      }
       joinedParty = post;
       notifyListeners();
     });
@@ -427,6 +430,7 @@ class AppState extends ChangeNotifier {
       memo: memo,
       createdAt: DateTime.now(),
       isMine: true,
+      members: myStats != null ? [myStats!] : null,
     );
     parties.insert(0, post);
     joinedParty = post;
@@ -443,6 +447,9 @@ class AppState extends ChangeNotifier {
     incomingRequests.remove(p);
     if (accept && joinedParty != null && !joinedParty!.isFull) {
       joinedParty!.currentMembers++;
+      if (!joinedParty!.members.contains(p)) {
+        joinedParty!.members.add(p);
+      }
     }
     notifyListeners();
   }
@@ -453,8 +460,11 @@ class AppState extends ChangeNotifier {
     if (p.isMine) {
       parties.remove(p);
     } else {
-      p.currentMembers--;
+      p.currentMembers = max(1, p.currentMembers - 1);
       p.requested = false;
+      if (myStats != null) {
+        p.members.remove(myStats!);
+      }
     }
     joinedParty = null;
     incomingRequests.clear();
