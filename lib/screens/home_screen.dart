@@ -20,7 +20,12 @@ class HomeScreen extends StatelessWidget {
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 16),
-            child: Center(child: TagChip('PUBG · ${s.pubgNickname}', color: AppColors.orange)),
+            child: Center(
+              child: TagChip(
+                'PUBG · ${s.pubgNickname}',
+                color: AppColors.orange,
+              ),
+            ),
           ),
         ],
       ),
@@ -32,17 +37,51 @@ class HomeScreen extends StatelessWidget {
           const _GameSessionCard(),
           const SectionTitle('내 상자'),
           const _BoxInventory(),
-          const SectionTitle('오늘의 보너스'),
+          SectionTitle(
+            '일일 미션함',
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (s.claimableMissionCount > 0) ...[
+                  TagChip(
+                    '수령 가능 ${s.claimableMissionCount}건',
+                    color: AppColors.teal,
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                Text(
+                  '오늘 받은 상자 총 ${s.totalBoxesEarnedToday}개',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const _DailyMissionBoxCard(),
+          const SectionTitle('일일 출석 룰렛 & 특별 룰렛'),
           const _AttendanceCard(),
-          SectionTitle('최근 적립 내역',
-              trailing: Text('${s.logs.length}건',
-                  style: const TextStyle(color: AppColors.textSecondary, fontSize: 12))),
+          SectionTitle(
+            '최근 적립 내역',
+            trailing: Text(
+              '${s.logs.length}건',
+              style: const TextStyle(
+                color: AppColors.textSecondary,
+                fontSize: 12,
+              ),
+            ),
+          ),
           ...s.logs.take(6).map((l) => _LogTile(log: l)),
           if (s.logs.isEmpty)
             const Padding(
               padding: EdgeInsets.all(20),
-              child: Text('아직 내역이 없어요', textAlign: TextAlign.center,
-                  style: TextStyle(color: AppColors.textSecondary)),
+              child: Text(
+                '아직 내역이 없어요',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: AppColors.textSecondary),
+              ),
             ),
         ],
       ),
@@ -75,16 +114,31 @@ class _PointsCard extends StatelessWidget {
           TweenAnimationBuilder<int>(
             tween: IntTween(begin: 0, end: s.points),
             duration: const Duration(milliseconds: 700),
-            builder: (_, v, __) => Text('${fmtNum(v)} P',
-                style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w900, color: Colors.white)),
+            builder: (_, v, __) => Text(
+              '${fmtNum(v)} P',
+              style: const TextStyle(
+                fontSize: 34,
+                fontWeight: FontWeight.w900,
+                color: Colors.white,
+              ),
+            ),
           ),
           const SizedBox(height: 16),
           Row(
             children: [
-              const Text('오늘 획득 상자', style: TextStyle(color: Colors.white70, fontSize: 12)),
+              const Text(
+                '오늘 시간 보상 상자 (생존 5분당 1개)',
+                style: TextStyle(color: Colors.white70, fontSize: 12),
+              ),
               const Spacer(),
-              Text('${s.todayBoxesEarned} / ${Economy.dailyBoxCap}',
-                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12)),
+              Text(
+                '${s.todayBoxesEarned} / ${Economy.dailyBoxCap}',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 12,
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 6),
@@ -100,8 +154,10 @@ class _PointsCard extends StatelessWidget {
           if (s.remainingDailyBoxes == 0)
             const Padding(
               padding: EdgeInsets.only(top: 8),
-              child: Text('오늘 상자 한도를 모두 채웠어요! 내일 다시 만나요',
-                  style: TextStyle(color: Colors.white, fontSize: 12)),
+              child: Text(
+                '오늘 시간 보상 상자 한도를 모두 채웠어요!',
+                style: TextStyle(color: Colors.white, fontSize: 12),
+              ),
             ),
         ],
       ),
@@ -109,7 +165,7 @@ class _PointsCard extends StatelessWidget {
   }
 }
 
-/// 서버의 매치 감지(또는 데스크톱 컴패니언)를 시뮬레이션하는 카드
+/// 서버의 매치 감지를 시뮬레이션하는 카드
 class _GameSessionCard extends StatelessWidget {
   const _GameSessionCard();
 
@@ -126,26 +182,37 @@ class _GameSessionCard extends StatelessWidget {
             children: [
               _PulseDot(active: playing),
               const SizedBox(width: 8),
-              Text(playing ? '배틀그라운드 플레이 중' : '게임 대기 중',
-                  style: const TextStyle(fontWeight: FontWeight.w800)),
+              Text(
+                playing ? '배틀그라운드 플레이 중' : '게임 대기 중',
+                style: const TextStyle(fontWeight: FontWeight.w800),
+              ),
               const Spacer(),
               if (s.boosterActive)
-                TagChip('x${Economy.partyBoosterMultiplier} 파티 부스터', color: AppColors.teal),
+                TagChip(
+                  'x${Economy.partyBoosterMultiplier} 파티 부스터',
+                  color: AppColors.teal,
+                ),
             ],
           ),
           const SizedBox(height: 8),
           Text(
             playing
-                ? '플레이 ${s.sessionMinutes}분 · 큐 적립 상자 ${s.queuedTimeBoxes}개\n게임이 끝나면 한 번에 정산해 드려요.'
-                : '게임을 시작하면 ${Economy.minutesPerBox}분마다 상자가 쌓이고,\n매치 성적에 따라 미션 상자를 받아요.',
-            style: const TextStyle(color: AppColors.textSecondary, fontSize: 13, height: 1.5),
+                ? '생존 ${s.sessionMinutes}분 · 시간 보상 상자 ${s.queuedTimeBoxes}개 적립 중\n매치 종료 시 상자가 지급되고 일일 미션 진행도가 올라갑니다.'
+                : '매치 생존 ${Economy.minutesPerBox}분당 기본 상자 1개가 지급되고,\n매치 기록에 따라 아래 [일일 미션함]이 자동으로 채워져요.',
+            style: const TextStyle(
+              color: AppColors.textSecondary,
+              fontSize: 13,
+              height: 1.5,
+            ),
           ),
           const SizedBox(height: 12),
           SizedBox(
             width: double.infinity,
             child: playing
                 ? FilledButton.icon(
-                    style: FilledButton.styleFrom(backgroundColor: AppColors.coral),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.coral,
+                    ),
                     onPressed: () async {
                       final st = s.endGame();
                       await showSettlementSheet(context, st);
@@ -160,8 +227,13 @@ class _GameSessionCard extends StatelessWidget {
                   ),
           ),
           const SizedBox(height: 6),
-          Text('[데모] 1초 = 게임 1분. 실제로는 PUBG API 매치 조회로 자동 처리됩니다.',
-              style: TextStyle(fontSize: 11, color: AppColors.textSecondary.withValues(alpha: 0.8))),
+          Text(
+            '[데모] 1초 = 생존 1분. 최소 ${Economy.minMatchMinutes}분 이상 생존 시 인정됩니다.',
+            style: TextStyle(
+              fontSize: 11,
+              color: AppColors.textSecondary.withValues(alpha: 0.8),
+            ),
+          ),
         ],
       ),
     );
@@ -177,9 +249,12 @@ class _PulseDot extends StatefulWidget {
   State<_PulseDot> createState() => _PulseDotState();
 }
 
-class _PulseDotState extends State<_PulseDot> with SingleTickerProviderStateMixin {
-  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 900))
-    ..repeat(reverse: true);
+class _PulseDotState extends State<_PulseDot>
+    with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  )..repeat(reverse: true);
 
   @override
   void dispose() {
@@ -213,8 +288,10 @@ class _BoxInventory extends StatelessWidget {
             count: s.normalBoxes,
             color: AppColors.blue,
             icon: Icons.inventory_2,
-            hint: '탭해서 열기',
-            onOpen: s.normalBoxes > 0 ? () => showBoxOpenDialog(context, golden: false) : null,
+            hint: '${Economy.normalBoxMin}~${Economy.normalBoxMax}P · 탭해서 열기',
+            onOpen: s.normalBoxes > 0
+                ? () => showBoxOpenDialog(context, golden: false)
+                : null,
           ),
         ),
         const SizedBox(width: 12),
@@ -224,8 +301,10 @@ class _BoxInventory extends StatelessWidget {
             count: s.goldenBoxes,
             color: AppColors.gold,
             icon: Icons.star,
-            hint: '광고 보고 열기',
-            onOpen: s.goldenBoxes > 0 ? () => showBoxOpenDialog(context, golden: true) : null,
+            hint: '${Economy.goldenBoxMin}~${Economy.goldenBoxMax}P · 광고 후 개봉',
+            onOpen: s.goldenBoxes > 0
+                ? () => showBoxOpenDialog(context, golden: true)
+                : null,
           ),
         ),
       ],
@@ -266,13 +345,22 @@ class _BoxTile extends StatelessWidget {
                 label: Text('$count'),
                 backgroundColor: color,
                 textColor: Colors.black,
-                child: Icon(icon, size: 44, color: enabled ? color : AppColors.border),
+                child: Icon(
+                  icon,
+                  size: 44,
+                  color: enabled ? color : AppColors.border,
+                ),
               ),
               const SizedBox(height: 10),
               Text(label, style: const TextStyle(fontWeight: FontWeight.w800)),
               const SizedBox(height: 2),
-              Text(enabled ? hint : '보유 없음',
-                  style: const TextStyle(fontSize: 11, color: AppColors.textSecondary)),
+              Text(
+                enabled ? hint : '보유 없음',
+                style: const TextStyle(
+                  fontSize: 11,
+                  color: AppColors.textSecondary,
+                ),
+              ),
             ],
           ),
         ),
@@ -281,14 +369,154 @@ class _BoxTile extends StatelessWidget {
   }
 }
 
+/// 앱 내 [일일 미션함] 카드
+class _DailyMissionBoxCard extends StatelessWidget {
+  const _DailyMissionBoxCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.of(context);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Column(
+          children: [
+            for (var i = 0; i < s.dailyMissions.length; i++) ...[
+              if (i > 0) const Divider(height: 1),
+              _MissionRow(mission: s.dailyMissions[i]),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MissionRow extends StatelessWidget {
+  const _MissionRow({required this.mission});
+
+  final DailyMission mission;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.read(context);
+    final ratio = (mission.progress / mission.target).clamp(0.0, 1.0);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      child: Row(
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: (mission.isCompleted ? AppColors.teal : AppColors.orange)
+                  .withValues(alpha: 0.15),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(
+              mission.icon,
+              size: 20,
+              color: mission.isCompleted ? AppColors.teal : AppColors.orange,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        mission.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13.5,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    TagChip('+${mission.rewardBoxes}', color: AppColors.blue),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  mission.subtitle,
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Expanded(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(4),
+                        child: LinearProgressIndicator(
+                          value: ratio,
+                          minHeight: 5,
+                          color: mission.isCompleted
+                              ? AppColors.teal
+                              : AppColors.orange,
+                          backgroundColor: AppColors.surfaceHigh,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      '${mission.progress}/${mission.target}',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          FilledButton.tonal(
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(76, 36),
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+            ),
+            onPressed: mission.canClaim
+                ? () {
+                    final granted = s.claimMission(mission);
+                    showSnack(
+                      context,
+                      '${mission.title} 보상으로 상자 +$granted개를 받았어요!',
+                    );
+                  }
+                : null,
+            child: Text(
+              mission.claimed
+                  ? '수령완료'
+                  : (mission.isCompleted ? '상자 받기' : '진행 중'),
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 일일 출석 룰렛 + 연속 3일 이상 확률형 특별 룰렛 카드
 class _AttendanceCard extends StatelessWidget {
   const _AttendanceCard();
 
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
-    const goal = Economy.streakForRouletteTicket;
-    final inCycle = s.attendanceStreak == 0 ? 0 : ((s.attendanceStreak - 1) % goal) + 1;
+    final nextStreak = s.attendedToday
+        ? s.attendanceStreak
+        : s.attendanceStreak + 1;
+    final bonusEligible = nextStreak >= Economy.minStreakForSpecialTicket;
     return AccentCard(
       color: AppColors.purple,
       child: Column(
@@ -296,51 +524,108 @@ class _AttendanceCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(Icons.event_available, color: AppColors.purple),
+              const Icon(Icons.casino, color: AppColors.purple),
               const SizedBox(width: 8),
-              Text('출석 체크 · 연속 ${s.attendanceStreak}일',
-                  style: const TextStyle(fontWeight: FontWeight.w800)),
-              const Spacer(),
-              FilledButton.tonal(
-                style: FilledButton.styleFrom(minimumSize: const Size(0, 36)),
-                onPressed: s.attendedToday ? null : s.attend,
-                child: Text(s.attendedToday ? '완료' : '+${Economy.attendancePoints}P'),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      '일일 출석 룰렛',
+                      style: TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '연속 ${s.attendanceStreak}일째 · 최대 ${fmtNum(Economy.dailyRouletteRewards.last)}P',
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(0, 38),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                ),
+                onPressed: s.attendedToday
+                    ? null
+                    : () => showDailyAttendanceRouletteDialog(context),
+                child: Text(s.attendedToday ? '출석완료' : '룰렛 돌리기'),
               ),
             ],
           ),
           const SizedBox(height: 12),
-          Row(
-            children: List.generate(goal, (i) {
-              final done = i < inCycle;
-              final last = i == goal - 1;
-              return Expanded(
-                child: Container(
-                  margin: EdgeInsets.only(right: last ? 0 : 4),
-                  height: 32,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: done ? AppColors.purple.withValues(alpha: 0.35) : AppColors.surfaceHigh,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: last
-                      ? const Icon(Icons.casino, size: 16, color: AppColors.gold)
-                      : Text('${i + 1}', style: const TextStyle(fontSize: 12)),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppColors.surfaceHigh,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.confirmation_number,
+                  size: 20,
+                  color: bonusEligible
+                      ? AppColors.gold
+                      : AppColors.textSecondary,
                 ),
-              );
-            }),
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Text('$goal일 연속 출석 시 특별 룰렛 티켓',
-                  style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
-              const Spacer(),
-              TextButton.icon(
-                onPressed: s.rouletteTickets > 0 ? () => showRouletteDialog(context) : null,
-                icon: const Icon(Icons.casino, size: 18),
-                label: Text('룰렛 ${s.rouletteTickets}장'),
-              ),
-            ],
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          const Text(
+                            '특별 룰렛',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13,
+                            ),
+                          ),
+                          TagChip(
+                            bonusEligible
+                                ? '드롭 활성'
+                                : '${Economy.minStreakForSpecialTicket}일 연속부터',
+                            color: bonusEligible
+                                ? AppColors.gold
+                                : AppColors.textSecondary,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '출석 시 ${(Economy.specialTicketDropRate * 100).round()}% 확률 티켓 · 최대 ${fmtNum(Economy.specialRouletteRewards.last)}P',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilledButton.tonalIcon(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 36),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                  ),
+                  onPressed: s.rouletteTickets > 0
+                      ? () => showSpecialRouletteDialog(context)
+                      : null,
+                  icon: const Icon(Icons.stars, size: 16),
+                  label: Text('티켓 ${s.rouletteTickets}장'),
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -372,8 +657,10 @@ class _LogTile extends StatelessWidget {
         child: Icon(icon, color: color, size: 20),
       ),
       title: Text(log.title, style: const TextStyle(fontSize: 14)),
-      subtitle: Text(timeAgo(log.at),
-          style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+      subtitle: Text(
+        timeAgo(log.at),
+        style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+      ),
       trailing: PointsText(log.points, signed: true),
     );
   }

@@ -3,6 +3,17 @@
 게이머를 위한 실시간 보상형 컴패니언 앱의 **모바일 프로토타입**입니다.
 백엔드/PUBG API 없이 목업 데이터로 전체 흐름을 체험할 수 있습니다.
 
+## 프로젝트 문서
+| 문서 | 내용 |
+|---|---|
+| [ROADMAP.md](ROADMAP.md) | 1인 개발 로드맵 (단계별 작업·완료 기준·진행률) |
+| [docs/roadmap.html](docs/roadmap.html) | 로드맵 대시보드 (브라우저로 열기) |
+| [docs/PLAN_REVIEW.md](docs/PLAN_REVIEW.md) | 기획서 검토 결과 (리스크·보완점) |
+| [docs/EXTERNAL.md](docs/EXTERNAL.md) | 외부 준비물 (키·계정·계약·상담) 목록 |
+| [docs/WORK_LOG.md](docs/WORK_LOG.md) | 프로토타입 구현 및 기획·이코노미 고도화 상세 작업 기록 |
+
+작업 완료 시: `powershell -File tool/roadmap.ps1 -Done P0-03` → 진행률과 대시보드 자동 갱신
+
 ## 실행 방법
 
 ```bash

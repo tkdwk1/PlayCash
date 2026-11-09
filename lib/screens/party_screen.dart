@@ -110,8 +110,9 @@ class _PartyScreenState extends State<PartyScreen> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: AppColors.surface,
-      builder: (_) => const _CreatePartySheet(),
+      builder: (_) => const SafeArea(child: _CreatePartySheet()),
     );
   }
 }

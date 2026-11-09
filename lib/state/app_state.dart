@@ -22,8 +22,23 @@ class BoxOpenResult {
   /// 팝업 광고 노출 여부 (확률)
   final bool popupAd;
 
-  /// 3.4 선택형 고단가 광고 제안 여부
+  /// 3.4 매회 개봉마다 확률적으로 제안되는 선택형 보너스 광고 여부
   final bool adOffered;
+}
+
+/// 일일 출석 룰렛 추첨 결과
+class DailyAttendanceSpinResult {
+  const DailyAttendanceSpinResult({
+    required this.index,
+    required this.points,
+    required this.streak,
+    required this.specialTicketDropped,
+  });
+
+  final int index;
+  final int points;
+  final int streak;
+  final bool specialTicketDropped;
 }
 
 /// 게임 종료 시 정산(몰아보기) 데이터
@@ -31,16 +46,16 @@ class Settlement {
   const Settlement({
     required this.match,
     required this.timeBoxes,
-    required this.missionBoxes,
+    required this.newlyCompletedMissions,
     required this.boosted,
   });
 
   final MatchRecord match;
   final int timeBoxes;
-  final int missionBoxes;
+  final int newlyCompletedMissions;
   final bool boosted;
 
-  int get total => timeBoxes + missionBoxes;
+  int get total => timeBoxes;
 }
 
 /// 앱 전체 상태. 실제 서비스에서는 백엔드 API 호출로 대체됩니다.
@@ -56,13 +71,22 @@ class AppState extends ChangeNotifier {
   String? steamName;
   String? pubgNickname;
   bool ownershipVerified = false;
+
+  /// 1단계 즉시 검증: Steam 최근 2주 플레이시간 ↔ PUBG 최근 14일 매치 시간 대조
+  bool playtimeCrossChecked = false;
+
+  /// 2단계 자동 확정: 가입 후 첫 매치 플레이 시 Steam 세션/증가분 ↔ PUBG 매치 시각 교차검증
+  bool firstMatchCrossChecked = false;
   PlayerStats? myStats;
 
   bool get onboarded => phoneVerified && steamId != null && ownershipVerified;
 
   // ── 포인트/상자 ──
   int points = 0;
+  /// 매치 생존 5분당 받는 시간 보상 상자 (일일 최대 20개 한도)
   int todayBoxesEarned = 0;
+  /// 일일 미션으로 받은 상자 (시간 보상 20개 한도에 영향받지 않고 별도 지급)
+  int todayMissionBoxesEarned = 0;
   int normalBoxes = 0;
   int goldenBoxes = 0;
   int openedCount = 0;
@@ -71,7 +95,16 @@ class AppState extends ChangeNotifier {
 
   int get remainingDailyBoxes => max(0, Economy.dailyBoxCap - todayBoxesEarned);
 
-  // ── 출석 ──
+  /// 오늘 획득한 총 상자 수 (시간 보상 + 미션 보상 합계)
+  int get totalBoxesEarnedToday => todayBoxesEarned + todayMissionBoxesEarned;
+
+  // ── 일일 미션함 ──
+  List<DailyMission> dailyMissions = MockData.dailyMissions();
+
+  int get claimableMissionCount =>
+      dailyMissions.where((m) => m.canClaim).length;
+
+  // ── 출석 룰렛 & 특별 룰렛 ──
   DateTime? lastAttendance;
   int attendanceStreak = 0;
   int rouletteTickets = 0;
@@ -86,7 +119,7 @@ class AppState extends ChangeNotifier {
   // ── 게임 세션 (매치 감지 시뮬레이션) ──
   bool isPlaying = false;
   int sessionMinutes = 0;
-  int queuedTimeBoxes = 0; // 게임 중 큐 적립
+  int queuedTimeBoxes = 0; // 게임 중 큐 적립 (생존 5분당 1개)
   int _minuteCounter = 0;
   Timer? _sessionTimer;
   final List<MatchRecord> matches = [];
@@ -121,28 +154,40 @@ class AppState extends ChangeNotifier {
   }
 
   /// PUBG 닉네임 소유 검증 (목업)
-  /// 실제: PUBG API 플레이어 조회 + Steam 보유 게임/플레이 시간 대조
+  /// 1단계(가입 즉시): Steam GetRecentlyPlayedGames(2주 플레이시간) ↔ PUBG 최근 14일 매치 시간 대조
+  /// 2단계(첫 매치 시): 백그라운드에서 Steam 실시간 세션/증가분 ↔ PUBG 신규 매치 타임스탬프 자동 확정
   Future<bool> verifyPubgNickname(String nickname) async {
     await Future<void>.delayed(const Duration(milliseconds: 1200));
     if (nickname.trim().length < 3) return false;
     pubgNickname = nickname.trim();
     ownershipVerified = true;
+    playtimeCrossChecked = true;
     myStats = MockData.playerFor(pubgNickname!, _rng);
-    _log('가입 축하 포인트', 100, RewardSource.system);
+    _log('가입 축하 포인트', 30, RewardSource.system);
     notifyListeners();
     return true;
   }
 
   // ════════════════════════════════════════
-  // 상자
+  // 상자 & 일일 미션함
   // ════════════════════════════════════════
 
-  /// 상자 적립 (일일 한도 적용). 실제 지급된 개수 반환
+  /// 시간 보상 상자 적립 (일일 시간 보상 한도 20개 적용). 실제 지급된 개수 반환
   int _grantBoxes(int count) {
     final granted = min(count, remainingDailyBoxes);
     todayBoxesEarned += granted;
     normalBoxes += granted;
     return granted;
+  }
+
+  /// 일일 미션함에서 달성한 미션 보상(상자) 수령 — 시간 보상 20개 한도에 영향받지 않고 전량 별도 지급
+  int claimMission(DailyMission mission) {
+    if (!mission.canClaim) return 0;
+    mission.claimed = true;
+    normalBoxes += mission.rewardBoxes;
+    todayMissionBoxesEarned += mission.rewardBoxes;
+    notifyListeners();
+    return mission.rewardBoxes;
   }
 
   BoxOpenResult openNormalBox() {
@@ -154,12 +199,17 @@ class AppState extends ChangeNotifier {
     final pts = max(1, (raw * Economy.rewardRate).round());
     final golden = _rng.nextDouble() < Economy.goldenDropRate;
     if (golden) goldenBoxes++;
+
     final popup = _rng.nextDouble() < Economy.popupAdChance;
     if (popup) popupAdsShown++;
-    // 팝업 광고가 뜬 회차에는 보너스 광고 제안을 생략해 광고가 연달아 뜨지 않게 함
-    final offer = !popup &&
-        openedCount % Economy.adOfferEvery == 0 &&
-        _rng.nextDouble() < Economy.adOfferChance;
+
+    // 매회 개봉마다 전체 기대확률 Economy.adOfferChance(20%)로 선택형 보너스 광고 제안
+    // (단, 팝업 광고와 한 회차에 겹치지 않도록 조건부 확률로 분리)
+    final conditionalOfferChance =
+        (Economy.adOfferChance / max(0.01, 1.0 - Economy.popupAdChance))
+            .clamp(0.0, 1.0);
+    final offer = !popup && _rng.nextDouble() < conditionalOfferChance;
+
     _log('리워드 상자 개봉', pts, RewardSource.box);
     notifyListeners();
     return BoxOpenResult(
@@ -183,56 +233,73 @@ class AppState extends ChangeNotifier {
   }
 
   void claimAdOffer() {
-    _log('보너스 광고 시청', Economy.adOfferReward, RewardSource.ad);
+    _log('선택형 보너스 광고', Economy.adOfferReward, RewardSource.ad);
     notifyListeners();
   }
 
   // ════════════════════════════════════════
-  // 출석 / 룰렛
+  // 일일 출석 룰렛 & 특별 룰렛 (연속 3일+ 확률 드롭)
   // ════════════════════════════════════════
 
-  void attend() {
-    if (attendedToday) return;
+  int _weightedPick(List<int> weights) {
+    final total = weights.reduce((a, b) => a + b);
+    var pick = _rng.nextInt(total);
+    for (var i = 0; i < weights.length; i++) {
+      pick -= weights[i];
+      if (pick < 0) return i;
+    }
+    return 0;
+  }
+
+  /// 1일 1회 일일 출석 룰렛 추첨 (연속 3일 이상 시 25% 확률로 특별 룰렛 티켓 드롭)
+  DailyAttendanceSpinResult spinDailyAttendanceRoulette() {
+    assert(!attendedToday);
     final l = lastAttendance;
     final yesterday = DateTime.now().subtract(const Duration(days: 1));
     final continued = l != null &&
         l.year == yesterday.year &&
         l.month == yesterday.month &&
         l.day == yesterday.day;
-    attendanceStreak = continued ? attendanceStreak + 1 : 1;
+    final nextStreak = continued ? attendanceStreak + 1 : 1;
+
+    final idx = _weightedPick(Economy.dailyRouletteWeights);
+    final pts = Economy.dailyRouletteRewards[idx];
+    final ticketDropped = nextStreak >= Economy.minStreakForSpecialTicket &&
+        _rng.nextDouble() < Economy.specialTicketDropRate;
+
+    return DailyAttendanceSpinResult(
+      index: idx,
+      points: pts,
+      streak: nextStreak,
+      specialTicketDropped: ticketDropped,
+    );
+  }
+
+  /// 일일 출석 룰렛 회전 애니메이션 종료 후 실제 상태 반영
+  void applyDailyAttendanceResult(DailyAttendanceSpinResult r) {
+    attendanceStreak = r.streak;
     lastAttendance = DateTime.now();
-    _log('출석 체크 ($attendanceStreak일차)', Economy.attendancePoints,
-        RewardSource.attendance);
-    if (attendanceStreak % Economy.streakForRouletteTicket == 0) {
+    if (r.specialTicketDropped) {
       rouletteTickets++;
     }
+    _log('일일 출석 룰렛 (${r.streak}일 연속)', r.points, RewardSource.attendance);
     notifyListeners();
   }
 
-  /// 룰렛 결과 인덱스 반환 (가중치 추첨)
-  int spinRoulette() {
+  /// 특별 룰렛 결과 인덱스 반환 (가중치 추첨)
+  int spinSpecialRoulette() {
     assert(rouletteTickets > 0);
     rouletteTickets--;
-    final total = Economy.rouletteWeights.reduce((a, b) => a + b);
-    var pick = _rng.nextInt(total);
-    var idx = 0;
-    for (var i = 0; i < Economy.rouletteWeights.length; i++) {
-      pick -= Economy.rouletteWeights[i];
-      if (pick < 0) {
-        idx = i;
-        break;
-      }
-    }
-    return idx;
+    return _weightedPick(Economy.specialRouletteWeights);
   }
 
-  void applyRouletteReward(int index) {
-    _log('특별 룰렛', Economy.rouletteRewards[index], RewardSource.roulette);
+  void applySpecialRouletteReward(int index) {
+    _log('특별 룰렛 당첨', Economy.specialRouletteRewards[index], RewardSource.roulette);
     notifyListeners();
   }
 
   // ════════════════════════════════════════
-  // 게임 세션 (데스크톱 컴패니언/서버 매치 감지 시뮬레이션)
+  // 게임 세션 (생존 5분당 1개 시간 보상 + 일일 미션함 진행도 반영)
   // ════════════════════════════════════════
 
   void startGame() {
@@ -247,9 +314,9 @@ class AppState extends ChangeNotifier {
 
   void _tickMinute() {
     sessionMinutes++;
-    // 부스터: n배 속도 (일일 한도는 동일)
+    // 파티 부스터 활성화 시 적립 속도 2배 (일일 상자 한도는 동일)
     _minuteCounter += boosterActive ? Economy.partyBoosterMultiplier : 1;
-    if (_minuteCounter >= Economy.minutesPerBox) {
+    while (_minuteCounter >= Economy.minutesPerBox) {
       _minuteCounter -= Economy.minutesPerBox;
       if (queuedTimeBoxes + todayBoxesEarned < Economy.dailyBoxCap) {
         queuedTimeBoxes++;
@@ -258,30 +325,71 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 게임 종료 감지 → 매치 결과 조회 → 정산
+  /// 게임 종료 감지 → 시간 보상(5분당 1개) 정산 & 일일 미션함 진행도 업데이트
   Settlement endGame() {
     _sessionTimer?.cancel();
     isPlaying = false;
     final boosted = boosterActive;
+    final validMatch = sessionMinutes >= Economy.minMatchMinutes;
+    final timeBoxes = validMatch ? _grantBoxes(queuedTimeBoxes) : 0;
+
     final match = MockData.randomMatch(
       _rng,
       minutes: sessionMinutes,
       mode: joinedParty?.mode ?? '솔로',
-      boxRule: (rank, kills) => Economy.missionBoxes(rank: rank, kills: kills),
+      timeBoxesAwarded: timeBoxes,
       minMinutes: Economy.minMatchMinutes,
       partyVerified: boosted,
     );
-    final timeBoxes = _grantBoxes(queuedTimeBoxes);
-    final missionBoxes = _grantBoxes(match.boxesAwarded);
     matches.insert(0, match);
     queuedTimeBoxes = 0;
+
+    var newlyDone = 0;
+    if (validMatch) {
+      if (!firstMatchCrossChecked) {
+        firstMatchCrossChecked = true;
+      }
+      newlyDone = _updateDailyMissions(match, sessionMinutes);
+    }
+
     notifyListeners();
     return Settlement(
       match: match,
       timeBoxes: timeBoxes,
-      missionBoxes: missionBoxes,
+      newlyCompletedMissions: newlyDone,
       boosted: boosted,
     );
+  }
+
+  int _updateDailyMissions(MatchRecord m, int playedMinutes) {
+    var newlyCompleted = 0;
+    for (final dm in dailyMissions) {
+      final wasDone = dm.isCompleted;
+      switch (dm.id) {
+        case 'first_match':
+          dm.progress = min(dm.target, dm.progress + 1);
+        case 'survive_60m':
+        case 'survive_120m':
+          dm.progress = min(dm.target, dm.progress + playedMinutes);
+        case 'kills_5':
+        case 'kills_12':
+          dm.progress = min(dm.target, dm.progress + m.kills);
+        case 'damage_1500':
+          dm.progress = min(dm.target, dm.progress + m.damage);
+        case 'top10_3':
+          if (m.rank <= 10) {
+            dm.progress = min(dm.target, dm.progress + 1);
+          }
+        case 'win_1':
+          if (m.rank == 1) {
+            dm.progress = min(dm.target, dm.progress + 1);
+          }
+      }
+      if (!wasDone && dm.isCompleted) {
+        newlyCompleted++;
+      }
+    }
+    return newlyCompleted;
   }
 
   // ════════════════════════════════════════
@@ -391,7 +499,22 @@ class AppState extends ChangeNotifier {
 
   void debugResetDaily() {
     todayBoxesEarned = 0;
-    lastAttendance = lastAttendance?.subtract(const Duration(days: 1));
+    todayMissionBoxesEarned = 0;
+    dailyMissions = MockData.dailyMissions();
+    lastAttendance = DateTime.now().subtract(const Duration(days: 1));
+    notifyListeners();
+  }
+
+  void debugCompleteAllMissions() {
+    for (final dm in dailyMissions) {
+      dm.progress = dm.target;
+    }
+    notifyListeners();
+  }
+
+  void debugSetStreak3() {
+    attendanceStreak = max(2, attendanceStreak);
+    lastAttendance = DateTime.now().subtract(const Duration(days: 1));
     notifyListeners();
   }
 
@@ -402,7 +525,8 @@ class AppState extends ChangeNotifier {
 
   void _log(String title, int pts, RewardSource src) {
     points += pts;
-    logs.insert(0, RewardLog(at: DateTime.now(), title: title, points: pts, source: src));
+    logs.insert(
+        0, RewardLog(at: DateTime.now(), title: title, points: pts, source: src));
   }
 
   @override

@@ -1,56 +1,85 @@
 /// 기획서의 "n" 값들을 한 곳에 모아둔 이코노미 파라미터.
-/// 0단계 "보상 단가(n 값) 가정표"가 확정되면 여기만 수정하면 됩니다.
+/// [P0-09 개편 - 목표 마진율 ~15% (유저 환원율 ~85%)]
+///  - 생존 5분당 1상자 (시간 보상 일일 한도 20개) + 일일 미션함 8종 (12상자) = 하루 최대 32상자
+///  - 일반 상자: 1~4P (평균 2.5P), 팝업(전면) 광고 35%
+///  - 황금상자: 10% 드롭, 8~22P (평균 15.0P, 보상형 광고 필수)
+///  - 선택형 보너스 광고: 매 개봉 시 20% 제안, +8P (보상형 광고 필수)
+///  - 일일 출석 룰렛: 최대 300P (가중평균 4.46P)
+///  - 특별 룰렛 (연속 3일+ 출석 시 25% 드롭): 최대 1,000P (티켓당 가중평균 19.64P, 일할 4.91P)
+///
+/// ■ 하루 최대치(32상자 + 출석/특별룰렛) 달성 시 일일 수지타산 (1P = 1원)
+///   - 기대 지급액: 일반(80.0P) + 황금(48.0P) + 선택형광고(25.6P) + 출석룰렛(4.46P) + 특별룰렛(4.91P) = 162.97 P
+///   - 기대 광고수익: 팝업전면 11.2회(78.4원) + 황금보상형 3.2회(57.6원) + 선택형보상형 3.2회(57.6원) = 193.60 원
+///   → 일일 순마진 +30.63원 (목표 광고 마진율 약 15.8% 달성)
 class Economy {
   Economy._();
 
   // ── 3.1 일일 획득 리워드 ──
-  /// 하루 최대 획득 가능한 기본 리워드 상자 수
+  /// 매치 생존 5분당 받는 시간 보상 상자의 일일 최대 한도
   static const int dailyBoxCap = 20;
 
-  /// 시간 보상: n분당 1개
-  static const int minutesPerBox = 10;
+  /// 일일 미션함 8종 총 상자 수
+  static const int dailyMissionTotalBoxes = 12;
 
-  /// 일반 상자 포인트 범위
-  static const int normalBoxMin = 3;
-  static const int normalBoxMax = 15;
+  /// 시간 보상: 생존 5분당 기본 상자 1개 지급
+  static const int minutesPerBox = 5;
 
-  // ── 3.2 황금상자 ──
-  /// 일반 상자 개봉 시 황금상자 드롭 확률
-  static const double goldenDropRate = 0.15;
+  /// 일반 상자 포인트 범위 (1~4P, 평균 2.5P)
+  static const int normalBoxMin = 1;
+  static const int normalBoxMax = 4;
+
+  // ── 3.2 희귀 황금상자 ──
+  /// 일반 상자 개봉 시 황금상자 추가 드롭 확률 (10%)
+  static const double goldenDropRate = 0.10;
 
   /// 황금상자 개봉용 보상형 광고 길이(초) - 기획: 15~30초
   static const int goldenAdSeconds = 15;
-  static const int goldenBoxMin = 50;
-  static const int goldenBoxMax = 200;
 
-  // ── 팝업 광고 (일반 상자 개봉 시 확률 노출) ──
-  /// 일반 상자 개봉마다 팝업 광고가 뜰 확률
-  static const double popupAdChance = 0.2;
+  /// 황금상자 포인트 범위 (8~22P, 평균 15.0P)
+  static const int goldenBoxMin = 8;
+  static const int goldenBoxMax = 22;
+
+  // ── 팝업(전면) 광고 (일반 상자 개봉마다 확률 노출) ──
+  /// 일반 상자 개봉마다 팝업 광고가 뜰 확률 (35%)
+  static const double popupAdChance = 0.35;
 
   /// 팝업 광고 닫기(X) 버튼이 활성화되기까지의 시간(초)
   static const int popupAdCloseDelaySeconds = 3;
 
-  // ── 3.4 추가 보너스 ──
-  /// n회 개봉마다 선택형 고단가 광고 제안
-  static const int adOfferEvery = 5;
-  static const double adOfferChance = 0.6;
-  static const int adOfferReward = 30;
+  // ── 3.4 추가 보너스: 매회 개봉마다 확률 제안되는 선택형 광고 ──
+  /// 일반 상자 매 개봉 시 선택형 보너스 광고가 제안될 확률 (20%)
+  static const double adOfferChance = 0.20;
+
+  /// 선택형 보너스 광고 시청 시 확정 지급 포인트 (+8P)
+  static const int adOfferReward = 8;
   static const int bonusAdSeconds = 10;
 
-  /// 출석 보상 및 연속 출석 룰렛 티켓
-  static const int attendancePoints = 10;
-  static const int streakForRouletteTicket = 7;
-  static const List<int> rouletteRewards = [10, 30, 50, 100, 300, 1000];
-  static const List<int> rouletteWeights = [55, 25, 10, 3, 2, 1];
+  // ── 3.4 출석 룰렛 & 연속 3일+ 확률형 특별 룰렛 (만분율 합계 10,000 기준) ──
+  /// 일일 출석 룰렛 보상 테이블 (최대 300P, 가중 평균 4.46P)
+  /// 확률: 2P(66.00%), 5P(22.00%), 10P(9.14%), 30P(2.50%), 100P(0.35%), 300P(0.01%)
+  static const List<int> dailyRouletteRewards = [2, 5, 10, 30, 100, 300];
+  static const List<int> dailyRouletteWeights = [6600, 2200, 914, 250, 35, 1];
+
+  /// 특별(고단가) 룰렛 티켓이 확률 드롭되기 시작하는 최소 연속 출석 일수 (3일 이상)
+  static const int minStreakForSpecialTicket = 3;
+
+  /// 연속 3일 이상 출석 시 매일 출석마다 특별 룰렛 티켓이 드롭될 확률 (25%)
+  static const double specialTicketDropRate = 0.25;
+
+  /// 특별 룰렛 보상 테이블 (최대 1,000P, 티켓 1장당 가중 평균 19.64P / 일할 기대값 4.91P)
+  /// 확률: 10P(68.44%), 25P(21.00%), 50P(9.00%), 150P(1.30%), 400P(0.25%), 1000P(0.01%)
+  static const List<int> specialRouletteRewards = [10, 25, 50, 150, 400, 1000];
+  static const List<int> specialRouletteWeights = [6844, 2100, 900, 130, 25, 1];
 
   // ── 5.2 파티 부스터 ──
+  /// 파티 구성 후 동일 매치 참여 시 시간 보상 적립 속도 배수
   static const int partyBoosterMultiplier = 2;
 
   // ── 7. 어뷰징 방지 ──
-  /// 최소 플레이 시간(분) 미달 매치는 미션 보상 제외
+  /// 최소 생존 시간(분) 미달 매치는 완주 미션 및 정상 매치 집계에서 제외
   static const int minMatchMinutes = 5;
 
-  /// 보상율. 1단계 폐쇄 알파에서는 0.1~0.5로 운영 (기획서 8장)
+  /// 보상율. 1단계 폐쇄 알파에서는 0.1~0.5로 운영 가능 (기획서 8장)
   static const double rewardRate = 1.0;
 
   // ── 프로토타입 데모용 ──
@@ -59,16 +88,4 @@ class Economy {
 
   /// 상품권 교환 수동 검수 소요 시간(데모)
   static const Duration demoReviewDelay = Duration(seconds: 5);
-
-  /// 매치 미션 상자 계산 규칙
-  static int missionBoxes({required int rank, required int kills}) {
-    var boxes = 1; // 완주 기본 1개
-    if (rank == 1) {
-      boxes += 2; // 치킨
-    } else if (rank <= 10) {
-      boxes += 1; // TOP 10
-    }
-    if (kills >= 3) boxes += 1;
-    return boxes;
-  }
 }

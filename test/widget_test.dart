@@ -5,11 +5,18 @@ import 'package:steamcash/main.dart';
 import 'package:steamcash/state/app_state.dart';
 
 void main() {
-  test('일일 상자 한도는 넘지 않는다', () {
+  test('시간 보상 상자 한도(20개)를 채워도 일일 미션 상자는 한도 외로 추가 지급된다', () {
     final s = AppState();
     s.debugAddBoxes(Economy.dailyBoxCap + 10);
     expect(s.normalBoxes, Economy.dailyBoxCap);
     expect(s.remainingDailyBoxes, 0);
+
+    // 한도가 0인 상태에서 일일 미션 달성 후 수령 시 그대로 추가 지급됨
+    s.debugCompleteAllMissions();
+    final firstMission = s.dailyMissions.first;
+    final granted = s.claimMission(firstMission);
+    expect(granted, firstMission.rewardBoxes);
+    expect(s.normalBoxes, Economy.dailyBoxCap + firstMission.rewardBoxes);
   });
 
   test('상자 개봉 시 포인트가 오른다', () {

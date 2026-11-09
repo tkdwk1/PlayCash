@@ -29,7 +29,7 @@ class MockData {
     Random r, {
     required int minutes,
     required String mode,
-    required int Function(int rank, int kills) boxRule,
+    required int timeBoxesAwarded,
     required int minMinutes,
     bool partyVerified = false,
   }) {
@@ -48,11 +48,79 @@ class MockData {
       damage: damage,
       survived: Duration(minutes: min(minutes, 35)),
       playedAt: DateTime.now(),
-      boxesAwarded: tooShort ? 0 : boxRule(rank, kills),
+      boxesAwarded: tooShort ? 0 : timeBoxesAwarded,
       partyVerified: partyVerified,
-      rejectReason: tooShort ? '최소 플레이 시간($minMinutes분) 미달' : null,
+      rejectReason: tooShort ? '최소 생존 시간($minMinutes분) 미달' : null,
     );
   }
+
+  /// 앱 내 [일일 미션함] 8종 구성 (총 상자 12개)
+  static List<DailyMission> dailyMissions() => [
+        DailyMission(
+          id: 'first_match',
+          title: '오늘 첫 매치 완주',
+          subtitle: '생존 5분 이상 매치 1판 플레이',
+          target: 1,
+          rewardBoxes: 1,
+          icon: Icons.flag,
+        ),
+        DailyMission(
+          id: 'survive_60m',
+          title: '일일 누적 매치 플레이 60분',
+          subtitle: '오늘 매치 생존 시간 합계 60분 달성',
+          target: 60,
+          rewardBoxes: 1,
+          icon: Icons.schedule,
+        ),
+        DailyMission(
+          id: 'survive_120m',
+          title: '일일 누적 매치 플레이 120분',
+          subtitle: '오늘 매치 생존 시간 합계 120분 달성',
+          target: 120,
+          rewardBoxes: 2,
+          icon: Icons.timer,
+        ),
+        DailyMission(
+          id: 'kills_5',
+          title: '일일 누적 5킬 달성',
+          subtitle: '오늘 매치 킬 수 합산 5킬 이상',
+          target: 5,
+          rewardBoxes: 1,
+          icon: Icons.gps_fixed,
+        ),
+        DailyMission(
+          id: 'kills_12',
+          title: '일일 누적 12킬 학살자',
+          subtitle: '오늘 매치 킬 수 합산 12킬 이상',
+          target: 12,
+          rewardBoxes: 2,
+          icon: Icons.local_fire_department,
+        ),
+        DailyMission(
+          id: 'damage_1500',
+          title: '일일 누적 딜량 1,500 달성',
+          subtitle: '오늘 매치 데미지 합산 1,500 이상',
+          target: 1500,
+          rewardBoxes: 1,
+          icon: Icons.bolt,
+        ),
+        DailyMission(
+          id: 'top10_3',
+          title: 'TOP 10 진입 3회',
+          subtitle: '오늘 매치에서 10위 이내 3회 달성',
+          target: 3,
+          rewardBoxes: 2,
+          icon: Icons.military_tech,
+        ),
+        DailyMission(
+          id: 'win_1',
+          title: '오늘 저녁은 치킨이닭! (1위)',
+          subtitle: '오늘 매치에서 치킨(1위) 1회 달성',
+          target: 1,
+          rewardBoxes: 2,
+          icon: Icons.emoji_events,
+        ),
+      ];
 
   static String giftPin(Random r) =>
       List.generate(4, (_) => (1000 + r.nextInt(9000)).toString()).join('-');

@@ -404,9 +404,9 @@ class _PubgStepState extends State<_PubgStep> {
         const AccentCard(
           color: AppColors.orange,
           child: Text(
-            '닉네임 소유 검증\n'
-            'PUBG API는 OAuth 로그인을 제공하지 않아, 연결된 Steam 계정의 '
-            'PUBG 보유 여부와 플레이 시간을 대조해 본인 계정인지 확인합니다.',
+            '2단계 자동 소유 검증 (타인 닉네임 도용 방지)\n'
+            '① 즉시 검증: 연동된 Steam의 최근 2주 PUBG 플레이 시간과 입력한 닉네임의 최근 14일 매치 생존시간을 대조해 즉시 연결합니다.\n'
+            '② 자동 확정: 가입 후 평소처럼 첫 매치를 플레이하면 Steam 실행 기록과 PUBG 매치 생성 시각을 백그라운드에서 교차 검증해 정식 인증됩니다.',
             style: TextStyle(fontSize: 12.5, height: 1.5, color: AppColors.textSecondary),
           ),
         ),

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../config/economy.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import '../utils/format.dart';
 import '../widgets/common.dart';
 
 class ProfileScreen extends StatelessWidget {
@@ -43,45 +44,43 @@ class ProfileScreen extends StatelessWidget {
               ),
             ),
           ),
-          const SectionTitle('연결된 계정'),
+          const SectionTitle('연결된 계정 (배틀그라운드 집중)'),
           _LinkedTile(
             icon: Icons.videogame_asset,
             color: AppColors.blue,
-            title: 'Steam',
+            title: 'Steam (OpenID 2.0)',
             subtitle: '${s.steamName} · ${s.steamId}',
-            linked: true,
+            badgeText: '연동됨',
+            badgeColor: AppColors.teal,
           ),
           const SizedBox(height: 8),
           _LinkedTile(
             icon: Icons.sports_esports,
             color: AppColors.orange,
             title: 'PUBG: BATTLEGROUNDS',
-            subtitle: s.pubgNickname ?? '',
-            linked: true,
+            subtitle: s.firstMatchCrossChecked
+                ? '${s.pubgNickname ?? ''} · 1·2단계 매치 교차검증 완료'
+                : '${s.pubgNickname ?? ''} · 1단계 플레이시간 대조 완료 (첫 매치 시 정식 확정)',
+            badgeText: s.firstMatchCrossChecked ? '정식 인증' : '1차 인증',
+            badgeColor: s.firstMatchCrossChecked ? AppColors.teal : AppColors.gold,
           ),
-          const SizedBox(height: 8),
-          const _LinkedTile(
-            icon: Icons.gps_fixed,
-            color: AppColors.coral,
-            title: 'VALORANT (Riot)',
-            subtitle: '추후 지원 예정',
-            linked: false,
-          ),
-          const SectionTitle('이코노미 파라미터 (가정값)'),
+          const SectionTitle('이코노미 파라미터 (흑자 개편안)'),
           Card(
             child: Padding(
               padding: const EdgeInsets.all(14),
               child: Column(
                 children: [
-                  _param('일일 상자 한도', '${Economy.dailyBoxCap}개'),
-                  _param('시간 보상', '${Economy.minutesPerBox}분당 1개'),
-                  _param('일반 상자 포인트', '${Economy.normalBoxMin}~${Economy.normalBoxMax}P'),
-                  _param('황금상자 드롭률', '${(Economy.goldenDropRate * 100).round()}%'),
-                  _param('황금상자 포인트', '${Economy.goldenBoxMin}~${Economy.goldenBoxMax}P'),
+                  _param('시간 보상 일일 한도', '${Economy.dailyBoxCap}개 (생존 ${Economy.minutesPerBox}분당 1개)'),
+                  _param('일일 미션 8종 상자', '총 ${Economy.dailyMissionTotalBoxes}개'),
+                  _param('일반 상자 포인트', '${Economy.normalBoxMin}~${Economy.normalBoxMax}P (평균 2.5P)'),
                   _param('일반 상자 팝업 광고 확률', '${(Economy.popupAdChance * 100).round()}%'),
-                  _param('보너스 광고 제안', '${Economy.adOfferEvery}회 개봉마다'),
+                  _param('선택형 보너스 광고 제안', '매 개봉 시 ${(Economy.adOfferChance * 100).round()}% (+${Economy.adOfferReward}P)'),
+                  _param('황금상자 드롭률 · 포인트', '${(Economy.goldenDropRate * 100).round()}% · ${Economy.goldenBoxMin}~${Economy.goldenBoxMax}P'),
+                  _param('일일 출석 룰렛', '${Economy.dailyRouletteRewards.first}~${fmtNum(Economy.dailyRouletteRewards.last)}P (평균 4.46P)'),
+                  _param('특별 룰렛 티켓 드롭', '연속 ${Economy.minStreakForSpecialTicket}일+ 시 ${(Economy.specialTicketDropRate * 100).round()}% 확률'),
+                  _param('특별 룰렛 포인트', '${Economy.specialRouletteRewards.first}~${fmtNum(Economy.specialRouletteRewards.last)}P (평균 19.64P)'),
                   _param('파티 부스터', 'x${Economy.partyBoosterMultiplier}'),
-                  _param('최소 매치 시간', '${Economy.minMatchMinutes}분'),
+                  _param('최소 생존 시간', '${Economy.minMatchMinutes}분'),
                   _param('보상율', '${(Economy.rewardRate * 100).round()}%'),
                 ],
               ),
@@ -98,8 +97,10 @@ class ProfileScreen extends StatelessWidget {
             runSpacing: 8,
             children: [
               OutlinedButton(onPressed: () => s.debugAddBoxes(5), child: const Text('상자 +5')),
+              OutlinedButton(onPressed: s.debugCompleteAllMissions, child: const Text('일일 미션 전체 달성')),
               OutlinedButton(onPressed: () => s.debugAddPoints(5000), child: const Text('포인트 +5,000')),
-              OutlinedButton(onPressed: s.debugGiveTicket, child: const Text('룰렛 티켓 +1')),
+              OutlinedButton(onPressed: s.debugSetStreak3, child: const Text('연속출석 3일 세팅')),
+              OutlinedButton(onPressed: s.debugGiveTicket, child: const Text('특별 티켓 +1')),
               OutlinedButton(onPressed: s.debugResetDaily, child: const Text('하루 경과')),
             ],
           ),
@@ -116,8 +117,12 @@ class ProfileScreen extends StatelessWidget {
         child: Row(
           children: [
             Text(k, style: const TextStyle(color: AppColors.textSecondary)),
-            const Spacer(),
-            Text(v, style: const TextStyle(fontWeight: FontWeight.w700)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(v,
+                  textAlign: TextAlign.end,
+                  style: const TextStyle(fontWeight: FontWeight.w700)),
+            ),
           ],
         ),
       );
@@ -129,26 +134,26 @@ class _LinkedTile extends StatelessWidget {
     required this.color,
     required this.title,
     required this.subtitle,
-    required this.linked,
+    required this.badgeText,
+    required this.badgeColor,
   });
 
   final IconData icon;
   final Color color;
   final String title;
   final String subtitle;
-  final bool linked;
+  final String badgeText;
+  final Color badgeColor;
 
   @override
   Widget build(BuildContext context) {
     return Card(
       child: ListTile(
-        leading: Icon(icon, color: linked ? color : AppColors.border),
+        leading: Icon(icon, color: color),
         title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
         subtitle: Text(subtitle,
             style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
-        trailing: linked
-            ? const Icon(Icons.check_circle, color: AppColors.teal)
-            : const TagChip('준비 중', color: AppColors.textSecondary),
+        trailing: TagChip(badgeText, color: badgeColor),
       ),
     );
   }

@@ -128,3 +128,29 @@ class PartyPost {
 
   bool get isFull => currentMembers >= maxMembers;
 }
+
+/// 앱 내 [일일 미션함]의 개별 일일 미션 항목
+class DailyMission {
+  DailyMission({
+    required this.id,
+    required this.title,
+    required this.subtitle,
+    required this.target,
+    required this.rewardBoxes,
+    required this.icon,
+    this.progress = 0,
+    this.claimed = false,
+  });
+
+  final String id;
+  final String title;
+  final String subtitle;
+  final int target;
+  final int rewardBoxes;
+  final IconData icon;
+  int progress;
+  bool claimed;
+
+  bool get isCompleted => progress >= target;
+  bool get canClaim => isCompleted && !claimed;
+}
