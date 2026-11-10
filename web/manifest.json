@@ -1,6 +1,6 @@
 {
-    "name": "steamcash",
-    "short_name": "steamcash",
+    "name": "PlayCash",
+    "short_name": "PlayCash",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",

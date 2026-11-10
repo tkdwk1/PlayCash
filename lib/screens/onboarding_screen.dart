@@ -66,7 +66,7 @@ class _StepIndicator extends StatelessWidget {
     const colors = [AppColors.coral, AppColors.blue, AppColors.orange];
     return Row(
       children: List.generate(3, (i) {
-        final active = i + 1 <= current;
+        final isCurrent = (i + 1 == current);
         return Expanded(
           child: Padding(
             padding: EdgeInsets.only(right: i < 2 ? 6 : 0),
@@ -75,19 +75,38 @@ class _StepIndicator extends StatelessWidget {
               children: [
                 AnimatedContainer(
                   duration: const Duration(milliseconds: 300),
-                  height: 4,
+                  height: isCurrent ? 5 : 3,
                   decoration: BoxDecoration(
-                    color: active ? colors[i] : AppColors.border,
-                    borderRadius: BorderRadius.circular(2),
+                    color: isCurrent
+                        ? colors[i]
+                        : AppColors.border.withValues(alpha: 0.35),
+                    borderRadius: BorderRadius.circular(2.5),
+                    boxShadow: isCurrent
+                        ? [
+                            BoxShadow(
+                              color: colors[i].withValues(alpha: 0.4),
+                              blurRadius: 6,
+                              spreadRadius: 1,
+                            )
+                          ]
+                        : null,
                   ),
                 ),
                 const SizedBox(height: 6),
-                Text(labels[i],
+                // 현재 단계만 색상 및 글자가 선명하게 보이고, 다른 단계는 공간을 유지하면서 숨김 처리
+                Opacity(
+                  opacity: isCurrent ? 1.0 : 0.0,
+                  child: Text(
+                    labels[i],
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 11,
-                      color: active ? AppColors.textPrimary : AppColors.textSecondary,
-                      fontWeight: FontWeight.w600,
-                    )),
+                      fontSize: 11.5,
+                      color: colors[i],
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
@@ -121,7 +140,7 @@ class _Intro extends StatelessWidget {
           child: const Icon(Icons.redeem, size: 42, color: Colors.white),
         ),
         const SizedBox(height: 24),
-        const Text('스팀캐시',
+        const Text('PlayCash',
             style: TextStyle(fontSize: 34, fontWeight: FontWeight.w900)),
         const SizedBox(height: 12),
         const Text(
@@ -234,7 +253,7 @@ class _PhoneStepState extends State<_PhoneStep> {
         const Text('본인인증',
             style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900)),
         const SizedBox(height: 8),
-        const Text('스팀캐시는 1인 1계정 원칙으로 운영됩니다.\n(실서비스: KCB 등 본인인증 모듈 연동)',
+        const Text('PlayCash는 1인 1계정 원칙으로 운영됩니다.\n(실서비스: KCB 등 본인인증 모듈 연동)',
             style: TextStyle(color: AppColors.textSecondary, height: 1.5)),
         const SizedBox(height: 28),
         TextField(
@@ -308,7 +327,7 @@ class _SteamStepState extends State<_SteamStep> {
             style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900)),
         const SizedBox(height: 8),
         const Text(
-          '하나의 스팀 계정은 하나의 스팀캐시 ID에만 연결할 수 있어요.\n비밀번호는 스팀캐시에 저장되지 않습니다.',
+          '하나의 스팀 계정은 하나의 PlayCash ID에만 연결할 수 있어요.\n비밀번호는 PlayCash에 저장되지 않습니다.',
           style: TextStyle(color: AppColors.textSecondary, height: 1.5),
         ),
         const Spacer(),

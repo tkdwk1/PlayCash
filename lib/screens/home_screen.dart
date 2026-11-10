@@ -16,7 +16,7 @@ class HomeScreen extends StatelessWidget {
     final s = AppScope.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('스팀캐시'),
+        title: const Text('PlayCash'),
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 16),
@@ -376,14 +376,33 @@ class _DailyMissionBoxCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
+    // 완료된(수령 완료된) 미션을 아래로 내리고, 받을 수 있는 미션을 상단으로 정렬
+    final sortedMissions = List<DailyMission>.from(s.dailyMissions)
+      ..sort((a, b) {
+        // 1. 수령 가능한 미션(달성 완료 & 상자 미수령) 최우선 상단
+        final aClaimable = a.canClaim ? 1 : 0;
+        final bClaimable = b.canClaim ? 1 : 0;
+        if (aClaimable != bClaimable) return bClaimable.compareTo(aClaimable);
+
+        // 2. 이미 보상 수령까지 완료된 미션은 맨 아래로 내리기
+        final aClaimed = a.claimed ? 1 : 0;
+        final bClaimed = b.claimed ? 1 : 0;
+        if (aClaimed != bClaimed) return aClaimed.compareTo(bClaimed);
+
+        // 3. 진행 중인 미션은 진행률 순서
+        final aRatio = a.progress / a.target;
+        final bRatio = b.progress / b.target;
+        return bRatio.compareTo(aRatio);
+      });
+
     return Card(
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 8),
         child: Column(
           children: [
-            for (var i = 0; i < s.dailyMissions.length; i++) ...[
+            for (var i = 0; i < sortedMissions.length; i++) ...[
               if (i > 0) const Divider(height: 1),
-              _MissionRow(mission: s.dailyMissions[i]),
+              _MissionRow(mission: sortedMissions[i]),
             ],
           ],
         ),

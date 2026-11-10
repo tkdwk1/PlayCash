@@ -6,11 +6,11 @@ import 'state/app_state.dart';
 import 'theme/app_theme.dart';
 
 void main() {
-  runApp(SteamCashApp(state: AppState()));
+  runApp(PlayCashApp(state: AppState()));
 }
 
-class SteamCashApp extends StatelessWidget {
-  const SteamCashApp({super.key, required this.state});
+class PlayCashApp extends StatelessWidget {
+  const PlayCashApp({super.key, required this.state});
 
   final AppState state;
 
@@ -19,7 +19,7 @@ class SteamCashApp extends StatelessWidget {
     return AppScope(
       state: state,
       child: MaterialApp(
-        title: '스팀캐시',
+        title: 'PlayCash',
         debugShowCheckedModeBanner: false,
         theme: buildTheme(),
         home: const _Root(),
