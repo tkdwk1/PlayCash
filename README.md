@@ -2,109 +2,89 @@
 
 # 🎮 PlayCash (플레이캐시)
 
-### 게임을 즐기다 보니 보상이 쌓이는 앱
+### "보상을 위해 게임을 하는 게 아닌, 게임을 즐기다 보니 보상이 얹힌다."
 
-**배틀그라운드(PUBG) 플레이를 자동으로 감지해서 리워드 상자를 지급하는 모바일 보상형 컴패니언 앱**
+**배틀그라운드(PUBG) 플레이를 공식 API로 자동 감지해 리워드 상자를 지급하는 모바일 보상형 컴패니언 앱**
 
 ![Flutter](https://img.shields.io/badge/Flutter-3.27+-02569B?style=for-the-badge&logo=flutter&logoColor=white)
 ![Dart](https://img.shields.io/badge/Dart-3.6+-0175C2?style=for-the-badge&logo=dart&logoColor=white)
-![Android](https://img.shields.io/badge/Android-우선_지원-3DDC84?style=for-the-badge&logo=android&logoColor=white)
-![PUBG](https://img.shields.io/badge/PUBG-단일_집중-F2A900?style=for-the-badge&logo=pubg&logoColor=black)
+![Firebase](https://img.shields.io/badge/Firebase-Serverless-FFCA28?style=for-the-badge&logo=firebase&logoColor=black)
+![Node.js](https://img.shields.io/badge/Node.js-PoC_&_CLI-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)
+![PUBG](https://img.shields.io/badge/PUBG_&_Steam-Official_API-F2A900?style=for-the-badge&logo=pubg&logoColor=black)
 
-![Status](https://img.shields.io/badge/상태-프로토타입_(P0_검증·준비)-orange?style=flat-square)
-![Progress](https://img.shields.io/badge/로드맵_진행률-19%25_(12%2F63)-blue?style=flat-square)
-![Dev](https://img.shields.io/badge/개발-1인_개발-purple?style=flat-square)
+![Status](https://img.shields.io/badge/현재_단계-P0_검증·준비_(12%2F14_완료)-3CC9A5?style=flat-square)
+![Progress](https://img.shields.io/badge/전체_로드맵-19%25_(12%2F63)-7A9BFF?style=flat-square)
+![Team](https://img.shields.io/badge/개발_팀-2인_공동_개발_(김태환_·_이동혁)-B184F0?style=flat-square)
 
 </div>
 
 ---
 
 ## 📌 목차
-- [어떤 앱인가요?](#-어떤-앱인가요)
-- [핵심 기능](#-핵심-기능)
-- [이 프로젝트의 기술 과제](#-이-프로젝트의-기술-과제)
-- [이코노미 설계](#-이코노미-설계)
+- [서비스 소개](#-서비스-소개)
+- [핵심 기능 및 최근 UI/UX 고도화](#-핵심-기능-및-최근-uiux-고도화)
+- [핵심 기술 아키텍처](#-핵심-기술-아키텍처)
+- [흑자형 이코노미 설계 (마진율 ~15.8%)](#-흑자형-이코노미-설계-마진율-158)
+- [법률 · 약관 · 정책 검토 완료](#-법률--약관--정책-검토-완료)
 - [기술 스택](#-기술-스택)
-- [실행 방법](#-실행-방법)
-- [데모 시나리오](#-데모-시나리오)
+- [실행 방법 (Flutter 앱 & API PoC)](#-실행-방법-flutter-앱--api-poc)
 - [프로젝트 구조](#-프로젝트-구조)
-- [개발 로드맵](#-개발-로드맵)
+- [개발 로드맵 현황](#-개발-로드맵-현황)
 - [프로젝트 문서](#-프로젝트-문서)
 
 ---
 
-## 💡 어떤 앱인가요?
+## 💡 서비스 소개
 
-> **"보상을 위해 게임을 하는 게 아니라, 게임을 즐기다 보니 보상이 얹힌다."**
+**PlayCash(플레이캐시)**는 배틀그라운드(PUBG) 게이머가 평소처럼 게임을 플레이하면, 서버가 **Steam Web API**와 **PUBG 공식 API**를 통해 매치 기록(생존 시간·킬·데미지·순위·파티원 로스터)을 자동 감지하여 **리워드 상자**를 지급하는 모바일 컴패니언 앱입니다.
 
-**PlayCash**는 배틀그라운드 유저가 **평소처럼 게임만 하면** 서버가 공식 API로 매치를 감지해서 **리워드 상자**를 자동으로 지급하는 앱입니다.
-상자를 열면 포인트가 나오고, 모은 포인트는 **상품권으로 교환**할 수 있습니다.
-
-| 🎯 유저가 하는 일 | ⚙️ PlayCash가 하는 일 |
+| 🎯 게이머(유저) 경험 | ⚙️ PlayCash 시스템 동작 |
 |---|---|
-| 평소처럼 배그 플레이 | Steam·PUBG 공식 API로 매치 자동 감지 |
-| 앱을 열어서 상자 개봉 | 생존 시간·미션 달성에 따라 상자 지급 |
-| 출석 룰렛, 파티 매칭 | 광고 수익의 일부를 포인트로 돌려줌 |
-| 포인트로 상품권 교환 | 검수 후 상품권 PIN 발급 |
-
-**수익 구조**: 유저는 돈을 내지 않습니다. 앱 안의 **광고(보상형·전면) 수익**이 매출이고, 그중 약 **84%를 포인트로 유저에게 돌려주는** 광고 기반 리워드 모델입니다.
+| 휴대폰 인증 → Steam 로그인 → PUBG 닉네임 입력 | **2단계 하이브리드 소유 검증**으로 별도 숙제 없이 타인 도용 차단 |
+| 평소처럼 스팀 배틀그라운드 플레이 | **4계층 폴링 파이프라인**이 매치 종료를 감지하고 상자·미션 자동 정산 |
+| 앱에서 상자 연속 개봉 & 출석/특별 룰렛 회전 | 인앱 광고(전면·보상형) 수익의 **약 84.2%를 포인트로 환원** |
+| 파티 찾기 게시판에서 듀오/스쿼드 구인·참가 | 동일 `matchId` 로스터에 파티원이 함께 존재하면 **시간 보상 x2 부스터** 발동 |
+| 모은 포인트로 문화상품권·구글 기프트코드 교환 | 고액권 할인(1~2%) 적용 및 부정 수급 검수 후 PIN 발급 |
 
 ---
 
-## ✨ 핵심 기능
+## ✨ 핵심 기능 및 최근 UI/UX 고도화
 
 <table>
 <tr>
 <td width="50%" valign="top">
 
-### 📦 자동 매치 감지 & 리워드 상자
-- 매치 **생존 5분당 상자 1개** (하루 최대 20개)
-- 5분 미만 매치는 보상에서 제외 (어뷰징 방지)
-- 게임이 끝나면 **정산 화면**으로 한 번에 확인
+### 📦 1. 매치 자동 감지 & 리워드 상자
+- **시간 보상**: 매치 생존 **5분당 상자 1개** 지급 (일일 최대 **20개** 한도)
+- **최소 생존 기준**: 5분 미만 매치는 어뷰징(고의 자살 반복) 방지를 위해 보상에서 제외
+- **연속 개봉 UX**: 상자 개봉 다이얼로그에서 남은 수량을 확인하며 끊김 없이 연속 개봉
+- **황금상자 & 보너스 광고**: 개봉 시 **10% 확률**로 황금상자(`8~22P`) 추가 드롭, **20% 확률**로 선택형 보너스 광고(`+8P`) 제안 (팝업 광고와 겹치지 않게 조건부 분리)
 
 </td>
 <td width="50%" valign="top">
 
-### 📋 일일 미션함 (8종)
-- 첫 매치 완주, 누적 60/120분, 5/12킬, 딜량 1,500, TOP 10 3회, 치킨
-- 미션 보상 **상자 12개**는 시간 보상 한도와 **별도로** 지급
-- 하루 최대 **32상자**
+### 📋 2. 일일 미션함 8종 (스마트 자동 정렬)
+- 첫 매치 완주(`+1`), 60분(`+1`)/120분(`+2`) 생존, 5킬(`+1`)/12킬(`+2`), 1,500딜(`+1`), TOP 10 3회(`+2`), 치킨 1회(`+2`)
+- 미션 상자 **총 12개**는 시간 보상(20개) 한도와 **별도로 전량 추가 지급** (하루 최대 **32상자**)
+- **스마트 정렬 적용**: ① `상자 받기` 가능한 달성 미션 최상단 배치 → ② 진행률 높은 미션 순 → ③ `수령완료` 미션은 자동으로 최하단 이동
 
 </td>
 </tr>
 <tr>
 <td valign="top">
 
-### 🎁 상자 개봉 & 황금상자
-- 일반 상자: **1~4P**, 연속 개봉 지원
-- **10% 확률**로 황금상자 드롭 → 광고 시청 후 **8~22P**
-- 개봉 중 선택형 보너스 광고 (**+8P**, 원할 때만)
+### 👥 3. 실시간 파티 매칭 & x2 부스터 (고도화 완료)
+- **2단 분리형 필터**: 1줄 게임 모드(`전체`/`듀오`/`스쿼드`, 블루)와 2줄 플레이 스타일 해시태그(`#빡겜`, `#마이크`, `#즐겜` 등 최대 3개, 퍼플) 분리
+- **가시성 뱃지 & 테두리**: 현재 참여 중인 파티(`🟢 초록 테두리`)와 내가 만든 방장 파티(`👑 골드 테두리`) 즉시 구분, 인원 마감 파티는 모집 목록에서 자동 숨김
+- **파티원 상세 스탯 카드**: 파티원별 **티어 · KDA · 평균 딜량 · 탑10 비율(%) · 주 포지션(`mainRole`: 오더·돌격, DMR/SR 저격 등)** 실시간 표시
 
 </td>
 <td valign="top">
 
-### 🎰 출석 룰렛 & 특별 룰렛
-- 하루 1회 **출석 룰렛** (꽝 없음, 최대 300P)
-- **3일 이상 연속 출석** 시 25% 확률로 특별 룰렛 티켓
-- 특별 룰렛 최대 **1,000P**
-
-</td>
-</tr>
-<tr>
-<td valign="top">
-
-### 👥 파티 매칭 & x2 부스터
-- OP.GG 듀오찾기 스타일 모집 게시판
-- 참가 요청 시 **내 전적 자동 전송**
-- 파티원과 **같은 매치**에 있으면 시간 보상 **x2**
-
-</td>
-<td valign="top">
-
-### 🛒 상품권 스토어
-- 문화상품권, 구글플레이, 편의점 상품권
-- **고액권일수록 할인** (1만 원권 1%, 5만 원권 2%)
-- 신청 → 수동 검수 → PIN 발급
+### 🎰 4. 2종 룰렛 & 상품권 스토어
+- **일일 출석 룰렛**: 매일 1회 무료 회전 (`2 ~ 300P`, 가중평균 `4.46P`)
+- **특별 룰렛**: **3일 이상 연속 출석** 시 매일 **25% 확률**로 특별 티켓 드롭 (`10 ~ 1,000P`, 티켓당 평균 `19.64P`)
+- **상품권 스토어**: 문화상품권·구글플레이·편의점 상품권 교환, 고액권 포인트 할인(1만 원권 1%, 5만 원권 2%)으로 장기 리텐션 유도
 
 </td>
 </tr>
@@ -112,191 +92,219 @@
 
 ---
 
-## 🧩 이 프로젝트의 기술 과제
+## 🧩 핵심 기술 아키텍처
 
-### 1. 닉네임 도용 막기: 2단계 하이브리드 소유 검증
-
-보상이 걸린 앱에서 PUBG 닉네임만 입력받으면, **남의 닉네임(스트리머·고수)을 입력해서 보상을 가로채는** 문제가 생깁니다.
-
-- **Steam 로그인(OpenID)**으로는 `SteamID64`는 확실히 알 수 있지만 **PUBG 닉네임은 나오지 않습니다.**
-- **PUBG API**는 닉네임으로 매치 기록을 주지만 **SteamID는 알려주지 않습니다.**
-
-그래서 두 API의 **플레이 시간과 시각을 서로 맞춰보는** 방식으로 연결합니다. 유저가 따로 할 일은 없습니다.
+### 1. 타인 닉네임 도용을 원천 차단하는 「2단계 하이브리드 소유 검증」 (`P0-06` PoC 완료)
+Steam OpenID 2.0 로그인은 유저의 고유 `SteamID64`만 반환하고 PUBG 인게임 닉네임을 알려주지 않으며, 반대로 PUBG API는 `SteamID64`를 노출하지 않습니다. PlayCash는 유저에게 번거로운 인증 숙제를 시키지 않고 **두 공식 API의 시간 데이터를 교차 검증**해 스트리머·랭커 닉네임 도용을 차단합니다.
 
 ```mermaid
 flowchart LR
-    A["Steam 로그인<br/>SteamID64 확보"] --> B["PUBG 닉네임 입력"]
-    B --> C{"1단계: 즉시 대조<br/>Steam 최근 2주 플레이시간<br/>vs PUBG 최근 14일 매치 시간"}
-    C -- "모순 있음" --> X["❌ 연결 차단"]
-    C -- "모순 없음" --> D["✅ 1차 인증<br/>앱 이용·상자 적립 가능"]
-    D --> E{"2단계: 첫 매치 자동 확정<br/>Steam 실행 기록<br/>vs PUBG 신규 매치 시각"}
-    E -- "일치" --> F["🏅 정식 인증 (Verified)<br/>상품권 교환 가능"]
+    A["Steam OpenID 로그인<br/>신뢰된 SteamID64 확보"] --> B["PUBG 닉네임 입력"]
+    B --> C{"1단계: 가입 즉시 대조 (1초)<br/>Steam 최근 2주 플레이시간<br/>↔ PUBG 최근 14일 생존시간 합산"}
+    C -- "불일치 (도용 의심)" --> X["❌ 즉시 연결 차단"]
+    C -- "모순 없음" --> D["🟡 1차 인증 (Provisional)<br/>즉시 앱 진입 · 상자 적립 허용"]
+    D --> E{"2단계: 첫 매치 자동 확정<br/>Steam 실시간 실행(578080)/증가분<br/>↔ PUBG 신규 매치 타임스탬프"}
+    E -- "교차검증 통과" --> F["🟢 정식 인증 (Verified)<br/>상품권 교환 권한 해금"]
 ```
 
-### 2. API 호출 한도 줄이기
-PUBG API 개발 키는 **분당 10회**까지만 호출할 수 있습니다.
-Steam `GetPlayerSummaries`는 **한 번에 100명**을 조회할 수 있으므로, **방금 배그를 플레이한 유저만** 먼저 골라내고 그 유저만 PUBG API로 조회하는 구조로 호출량을 줄입니다.
+### 2. PUBG API 호출 한도(10 RPM)를 90% 절감하는 「4계층 폴링 파이프라인」 (`P0-08` 설계 완료)
+PUBG 개발용 API 키의 `10 RPM` 한도(1회 최대 10명 묶음 조회) 병목을 해결하기 위해, **1회 호출로 100명을 동시 조회할 수 있는 Steam `GetPlayerSummaries` API를 1차 필터로 배치**하여 **등록 유저 1,000명 규모를 기본 10 RPM 한도 안에서 2~3분 지연 내로 처리**합니다.
 
-### 3. 보상 계산은 서버에서
-지금은 프로토타입이라 앱 안에서 계산하지만, 실서비스에서는 **상자 개봉·확률·포인트 원장(ledger)을 모두 서버로 옮겨서** 클라이언트 조작을 막습니다.
+```mermaid
+flowchart TD
+    subgraph Tier1["[Tier 1] Steam 동접 감지 (매 2분)"]
+        A["최근 24시간 활성 유저 추출"] --> B["Steam GetPlayerSummaries<br/>(100명씩 묶음 호출)"]
+        B --> C{"현재 gameid == 578080<br/>배그 실행 중인가?"}
+    end
+    subgraph Tier2["[Tier 2] 활성 플레이어 큐 분류"]
+        C -- "실행 중" --> D["Active 큐 삽입"]
+        C -- "방금 종료 감지" --> E["Post-Game 큐 삽입<br/>(종료 후 15분간 집중 폴링)"]
+        C -- "미실행" --> F["스킵 (PUBG API 호출 0회)"]
+    end
+    subgraph Tier3["[Tier 3] PUBG API 묶음 조회 (10 RPM 준수)"]
+        D & E --> G["10명 단위 청크 분할<br/>GET /players?filter[playerNames]=..."]
+        G --> H{"신규 matchId 발견?"}
+    end
+    subgraph Tier4["[Tier 4] 매치 상세 & 멱등 보상 트랜잭션"]
+        H -- "Yes" --> I["GET /matches/{matchId}<br/>(한도 미차감)"]
+        I --> J["Firestore 트랜잭션 적립 (matchId_uid 멱등)<br/>+ FCM 푸시 알림 발송"]
+    end
+```
+
+### 3. Firebase 서버리스 백엔드 & 불변 원장(Ledger) 데이터 모델 (`P0-13` 완료)
+모든 보상 계산·확률 추첨·포인트 증감은 클라이언트 조작 방지를 위해 **Cloud Functions(2nd gen)** 내부 트랜잭션에서만 수행되며, **Firestore 5대 컬렉션**으로 관리됩니다.
+- `users`: 계정 바인딩(`steamId64`, `pubgAccountId`), 인증 단계(`provisional`/`verified`), 보유 재화, 일일 리셋 카운터(`dailyStats`)
+- `matches`: 복합키(`{matchId}_{uid}`) 기반 매치 처리 이력 (중복 보상 원천 차단)
+- `ledger`: 모든 포인트 증감 사유와 전후 잔액(`balanceAfter`)을 기록하는 **Append-Only 불변 원장**
+- `daily_missions`: 유저별·날짜별(`{uid}_{YYYY-MM-DD}`) 일일 미션 8종 진행도 및 수령 상태
+- `redemptions`: 상품권 교환 신청 → 포인트 홀드 → 어드민 검수 → PIN 발급 상태 관리
 
 ---
 
-## 💰 이코노미 설계
+## 💰 흑자형 이코노미 설계 (마진율 ~15.8%)
 
-> 모든 수치는 [`lib/config/economy.dart`](lib/config/economy.dart) 한 파일에서 관리합니다. (1P = 1원)
+> 모든 이코노미 파라미터는 [`lib/config/economy.dart`](lib/config/economy.dart) 단일 파일에서 관리되며, 실서비스에서는 **Firebase Remote Config**로 실시간 원격 튜닝됩니다. (`1P = 1원`)
 
-**하루 최대치(32상자 전부 개봉 + 룰렛) 기준 수지**
+**하루 최대 활동 유저(시간 20 + 미션 12 = 32상자 전량 개봉 + 룰렛) 기준 일일 수지타산**
 
-| 항목 | 유저 지급 (비용) | 광고 수익 (매출) |
-|---|---:|---:|
-| 일반 상자 32개 + 팝업 광고 (35%) | 80.00 P | 78.40 원 |
-| 황금상자 (10% 드롭, 보상형 광고) | 48.00 P | 57.60 원 |
-| 선택형 보너스 광고 (+8P) | 25.60 P | 57.60 원 |
-| 출석 룰렛 / 특별 룰렛 | 9.37 P | - |
-| **합계** | **162.97 P** | **193.60 원** |
+| 항목 | 일일 발생 빈도 (32상자 기준) | 일 기대 지급 포인트 (비용) | 일 기대 광고 수익 (매출) | 구간 손익 |
+|---|---|---:|---:|---:|
+| **일반 상자 32개 개봉 + 팝업(전면) 광고** | 상자 32개 (`1~4P`, 평균 2.5P) / 전면 광고 **11.2회** (35%) | **80.00 P** | **78.40 원** (7원 × 11.2회) | -1.60원 |
+| **희귀 황금상자 개봉 (보상형 광고)** | **3.2개** 드롭 (10%) · `8~22P` (평균 15.0P) | **48.00 P** | **57.60 원** (18원 × 3.2회) | **+9.60원** |
+| **선택형 보너스 광고 (보상형 광고)** | 6.4회 제안(20%) 중 평균 **3.2회** 시청 (`+8P`) | **25.60 P** | **57.60 원** (18원 × 3.2회) | **+32.00원** |
+| **일일 출석 룰렛 (최대 300P)** | 1일 1회 회전 (가중평균 `4.46P`) | **4.46 P** | - | 리텐션 비용 |
+| **특별 룰렛 티켓 (최대 1,000P)** | 3일+ 연속 시 25% 드롭 = 0.25장/일 (`19.64P` × 0.25) | **4.91 P** | - | 리텐션 비용 |
+| **합계 (하루 최대치 풀클리어)** | **총 32상자 개봉 + 룰렛** | **162.97 P (약 163원)** | **193.60 원** | **+30.63원 흑자 (마진율 15.8%)** |
 
-➡️ 유저 1명이 하루 최대치를 채워도 **+30.63원 흑자 (마진율 약 15.8%)**
+---
 
-> [!NOTE]
-> 광고 단가(전면 1회 약 7원, 보상형 1회 약 18원)는 **가정값**입니다. 폐쇄 알파(P2)에서 실제 eCPM을 측정한 뒤 조정합니다.
+## ⚖️ 법률 · 약관 · 정책 검토 완료
+
+상세 내용은 [`docs/LEGAL_AND_POLICY_REVIEW.md`](docs/LEGAL_AND_POLICY_REVIEW.md)에서 확인할 수 있습니다.
+
+- **PUBG 공식 API 약관(`P0-04`)**: API 데이터를 활용한 **광고 기반(Ad-supported) 수익화 명시적 허용** 확인. 인게임 재화/스킨 RMT에 개입하지 않으며, 비공식 독립 서비스 면책 조항(Disclaimer)을 명시합니다.
+- **서비스명 상표권(`P0-10`)**: Valve의 'Steam' 상표권 침해 리스크를 원천 배제하기 위해 서비스명 및 패키지명을 **`PlayCash (플레이캐시)`**로 전면 확정·변경했습니다.
+- **사행성 및 경품 과세(`P0-11`)**: 유저의 **현금 투입(유료 충전·베팅)이 0원**인 완전 무과금 광고 리워드 앱이므로 사행행위규제법상 사행행위에 해당하지 않으며, 건당 5만 원 이하 모바일 상품권 교환으로 소득세법 제84조(기타소득 과세최저한) 원천징수 면제 기준을 충족합니다.
 
 ---
 
 ## 🛠 기술 스택
 
-| 구분 | 현재 (프로토타입) | 계획 (실서비스) |
+| 구분 | 현재 구현 완료 (프로토타입 & PoC) | 실서비스 전환 (P1 ~ P4) |
 |---|---|---|
-| **앱** | Flutter 3.27+, Material 3 다크 테마 | Flutter + Riverpod |
-| **상태 관리** | `ChangeNotifier` + `InheritedNotifier` (외부 패키지 없음) | Riverpod, Repository 패턴 |
-| **백엔드** | 목업 데이터 | Firebase (Auth, Firestore, Functions, Remote Config, FCM) |
-| **외부 API** | PoC 스크립트 (`tool/poc/`, Node.js) | PUBG 공식 API, Steam Web API, Steam OpenID 2.0 |
-| **광고** | 가짜 광고 화면 | Google AdMob (보상형 SSV 서버 검증) |
-| **인증** | 데모 인증번호 | Firebase Phone Auth → 교환 시 본인인증(CI) |
+| **모바일 앱** | **Flutter 3.27+**, Material 3 다크 네이비 테마 (`package:playcash`) | Flutter + Riverpod + Repository 아키텍처 |
+| **API 검증 PoC** | **Node.js 18+ ES Modules** (`tool/poc/pubg_api_poc.mjs`, `verify_hybrid_poc.mjs`) | Cloud Functions 2nd gen (TypeScript/Node.js) |
+| **백엔드 / DB** | 클라이언트 인메모리 상태 시뮬레이션 (`AppState`) | **Firebase** (Auth, Firestore, Functions, Remote Config, FCM, App Check) |
+| **외부 연동** | Steam / PUBG 공식 REST API 연동 스크립트 완료 | Steam OpenID 2.0, AdMob (SSV 검증), PASS/KCB 본인인증, 상품권 발송 API |
+| **빌드 / 도구** | PowerShell(`tool/roadmap.ps1`) & Node.js(`tool/roadmap.mjs`) 로드맵 자동화 | GitHub Actions, Crashlytics |
 
 ---
 
-## 🚀 실행 방법
+## 🚀 실행 방법 (Flutter 앱 & API PoC)
+
+### 1. Flutter 모바일 앱 실행 및 APK 빌드
 
 ```bash
-# 1) 패키지 설치
+# 1) 의존성 설치
 flutter pub get
 
-# 2) 실행
-flutter run              # 에뮬레이터 / 실기기
-flutter run -d chrome    # 브라우저로 빠르게 확인
+# 2) 에뮬레이터 / 실기기 / 웹 브라우저 실행
+flutter run
+flutter run -d chrome
 
-# 3) APK 빌드
+# 3) Android 설치용 APK 빌드
 flutter build apk --release
 
-# 4) 테스트
+# 4) 정적 분석 및 위젯 테스트 (4개 테스트 통과)
+flutter analyze
 flutter test
 ```
 
-> Flutter 3.27 이상이 필요합니다. 외부 패키지 의존성은 없습니다.
+### 2. PUBG & Steam 공식 API PoC 스크립트 실행 (`Node.js 18+`)
 
-### 🔬 API PoC 스크립트 (Node.js 18+)
-
-실제 PUBG·Steam API로 동작을 검증하는 스크립트입니다. API 키는 코드에 넣지 않고 **환경 변수**로 넘깁니다.
+> API 키는 코드나 Git에 절대 포함하지 않으며, 실행 시 환경 변수 또는 인자로 전달합니다.
 
 ```powershell
-# PUBG API: 닉네임 → 최근 매치 → 상자 보상 시뮬레이션
-$env:PUBG_API_KEY="발급받은_키"; node tool/poc/pubg_api_poc.mjs <닉네임>
+# ① PUBG API PoC: 닉네임 묶음 조회(최대 10명) → 최근 매치 상세 파싱 → 생존시간 상자 보상 시뮬레이션
+$env:PUBG_API_KEY="발급받은_PUBG_API_KEY"
+node tool/poc/pubg_api_poc.mjs <배그닉네임1> [배그닉네임2...]
 
-# 2단계 소유 검증: Steam 플레이시간 ↔ PUBG 매치 시간 대조
-$env:STEAM_API_KEY="..."; $env:PUBG_API_KEY="..."
-node tool/poc/verify_hybrid_poc.mjs --steam-id 7656119xxxxxxxxxx --pubg-name <닉네임>
+# ② 2단계 하이브리드 소유 검증 PoC: Steam 최근 2주 플레이시간 ↔ PUBG 최근 14일 매치 시간 교차 대조
+$env:STEAM_API_KEY="발급받은_STEAM_API_KEY"
+$env:PUBG_API_KEY="발급받은_PUBG_API_KEY"
+node tool/poc/verify_hybrid_poc.mjs --steam-id 76561198xxxxxxxxx --pubg-name <배그닉네임>
 ```
 
----
+### 3. 로드맵 진행률 및 HTML 대시보드 갱신
 
-## 🎬 데모 시나리오
-
-1. **온보딩**: 본인인증(인증번호 `123456`) → Steam 로그인(목업) → PUBG 닉네임 입력
-2. **매치 감지**: 홈에서 `게임 시작 감지` → 잠시 대기(**1초 = 생존 1분**) → `게임 종료 감지` → 정산 화면
-3. **상자 개봉**: 리워드 상자 연속 개봉, 확률로 팝업 광고·황금상자·보너스 광고
-4. **일일 미션함**: 매치 결과로 진행도가 채워지면 `상자 받기`
-5. **룰렛**: 출석 룰렛 → 3일 연속 시 특별 티켓 (`내 정보 > 데모 도구`에서 세팅 가능)
-6. **파티**: 참가 요청(내 전적 전송) 또는 직접 모집 → 수락 → x2 부스터 상태로 게임 시작
-7. **스토어**: 상품권 교환 → 검수 중 → 5초 후 PIN 발급
-
-> 💡 `내 정보 > 데모 도구`에서 상자·포인트 지급, 미션 전체 달성, 하루 경과 등을 바로 테스트할 수 있습니다.
+```powershell
+# PowerShell 또는 Node.js 중 편한 도구로 실행 가능
+powershell -NoProfile -File tool/roadmap.ps1 -Done P0-12
+node tool/roadmap.mjs --done P0-12
+```
 
 ---
 
 ## 📁 프로젝트 구조
 
 ```text
-lib/
-├─ main.dart                  # 앱 진입점 (온보딩 / 메인 분기)
-├─ config/economy.dart        # 이코노미 수치 (보상·확률·한도·룰렛 가중치)
-├─ models/models.dart         # 매치, 상품권, 파티, 일일 미션, 적립 내역 모델
-├─ data/mock_data.dart        # 목업 데이터 (추후 API 클라이언트로 교체)
-├─ state/app_state.dart       # 전역 상태 + 상자·미션·룰렛·파티·교환 로직
-├─ theme/app_theme.dart       # 다크 네이비 테마
-├─ utils/format.dart          # 숫자·날짜 포맷
-├─ widgets/                   # 공통 위젯, 상자/광고/룰렛/정산 연출
-└─ screens/                   # 온보딩, 홈, 매치, 파티, 스토어, 내 정보
-
-docs/                         # 기획 검토, 백엔드 설계, 법률 검토, 외부 준비물, 작업 기록
-tool/
-├─ poc/pubg_api_poc.mjs       # PUBG API PoC (닉네임 묶음 조회, 매치 상세 파싱)
-├─ poc/verify_hybrid_poc.mjs  # 2단계 하이브리드 소유 검증 PoC
-└─ roadmap.ps1 / roadmap.mjs  # 로드맵 진행률 자동 갱신 스크립트
-test/widget_test.dart         # 상자 한도·개봉·할인·온보딩 테스트
+PlayCash/
+├─ lib/
+│  ├─ main.dart                        # 앱 진입점 (PlayCashApp, 온보딩/메인 분기)
+│  ├─ config/economy.dart              # 흑자형 이코노미·확률·룰렛 가중치 단일 설정 파일
+│  ├─ models/models.dart               # 매치, 플레이어 스탯(포지션/탑10 비율), 파티, 미션, 상품권 모델
+│  ├─ data/mock_data.dart              # 배그 맵/티어, 일일 미션 8종, 파티 모집글 목업 데이터
+│  ├─ state/app_state.dart             # 전역 상태 및 상자·미션·룰렛·게임세션·파티·교환 로직
+│  ├─ theme/app_theme.dart             # 다크 네이비 컬러 팔레트(AppColors) 및 Material 3 테마
+│  ├─ utils/format.dart                # 숫자 콤마, 원화, 날짜/상대시간 포맷터
+│  ├─ widgets/
+│  │  ├─ common.dart                   # 공통 카드, 칩, 스탯 컬럼 위젯
+│  │  └─ reward_dialogs.dart           # 상자 연속 개봉, 팝업/보상형 광고, 2종 룰렛, 정산 바텀시트
+│  └─ screens/
+│     ├─ onboarding_screen.dart        # 3단계 온보딩 (글로우 스텝 인디케이터, 2단계 소유 검증 안내)
+│     ├─ main_shell.dart               # 하단 5탭 네비게이션 (홈, 매치, 파티, 스토어, 내 정보)
+│     ├─ home_screen.dart              # 포인트, 매치 감지 데모, 상자, 스마트 정렬 미션함, 룰렛
+│     ├─ matches_screen.dart           # 내 PUBG 스탯 요약 및 감지된 매치 리스트
+│     ├─ party_screen.dart             # 2단 필터 파티 매칭, 방장/참여 가시성 뱃지, 파티원 상세 스탯
+│     ├─ store_screen.dart             # 고액권 할인 상품권 스토어 및 검수/PIN 발급 내역
+│     └─ profile_screen.dart           # 연동 계정 상태(1차/정식 인증), 이코노미 요약표, 데모 도구
+├─ tool/
+│  ├─ poc/pubg_api_poc.mjs             # [P0-07] PUBG 공식 API 플레이어·매치 파싱 및 보상 시뮬레이터
+│  ├─ poc/verify_hybrid_poc.mjs        # [P0-06] Steam ↔ PUBG 2단계 하이브리드 소유 검증 스크립트
+│  ├─ roadmap.ps1                      # 로드맵 진행률 및 docs/roadmap.html 자동 생성 (PowerShell)
+│  └─ roadmap.mjs                      # 로드맵 진행률 및 docs/roadmap.html 자동 생성 (Node.js)
+├─ docs/
+│  ├─ PLAN_REVIEW.md                   # 기획 검토 결과, 2단계 소유 검증 설계, 이코노미 수지타산 표
+│  ├─ BACKEND_ARCHITECTURE.md          # [P0-08/13] 4계층 폴링 파이프라인 및 Firebase 데이터 모델 명세
+│  ├─ LEGAL_AND_POLICY_REVIEW.md       # [P0-04/11] PUBG API 약관, 사행성·법률·세무 심층 검토 보고서
+│  ├─ EXTERNAL.md                      # 외부 준비물(API 키, 사업자등록, 본인인증·상품권 계약) 목록
+│  ├─ WORK_LOG.md                      # 개발 및 기획 고도화 상세 작업 기록
+│  └─ roadmap.html                     # 브라우저에서 여는 다크 테마 로드맵 대시보드
+├─ test/widget_test.dart               # 시간 한도/미션 별도 지급, 상자 개봉, 고액권 할인, 온보딩 테스트
+└─ ROADMAP.md                          # 전체 개발 로드맵 (P0~P4 63개 과제 및 진행 현황)
 ```
 
 ---
 
-## 🗺 개발 로드맵
+## 🗺 개발 로드맵 현황
 
-1인 개발 · 모바일(Android 우선) 완결 · 약 46주
+**전체 진행률: `19% (12 / 63)`** — 현재 **P0(검증·준비) 단계 14개 중 12개 완료!** (남은 항목: `P0-12` 사업자등록 완료 처리, `P0-14` 본인인증·상품권 업체 견적 요청)
 
-| 단계 | 목표 | 기간 | 진행 |
-|---|---|---|:---:|
-| **P0. 검증·준비** | API 약관·법률 검토, 소유 검증 PoC, 이코노미 확정 | 1~6주 | 🟡 12/14 |
-| **P1. 백엔드·계정** | 실제 배그 한 판 → 서버 감지 → 상자 지급 루프 완성 | 7~18주 | ⚪ 0/15 |
-| **P2. 폐쇄 알파** | 테스터 100명, 광고 연동, 경제 밸런스 검증 | 19~26주 | ⚪ 0/12 |
-| **P3. 공개 베타** | 스토어 출시, 본인인증, 상품권 교환 개시 | 27~36주 | ⚪ 0/12 |
-| **P4. 모바일 완성** | 실시간 파티 부스터, 오퍼월, 자동 발급 | 37~46주 | ⚪ 0/10 |
+| 단계 | 핵심 목표 | 기간 | 진행 현황 | 상태 |
+|---|---|---|:---:|:---:|
+| **P0. 검증·준비** | 프로토타입, 흑자 이코노미, API 키 발급, 소유 검증·매치 파싱 PoC, 백엔드·법무 검토 | 1~6주 | **12 / 14** | 🟢 진행 중 |
+| **P1. 백엔드·계정 기반** | Firebase 구축, Steam OpenID, 실제 배그 한 판 → 서버 감지 → 상자 지급 루프 완성 | 7~18주 | 0 / 15 | ⚪ 대기 |
+| **P2. 폐쇄 알파** | AdMob 연동, 테스터 100명 모집, 실측 eCPM 기반 밸런스 검증, Play 비공개 테스트 | 19~26주 | 0 / 12 | ⚪ 대기 |
+| **P3. 공개 베타** | 본인인증(CI) 연동, 수동 검수 기반 상품권 교환 개시, 스토어 정식 출시 | 27~36주 | 0 / 12 | ⚪ 대기 |
+| **P4. 모바일 완성·안정화** | 서버 가중치 룰렛, 오퍼월, 상품권 자동 발급 전환, 실시간 파티 로스터 검증 부스터 | 37~46주 | 0 / 10 | ⚪ 대기 |
 
-자세한 작업 목록은 [ROADMAP.md](ROADMAP.md)에서, 대시보드는 [docs/roadmap.html](docs/roadmap.html)에서 볼 수 있습니다.
-
-### 실서비스 전환 시 교체할 부분
-
-| 프로토타입 | 실서비스 |
-|---|---|
-| `AppState` 안의 보상 계산 | **서버에서 계산**, 앱은 결과만 표시 |
-| `linkSteam()` 목업 | Steam OpenID 2.0 (외부 브라우저 + 딥링크) |
-| `verifyPubgNickname()` 목업 | PUBG API + Steam 플레이시간 대조 (서버) |
-| `verifyPhone()` 데모 | Firebase Phone Auth / 본인인증 모듈 |
-| 가짜 광고 화면 | `google_mobile_ads` + 서버 사이드 검증 |
-| `게임 시작/종료` 버튼 | 서버가 Steam·PUBG API 폴링으로 자동 감지 + FCM 푸시 |
-| 상품권 PIN 목업 | 상품권 발급사 API (베타: 수동 검수) |
+> 자세한 체크리스트는 [ROADMAP.md](ROADMAP.md) 및 [docs/roadmap.html](docs/roadmap.html)에서 확인할 수 있습니다.
 
 ---
 
 ## 📚 프로젝트 문서
 
-| 문서 | 내용 |
+| 문서 | 설명 |
 |---|---|
-| [ROADMAP.md](ROADMAP.md) | 단계별 작업, 완료 기준, 진행률 |
-| [docs/PLAN_REVIEW.md](docs/PLAN_REVIEW.md) | 기획 검토, 소유 검증 설계, 이코노미 수지표, 법률 체크리스트 |
-| [docs/BACKEND_ARCHITECTURE.md](docs/BACKEND_ARCHITECTURE.md) | 호출 한도 절감 폴링 파이프라인, Firebase 데이터 모델 |
-| [docs/LEGAL_AND_POLICY_REVIEW.md](docs/LEGAL_AND_POLICY_REVIEW.md) | PUBG API 약관, 사행성·포인트·세무 법률 검토 |
-| [docs/EXTERNAL.md](docs/EXTERNAL.md) | API 키·사업자·계약·스토어 계정 등 외부 준비물 |
-| [docs/WORK_LOG.md](docs/WORK_LOG.md) | 지금까지의 작업 기록 |
+| **[ROADMAP.md](ROADMAP.md)** | P0~P4 단계별 63개 체크리스트, 완료 기준, 다음 할 일 |
+| **[docs/PLAN_REVIEW.md](docs/PLAN_REVIEW.md)** | 2단계 하이브리드 소유 검증 설계 및 목표 마진율(~15.8%) 이코노미 수지표 |
+| **[docs/BACKEND_ARCHITECTURE.md](docs/BACKEND_ARCHITECTURE.md)** | 4계층 필터링 폴링 파이프라인 및 Firebase Firestore 5대 컬렉션 스키마 |
+| **[docs/LEGAL_AND_POLICY_REVIEW.md](docs/LEGAL_AND_POLICY_REVIEW.md)** | PUBG API 약관, 무과금 광고 리워드 적법성, 경품 세무 검토 및 문의 템플릿 |
+| **[docs/EXTERNAL.md](docs/EXTERNAL.md)** | 사업자등록, 본인인증·상품권 B2B 계약, 스토어 계정 등 외부 준비물 리드타임 |
+| **[docs/WORK_LOG.md](docs/WORK_LOG.md)** | 초기 프로토타입부터 이코노미·UI 고도화까지의 작업 기록 |
 
 ---
 
-## ⚠️ 참고 사항
+## 👥 팀원 (Contributors)
 
-- 앱은 현재 **목업 데이터로 동작하는 프로토타입**입니다. PUBG·Steam 연동은 `tool/poc/`의 PoC 스크립트 단계이며, 앱 연동·광고·상품권 발급은 아직 구현되지 않았습니다.
-- API 키와 비밀값은 앱 코드와 Git에 넣지 않습니다. (서버 환경 변수 / Secret Manager 사용)
-- PlayCash는 KRAFTON, PUBG Corporation, Valve Corporation과 관련이 없는 독립 서비스입니다. PUBG·Steam은 각 소유자의 상표입니다.
+| 개발자 | GitHub | 주요 담당 및 기여 |
+|---|---|---|
+| **김태환** | [@tkdwk1](https://github.com/tkdwk1) | 초기 기획 및 Flutter 프로토타입 설계, 흑자형 이코노미·룰렛·미션 밸런스 모델링, 모바일 UI/UX 개선, 사업자·외부 절차 총괄 |
+| **이동혁** | [@leedonghyeok](https://github.com/leedonghyeok) | PlayCash 리브랜딩 및 패키지 전환, 파티 매칭·미션 정렬·온보딩 UI 고도화, Steam·PUBG 2단계 검증 및 API PoC 스크립트 구현, Firebase 백엔드 아키텍처·법무 검토 |
 
-<div align="center">
+---
 
-**Made with ❤️ by [tkdwk1](https://github.com/tkdwk1)**
+## ⚠️ 면책 조항 (Disclaimer)
 
-</div>
+- **PlayCash(플레이캐시)**는 KRAFTON, Inc. 또는 Valve Corporation의 공식 제품이나 제휴 서비스가 아니며, 공식 API 약관을 준수하여 독립적으로 개발·운영됩니다.
+- PUBG: BATTLEGROUNDS 및 Steam은 각각 KRAFTON, Inc. 및 Valve Corporation의 등록 상표입니다.
