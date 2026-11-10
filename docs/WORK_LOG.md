@@ -1,8 +1,8 @@
-# 스팀캐시(SteamCash) 개발 및 기획 고도화 작업 기록 (`WORK_LOG.md`)
+# PlayCash(플레이캐시) 개발 및 기획 고도화 작업 기록 (WORK_LOG.md)
 
-> **작성일**: 2026-11-04
-> **프로젝트 경로**: `C:\Users\kht45\.gemini\antigravity\scratch\steamcash_app`
-> **목적**: 본 문서는 스팀캐시(SteamCash) 초기 기획서 검토부터 Flutter 모바일 프로토타입 구현, 1인 개발 로드맵 및 자동화 스크립트 구축, Steam 연동 기반 닉네임 검증 설계, 목표 마진율(~15.8%) 기반 이코노미·미션·룰렛 밸런스 확정까지의 전 과정을 상세히 기록한 문서입니다.
+> **최종 갱신일**: 2026-11-10
+> **개발 체제**: 2인 공동 개발 (**김태환 @tkdwk1** · **이동혁 @leedonghyeok**)
+> **목적**: 본 문서는 PlayCash(구 스팀캐시) 초기 기획서 검토부터 Flutter 모바일 프로토타입 구현, 로드맵 및 자동화 스크립트 구축, Steam 연동 기반 2단계 닉네임 검증 PoC, 목표 마진율(~15.8%) 기반 이코노미·미션·룰렛 밸런스 확정, UI/UX 고도화, 백엔드·법무 검토까지의 전 과정을 작업 시마다 누적 기록하는 문서입니다.
 
 ---
 
@@ -15,6 +15,10 @@
 | **Step 3** | **기획서 심층 검토 및 1인 개발 로드맵 자동화 구축** | • 실현 가능성·수익성·법률/정책 리스크 전수 검토 (`docs/PLAN_REVIEW.md`)<br>• 외부 준비물(API 키, 사업자등록, 본인인증·상품권 계약, 스토어 계정 등) 리드타임 정리 (`docs/EXTERNAL.md`)<br>• 1인 개발 기준 로드맵(`ROADMAP.md`), 자동 진행률 갱신 스크립트(`tool/roadmap.ps1`), HTML 대시보드(`docs/roadmap.html`), 에이전트 규칙(`AGENTS.md`) 구축 |
 | **Step 4** | **핵심 의사결정 반영 (배그 단일 집중 · 데스크톱 분리 · 2단계 소유 검증)** | • 타겟 게임을 **배틀그라운드(PUBG) 단일**로 집중하고 발로란트/CS 제외<br>• 데스크톱 컴패니언 앱을 모바일 완성·안정화 이후 확장 백로그로 분리 (모바일 P0~P4 63개 과제로 슬림화)<br>• 앱 내 Steam OpenID 로그인 연동 상태를 활용한 **[2단계 하이브리드 닉네임 소유 검증]** 설계 및 반영 |
 | **Step 5** | **이코노미 · 일일 미션함 8종 · 2종 룰렛 확률 최종 확정 (마진율 ~15.8%)** | • 시간 보상: **매치 생존 5분당 상자 1개 (일일 최대 20개 한도)**<br>• 앱 내 **[일일 미션함] 8종 (총 12상자)**: 120분 누적 플레이, 12킬, 1,500딜, TOP 10 3회, 치킨 등 고난도 미션 포함 및 20개 시간 한도와 별개로 추가 지급 (하루 최대 32상자)<br>• **일일 출석 룰렛**(최대 300P) & **연속 3일+ 확률형(25%) 특별 룰렛**(최대 1,000P) 분리 및 만분율(10,000) 가중치 확정<br>• 목표 마진율 **약 15%대(15.8%, 유저 환원율 84.2%)**로 전체 경제 수지타산 완성 |
+| **Step 6**<br>*(2026-11-09)* | **모바일 실기기(APK) UI 1차 개선** | • 일일 미션함 보상 태그 간소화(`상자 +1` → `+1`) 및 긴 미션명 말줄임(`ellipsis`) 처리로 우측 버튼 침범 해결 (`lib/screens/home_screen.dart`)<br>• 출석/특별 룰렛 카드 2줄 분리, `Wrap` 적용, 버튼 문구 축약(`출석완료`/`룰렛 돌리기`)으로 소형 화면 겹침 해결<br>• 보너스 광고 바텀시트 및 파티 모집 시트에 `SafeArea`(`useSafeArea: true`) 적용해 하단 내비게이션 바 가림 해결 (`lib/widgets/reward_dialogs.dart`, `lib/screens/party_screen.dart`)<br>• `lib/screens/profile_screen.dart`의 `fmtNum` import 누락 수정 및 이코노미 표 우측 정렬 `Expanded` 처리 |
+| **Step 7**<br>*(2026-11-09)* | **API PoC 스크립트 · 백엔드 아키텍처 · 법무 검토 완료 (`P0` 12/14 달성)** | • **API 키 발급 및 PoC 구현 (`P0-03`, `P0-05`, `P0-06`, `P0-07`)**: PUBG API 10인 묶음 조회·매치 상세 파싱·보상 시뮬레이터(`tool/poc/pubg_api_poc.mjs`) 및 Steam↔PUBG 2단계 하이브리드 소유 검증 스크립트(`tool/poc/verify_hybrid_poc.mjs`) 작성<br>• **4계층 폴링 파이프라인 & Firebase 데이터 모델 (`P0-08`, `P0-13`)**: Steam 100인 묶음 조회 1차 필터링으로 PUBG 10 RPM 한도를 90% 절감하는 파이프라인 및 Firestore 5대 컬렉션(`users`, `matches`, `ledger`, `daily_missions`, `redemptions`) 명세 (`docs/BACKEND_ARCHITECTURE.md`)<br>• **법무·약관·상표 검토 (`P0-04`, `P0-10`, `P0-11`)**: PUBG API 광고 수익화 허용 확인, 무과금 리워드 앱 사행성 배제 및 5만 원 이하 기타소득 과세최저한 검토 (`docs/LEGAL_AND_POLICY_REVIEW.md`)<br>• 크로스플랫폼 로드맵 갱신 CLI(`tool/roadmap.mjs`) 추가 |
+| **Step 8**<br>*(2026-11-10)* | **`PlayCash` 리브랜딩 및 UI/UX 2차 고도화** | • **서비스명 및 패키지명 전면 전환**: `SteamCash` → **`PlayCash (플레이캐시)`** (`pubspec.yaml` `name: playcash`, `PlayCashApp`, Android/iOS/Web/Windows 번들 및 앱 내 텍스트 일괄 변경)<br>• **일일 미션함 스마트 자동 정렬**: ① 수령 가능 미션(`canClaim`) 최상단 → ② 진행률 높은 순 → ③ 수령 완료 미션(`claimed`) 최하단 자동 이동 (`lib/screens/home_screen.dart`)<br>• **파티 찾기 대폭 고도화 (`lib/screens/party_screen.dart`)**: 1줄 모드 필터(블루)와 2줄 해시태그 필터(퍼플, 최대 3개) 분리, 내 파티(`🟢`)·방장 파티(`👑`) 테두리 및 뱃지 강조, 파티원 목록 및 상세 스탯(**주 포지션 `mainRole`**, **탑10 비율 `top10Rate`**) 타일 추가, 인원 마감(`isFull`) 파티 자동 숨김<br>• **온보딩 인디케이터 개선 (`lib/screens/onboarding_screen.dart`)**: 현재 진행 단계만 글로우 효과 및 라벨을 선명하게 노출 |
+| **Step 9**<br>*(2026-11-10)* | **2인 공동 개발 통합 `README.md` 개편 및 작업 기록 규칙화** | • 2인 공동 개발(`김태환 @tkdwk1` · `이동혁 @leedonghyeok`) 체제, 아키텍처 다이어그램(2단계 소유 검증 & 4계층 폴링), 최신 UI/UX, PoC 실행법, 법무 요약을 총망라한 `README.md` 전면 개편<br>• GitHub 원격 저장소(`https://github.com/tkdwk1/PlayCash.git`)의 `main`, `update`, `docs/readme-playcash` 브랜치 전체 통합 동기화 완료<br>• 매 작업 시 `docs/WORK_LOG.md`에 변경 내역을 누적 기록하도록 `AGENTS.md` 규칙 추가 |
 
 ---
 
