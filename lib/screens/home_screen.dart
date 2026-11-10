@@ -16,7 +16,7 @@ class HomeScreen extends StatelessWidget {
     final s = AppScope.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('플레이캐시'),
+        title: const Text('PlayCash'),
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 16),

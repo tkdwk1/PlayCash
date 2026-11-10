@@ -140,7 +140,7 @@ class _Intro extends StatelessWidget {
           child: const Icon(Icons.redeem, size: 42, color: Colors.white),
         ),
         const SizedBox(height: 24),
-        const Text('플레이캐시',
+        const Text('PlayCash',
             style: TextStyle(fontSize: 34, fontWeight: FontWeight.w900)),
         const SizedBox(height: 12),
         const Text(
@@ -253,7 +253,7 @@ class _PhoneStepState extends State<_PhoneStep> {
         const Text('본인인증',
             style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900)),
         const SizedBox(height: 8),
-        const Text('플레이캐시는 1인 1계정 원칙으로 운영됩니다.\n(실서비스: KCB 등 본인인증 모듈 연동)',
+        const Text('PlayCash는 1인 1계정 원칙으로 운영됩니다.\n(실서비스: KCB 등 본인인증 모듈 연동)',
             style: TextStyle(color: AppColors.textSecondary, height: 1.5)),
         const SizedBox(height: 28),
         TextField(
@@ -327,7 +327,7 @@ class _SteamStepState extends State<_SteamStep> {
             style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900)),
         const SizedBox(height: 8),
         const Text(
-          '하나의 스팀 계정은 하나의 플레이캐시 ID에만 연결할 수 있어요.\n비밀번호는 플레이캐시에 저장되지 않습니다.',
+          '하나의 스팀 계정은 하나의 PlayCash ID에만 연결할 수 있어요.\n비밀번호는 PlayCash에 저장되지 않습니다.',
           style: TextStyle(color: AppColors.textSecondary, height: 1.5),
         ),
         const Spacer(),

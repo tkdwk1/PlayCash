@@ -1,4 +1,4 @@
-package com.example.steamcash
+package com.example.playcash
 
 import io.flutter.embedding.android.FlutterActivity
 

@@ -19,7 +19,7 @@ class PlayCashApp extends StatelessWidget {
     return AppScope(
       state: state,
       child: MaterialApp(
-        title: '플레이캐시 (PlayCash)',
+        title: 'PlayCash',
         debugShowCheckedModeBanner: false,
         theme: buildTheme(),
         home: const _Root(),

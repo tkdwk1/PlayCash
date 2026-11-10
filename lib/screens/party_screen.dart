@@ -66,26 +66,49 @@ class _PartyScreenState extends State<PartyScreen> {
             ...s.incomingRequests.map((r) => _RequestCard(p: r)),
           ],
           const SectionTitle('모집 중인 파티'),
+          // 1줄: 게임 모드 필터 (전체, 듀오, 스쿼드)
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
                 for (final m in ['전체', '듀오', '스쿼드'])
                   Padding(
-                    padding: const EdgeInsets.only(right: 6),
+                    padding: const EdgeInsets.only(right: 8),
                     child: ChoiceChip(
-                      label: Text(m),
+                      label: Text(
+                        m,
+                        style: TextStyle(
+                          fontWeight:
+                              _mode == m ? FontWeight.w800 : FontWeight.w500,
+                        ),
+                      ),
                       selected: _mode == m,
                       selectedColor: AppColors.blue.withValues(alpha: 0.25),
                       onSelected: (_) => setState(() => _mode = m),
                     ),
                   ),
-                const SizedBox(width: 6),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          // 2줄: 해시태그 필터 (모드 선택 아래로 완전히 분리 배치)
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
                 for (final t in MockData.partyTags)
                   Padding(
                     padding: const EdgeInsets.only(right: 6),
                     child: FilterChip(
-                      label: Text(t),
+                      label: Text(
+                        t,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: _tags.contains(t)
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                        ),
+                      ),
                       selected: _tags.contains(t),
                       selectedColor: AppColors.purple.withValues(alpha: 0.25),
                       checkmarkColor: AppColors.purple,
@@ -263,7 +286,9 @@ class _PartyCard extends StatelessWidget {
                                 ? '마감'
                                 : post.requested
                                     ? '수락 대기'
-                                    : '참가 요청',
+                                    : s.joinedParty != null
+                                        ? '참가불가'
+                                        : '참가 요청',
                   ),
                 ),
               ],

@@ -36,7 +36,7 @@ void main() {
 
   testWidgets('온보딩 첫 화면이 뜬다', (tester) async {
     await tester.pumpWidget(PlayCashApp(state: AppState()));
-    expect(find.text('플레이캐시'), findsOneWidget);
+    expect(find.text('PlayCash'), findsOneWidget);
     expect(find.text('시작하기'), findsOneWidget);
   });
 }
