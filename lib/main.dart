@@ -1,12 +1,23 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 
+import 'firebase_options.dart';
+import 'repositories/repositories.dart';
 import 'screens/main_shell.dart';
 import 'screens/onboarding_screen.dart';
 import 'state/app_state.dart';
 import 'theme/app_theme.dart';
 
-void main() {
-  runApp(PlayCashApp(state: AppState()));
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  try {
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
+  } catch (e) {
+    debugPrint('Firebase initialization: $e');
+  }
+  runApp(PlayCashApp(state: AppState(authRepository: FirebaseAuthRepository())));
 }
 
 class PlayCashApp extends StatelessWidget {

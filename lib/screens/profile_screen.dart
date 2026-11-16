@@ -1,3 +1,5 @@
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 
 import '../config/economy.dart';
@@ -102,11 +104,93 @@ class ProfileScreen extends StatelessWidget {
               OutlinedButton(onPressed: s.debugSetStreak3, child: const Text('연속출석 3일 세팅')),
               OutlinedButton(onPressed: s.debugGiveTicket, child: const Text('특별 티켓 +1')),
               OutlinedButton(onPressed: s.debugResetDaily, child: const Text('하루 경과')),
+              OutlinedButton.icon(
+                onPressed: s.debugLogout,
+                icon: const Icon(Icons.logout, size: 16),
+                label: const Text('🚪 로그아웃 (온보딩 재실행)'),
+              ),
+              FilledButton.tonalIcon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.teal.withValues(alpha: 0.2),
+                ),
+                onPressed: () => _checkFirebaseConnection(context),
+                icon: const Icon(Icons.cloud_done, size: 16, color: AppColors.teal),
+                label: const Text('🔥 Firebase 연동 확인',
+                    style: TextStyle(
+                        color: AppColors.teal, fontWeight: FontWeight.w700)),
+              ),
             ],
           ),
         ],
       ),
     );
+  }
+
+  /// Firebase 실제 연동 상태를 확인하는 진단 팝업
+  static Future<void> _checkFirebaseConnection(BuildContext context) async {
+    String statusMessage;
+    bool isConnected = false;
+
+    try {
+      final app = Firebase.app();
+      final auth = FirebaseAuth.instance;
+      final currentUser = auth.currentUser;
+      final appState = AppScope.read(context);
+
+      isConnected = true;
+
+      String authStatus;
+      if (currentUser == null) {
+        authStatus = '❌ 미로그인 (게스트)\n'
+            '   → 온보딩에서 인증번호를 완료하면 Firebase에 로그인됩니다.\n'
+            '   → "익명 로그인" 또는 "전화번호 인증"이 콘솔에 활성화되어 있어야 합니다.';
+      } else if (currentUser.isAnonymous) {
+        authStatus = '✅ 익명 로그인됨 (개발/테스트 모드)\n'
+            '   UID: ${currentUser.uid}';
+      } else {
+        authStatus = '✅ 전화번호 인증 로그인됨\n'
+            '   UID: ${currentUser.uid}\n'
+            '   전화: ${currentUser.phoneNumber ?? "(없음)"}';
+      }
+
+      statusMessage = '✅ Firebase 연결 성공!\n\n'
+          '• 프로젝트 ID: ${app.options.projectId}\n'
+          '• 앱 내부 인증: ${appState.phoneVerified ? "완료 (${appState.userName})" : "미완료"}\n\n'
+          '• $authStatus';
+    } catch (e) {
+      statusMessage = '⚠️ Firebase가 아직 완전히 연결되지 않았습니다.\n\n'
+          '사유: $e\n\n'
+          '팁: flutterfire configure 명령어를 실행했는지, 또는 설정 파일(google-services.json 등)이 올바른 위치에 있는지 확인해주세요.';
+    }
+
+    if (context.mounted) {
+      showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: AppColors.surface,
+          title: Row(
+            children: [
+              Icon(
+                isConnected ? Icons.check_circle : Icons.warning_amber_rounded,
+                color: isConnected ? AppColors.teal : AppColors.orange,
+              ),
+              const SizedBox(width: 8),
+              const Text('Firebase 연결 상태'),
+            ],
+          ),
+          content: Text(
+            statusMessage,
+            style: const TextStyle(height: 1.5, fontSize: 13.5),
+          ),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('확인'),
+            ),
+          ],
+        ),
+      );
+    }
   }
 
   static String _maskPhone(String p) =>

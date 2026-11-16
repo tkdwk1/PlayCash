@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import '../config/economy.dart';
 import '../data/mock_data.dart';
 import '../models/models.dart';
+import '../repositories/repositories.dart';
 
 /// 일반 상자 개봉 결과
 class BoxOpenResult {
@@ -61,6 +62,10 @@ class Settlement {
 /// 앱 전체 상태. 실제 서비스에서는 백엔드 API 호출로 대체됩니다.
 /// (보상 계산은 반드시 서버에서 해야 함 - 클라이언트는 표시만)
 class AppState extends ChangeNotifier {
+  AppState({AuthRepository? authRepository})
+      : authRepository = authRepository ?? FirebaseAuthRepository();
+
+  final AuthRepository authRepository;
   final _rng = Random();
 
   // ── 계정 ──
@@ -145,6 +150,32 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// P1-04: 휴대폰 SMS 인증번호 발송 요청
+  Future<void> sendSmsVerification(String phoneNumber) async {
+    await authRepository.sendVerificationCode(phoneNumber);
+  }
+
+  /// P1-04: 휴대폰 SMS 인증번호 검증 및 가입 완료
+  Future<bool> verifyPhoneWithCode({
+    required String name,
+    required String phoneNumber,
+    required String smsCode,
+  }) async {
+    final success = await authRepository.verifyPhoneCode(
+      name: name,
+      phoneNumber: phoneNumber,
+      smsCode: smsCode,
+    );
+    if (success) {
+      userName = name;
+      phone = phoneNumber;
+      phoneVerified = true;
+      notifyListeners();
+      return true;
+    }
+    return false;
+  }
+
   /// Steam OpenID 로그인 (목업)
   Future<void> linkSteam() async {
     await Future<void>.delayed(const Duration(milliseconds: 900));
@@ -159,11 +190,15 @@ class AppState extends ChangeNotifier {
   Future<bool> verifyPubgNickname(String nickname) async {
     await Future<void>.delayed(const Duration(milliseconds: 1200));
     if (nickname.trim().length < 3) return false;
+    final isFirstTime = pubgNickname == null; // 최초 가입 여부 판단
     pubgNickname = nickname.trim();
     ownershipVerified = true;
     playtimeCrossChecked = true;
     myStats = MockData.playerFor(pubgNickname!, _rng);
-    _log('가입 축하 포인트', 30, RewardSource.system);
+    // 최초 가입 시에만 1회 지급 (온보딩 재실행 시 중복 방지)
+    if (isFirstTime) {
+      _log('가입 축하 포인트', 30, RewardSource.system);
+    }
     notifyListeners();
     return true;
   }
@@ -188,6 +223,21 @@ class AppState extends ChangeNotifier {
     todayMissionBoxesEarned += mission.rewardBoxes;
     notifyListeners();
     return mission.rewardBoxes;
+  }
+
+  /// 수령 가능한 미션 전체를 한 번에 수령. 받은 총 상자 수 반환
+  int claimAllMissions() {
+    final claimable = dailyMissions.where((m) => m.canClaim).toList();
+    if (claimable.isEmpty) return 0;
+    int total = 0;
+    for (final m in claimable) {
+      m.claimed = true;
+      total += m.rewardBoxes;
+    }
+    normalBoxes += total;
+    todayMissionBoxesEarned += total;
+    notifyListeners();
+    return total;
   }
 
   BoxOpenResult openNormalBox() {
@@ -530,6 +580,22 @@ class AppState extends ChangeNotifier {
 
   void debugGiveTicket() {
     rouletteTickets++;
+    notifyListeners();
+  }
+
+  /// 온보딩(회원가입 첫 화면)으로 초기화 + Firebase 로그아웃
+  void debugLogout() {
+    authRepository.signOut(); // Firebase Auth 세션 종료
+    phoneVerified = false;
+    steamId = null;
+    steamName = null;
+    ownershipVerified = false;
+    playtimeCrossChecked = false;
+    firstMatchCrossChecked = false;
+    userName = null;
+    phone = null;
+    pubgNickname = null;
+    myStats = null;
     notifyListeners();
   }
 

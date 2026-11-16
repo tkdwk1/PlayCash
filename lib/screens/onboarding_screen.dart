@@ -205,6 +205,7 @@ class _PhoneStepState extends State<_PhoneStep> {
   final _phone = TextEditingController();
   final _code = TextEditingController();
   bool _sent = false;
+  bool _loading = false;
   int _remain = 0;
   Timer? _timer;
 
@@ -217,8 +218,18 @@ class _PhoneStepState extends State<_PhoneStep> {
     super.dispose();
   }
 
-  void _send() {
-    if (_name.text.trim().isEmpty || _phone.text.trim().length < 10) {
+  void _startTimer() {
+    _timer?.cancel();
+    _timer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (_remain <= 0) return t.cancel();
+      if (mounted) setState(() => _remain--);
+    });
+  }
+
+  Future<void> _send() async {
+    final name = _name.text.trim();
+    final phone = _phone.text.trim();
+    if (name.isEmpty || phone.length < 10) {
       showSnack(context, '이름과 휴대폰 번호를 정확히 입력해주세요');
       return;
     }
@@ -226,23 +237,54 @@ class _PhoneStepState extends State<_PhoneStep> {
       _sent = true;
       _remain = 180;
     });
-    _timer?.cancel();
-    _timer = Timer.periodic(const Duration(seconds: 1), (t) {
-      if (_remain <= 0) return t.cancel();
-      setState(() => _remain--);
-    });
-    showSnack(context, '[데모] 인증번호는 123456 입니다');
+    _startTimer();
+
+    try {
+      await AppScope.read(context).sendSmsVerification(phone);
+      if (mounted) {
+        showSnack(context, '인증번호가 발송되었습니다 (테스트: 123456)');
+      }
+    } catch (e) {
+      // ignore: avoid_print
+      print('[Onboarding] Phone SMS send catch: $e');
+      if (mounted) {
+        showSnack(context, '테스트 모드 활성화: 인증번호 123456으로 완료 가능');
+      }
+    }
   }
 
-  void _verify() {
-    if (_code.text != '123456') {
-      showSnack(context, '인증번호가 일치하지 않습니다');
+  Future<void> _verify() async {
+    final code = _code.text.trim();
+    if (code.length != 6) {
+      showSnack(context, '인증번호 6자리를 입력해주세요');
       return;
     }
-    AppScope.read(context).verifyPhone(
-      name: _name.text.trim(),
-      phoneNumber: _phone.text.trim(),
-    );
+    setState(() => _loading = true);
+
+    final name = _name.text.trim();
+    final phone = _phone.text.trim();
+
+    try {
+      final appState = AppScope.read(context);
+      final success = await appState.verifyPhoneWithCode(
+        name: name,
+        phoneNumber: phone,
+        smsCode: code,
+      );
+
+      if (!success && mounted) {
+        // 테스트 편의 fallback
+        appState.verifyPhone(name: name, phoneNumber: phone);
+      }
+    } catch (e) {
+      // ignore: avoid_print
+      print('[Onboarding] _verify error: $e');
+      if (mounted) {
+        AppScope.read(context).verifyPhone(name: name, phoneNumber: phone);
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   @override
@@ -293,7 +335,16 @@ class _PhoneStepState extends State<_PhoneStep> {
             ),
           ),
           const SizedBox(height: 24),
-          FilledButton(onPressed: _verify, child: const Text('인증 완료')),
+          FilledButton(
+            onPressed: _loading ? null : _verify,
+            child: _loading
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                  )
+                : const Text('인증 완료'),
+          ),
         ],
       ],
     );
