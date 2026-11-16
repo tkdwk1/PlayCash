@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:playcash/config/economy.dart';
 import 'package:playcash/data/mock_data.dart';
 import 'package:playcash/main.dart';
+import 'package:playcash/models/models.dart';
 import 'package:playcash/state/app_state.dart';
 
 void main() {
@@ -19,6 +20,41 @@ void main() {
     expect(s.normalBoxes, Economy.dailyBoxCap + firstMission.rewardBoxes);
   });
 
+  test('일일 미션 일괄 수령(claimAllMissions) 시 달성된 모든 미션 상자가 한 번에 지급된다', () {
+    final s = AppState();
+    s.debugCompleteAllMissions();
+    expect(s.claimableMissionBoxes, Economy.dailyMissionTotalBoxes);
+
+    final granted = s.claimAllMissions();
+    expect(granted, Economy.dailyMissionTotalBoxes);
+    expect(s.normalBoxes, Economy.dailyMissionTotalBoxes);
+    expect(s.claimableMissionCount, 0);
+  });
+
+  test('파티 매칭 선호(태그·모드·포지션) 저장 시 파티별 매칭률(%)이 계산된다', () {
+    final s = AppState()
+      ..myStats = const PlayerStats(
+        nickname: 'Tester',
+        tier: '다이아몬드 3',
+        kda: 3.2,
+        avgDamage: 400,
+        avgRank: 7.0,
+      );
+    s.savePartyPreferences(
+      const PartyPreferences(
+        mode: '스쿼드',
+        tags: {'#빡겜', '#마이크'},
+        role: '서포트',
+      ),
+    );
+    final topParty = s.parties.first; // 스쿼드, 다이아몬드 3, #빡겜 #마이크
+    final lowParty = s.parties.last; // 듀오, 실버 4, #초보 #즐겜
+    final topMatch = s.matchFor(topParty)!;
+    final lowMatch = s.matchFor(lowParty)!;
+    expect(topMatch.percent, greaterThan(lowMatch.percent));
+    expect(topMatch.percent, greaterThanOrEqualTo(80));
+  });
+
   test('상자 개봉 시 포인트가 오른다', () {
     final s = AppState()..debugAddBoxes(1);
     final r = s.openNormalBox();
@@ -34,9 +70,16 @@ void main() {
     expect(s.points, 100000 - 49000);
   });
 
-  testWidgets('온보딩 첫 화면이 뜬다', (tester) async {
+  testWidgets('온보딩 첫 화면이 뜨고 빈칸 상태에서 진행 시 필수 입력입니다 팝업이 뜬다', (tester) async {
     await tester.pumpWidget(PlayCashApp(state: AppState()));
     expect(find.text('PlayCash'), findsOneWidget);
-    expect(find.text('시작하기'), findsOneWidget);
+    await tester.tap(find.text('시작하기'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('예시)01012345678'), findsOneWidget);
+    await tester.tap(find.text('인증요청'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('필수 입력입니다'), findsWidgets);
   });
 }

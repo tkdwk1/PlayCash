@@ -126,3 +126,36 @@ void showSnack(BuildContext context, String msg) {
       behavior: SnackBarBehavior.floating,
     ));
 }
+
+/// 필수 입력칸이 비어 있을 때 입력칸 아래에 표시하는 문구
+const requiredFieldMessage = '필수 입력입니다';
+
+/// 비어 있는 필수 입력 항목을 알려주는 팝업
+Future<void> showRequiredFieldsDialog(BuildContext context, List<String> fields) {
+  return showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: AppColors.surface,
+      icon: const Icon(Icons.error_outline, color: AppColors.coral, size: 36),
+      title: const Text('필수 입력입니다'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final f in fields)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text('· $f (필수 입력입니다)',
+                  style: const TextStyle(fontWeight: FontWeight.w700)),
+            ),
+          const SizedBox(height: 8),
+          const Text('비어 있는 필수 항목을 모두 입력한 뒤 다시 시도해주세요.',
+              style: TextStyle(color: AppColors.textSecondary)),
+        ],
+      ),
+      actions: [
+        FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('확인')),
+      ],
+    ),
+  );
+}

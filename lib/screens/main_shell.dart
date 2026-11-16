@@ -1,13 +1,32 @@
 import 'package:flutter/material.dart';
 
+import '../state/app_state.dart';
+import '../theme/app_theme.dart';
 import 'home_screen.dart';
 import 'matches_screen.dart';
+import 'missions_screen.dart';
 import 'party_screen.dart';
 import 'profile_screen.dart';
 import 'store_screen.dart';
 
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
+
+  /// 하단 네비게이션 탭 인덱스 상수
+  static const int homeTab = 0;
+  static const int missionsTab = 1;
+  static const int matchesTab = 2;
+  static const int partyTab = 3;
+  static const int storeTab = 4;
+  static const int profileTab = 5;
+
+  /// 하위 화면(홈 등)에서 특정 탭으로 즉시 전환. MainShell 하위면 true 반환
+  static bool switchTo(BuildContext context, int tabIndex) {
+    final state = context.findAncestorStateOfType<_MainShellState>();
+    if (state == null) return false;
+    state._setTab(tabIndex);
+    return true;
+  }
 
   @override
   State<MainShell> createState() => _MainShellState();
@@ -16,8 +35,14 @@ class MainShell extends StatefulWidget {
 class _MainShellState extends State<MainShell> {
   int _index = 0;
 
+  void _setTab(int i) {
+    if (_index == i) return;
+    setState(() => _index = i);
+  }
+
   static const _pages = [
     HomeScreen(),
+    MissionsScreen(),
     MatchesScreen(),
     PartyScreen(),
     StoreScreen(),
@@ -26,17 +51,58 @@ class _MainShellState extends State<MainShell> {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppScope.of(context);
+    final claimable = s.claimableMissionCount;
+
     return Scaffold(
       body: IndexedStack(index: _index, children: _pages),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
-        onDestinationSelected: (i) => setState(() => _index = i),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: '홈'),
-          NavigationDestination(icon: Icon(Icons.sports_esports_outlined), selectedIcon: Icon(Icons.sports_esports), label: '매치'),
-          NavigationDestination(icon: Icon(Icons.groups_outlined), selectedIcon: Icon(Icons.groups), label: '파티'),
-          NavigationDestination(icon: Icon(Icons.storefront_outlined), selectedIcon: Icon(Icons.storefront), label: '스토어'),
-          NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: '내 정보'),
+        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+        onDestinationSelected: _setTab,
+        destinations: [
+          const NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home),
+            label: '홈',
+          ),
+          NavigationDestination(
+            icon: Badge(
+              isLabelVisible: claimable > 0,
+              label: Text('$claimable'),
+              backgroundColor: AppColors.teal,
+              textColor: Colors.black,
+              child: const Icon(Icons.assignment_outlined),
+            ),
+            selectedIcon: Badge(
+              isLabelVisible: claimable > 0,
+              label: Text('$claimable'),
+              backgroundColor: AppColors.teal,
+              textColor: Colors.black,
+              child: const Icon(Icons.assignment),
+            ),
+            label: '미션',
+          ),
+          const NavigationDestination(
+            icon: Icon(Icons.sports_esports_outlined),
+            selectedIcon: Icon(Icons.sports_esports),
+            label: '매치',
+          ),
+          const NavigationDestination(
+            icon: Icon(Icons.groups_outlined),
+            selectedIcon: Icon(Icons.groups),
+            label: '파티',
+          ),
+          const NavigationDestination(
+            icon: Icon(Icons.storefront_outlined),
+            selectedIcon: Icon(Icons.storefront),
+            label: '스토어',
+          ),
+          const NavigationDestination(
+            icon: Icon(Icons.person_outline),
+            selectedIcon: Icon(Icons.person),
+            label: '내 정보',
+          ),
         ],
       ),
     );

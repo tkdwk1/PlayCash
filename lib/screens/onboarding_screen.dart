@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
@@ -208,6 +209,11 @@ class _PhoneStepState extends State<_PhoneStep> {
   bool _loading = false;
   int _remain = 0;
   Timer? _timer;
+  String? _nameError;
+  String? _phoneError;
+  String? _codeError;
+
+  static final _phonePattern = RegExp(r'^01[016789]\d{7,8}$');
 
   @override
   void dispose() {
@@ -229,10 +235,24 @@ class _PhoneStepState extends State<_PhoneStep> {
   Future<void> _send() async {
     final name = _name.text.trim();
     final phone = _phone.text.trim();
-    if (name.isEmpty || phone.length < 10) {
-      showSnack(context, '이름과 휴대폰 번호를 정확히 입력해주세요');
+    final missing = <String>[
+      if (name.isEmpty) '이름',
+      if (phone.isEmpty) '휴대폰 번호',
+    ];
+    setState(() {
+      _nameError = name.isEmpty ? requiredFieldMessage : null;
+      _phoneError = phone.isEmpty
+          ? requiredFieldMessage
+          : !_phonePattern.hasMatch(phone)
+              ? '올바른 번호 형식이 아니에요 (예: 01012345678)'
+              : null;
+    });
+    if (missing.isNotEmpty) {
+      await showRequiredFieldsDialog(context, missing);
       return;
     }
+    if (_phoneError != null) return;
+
     setState(() {
       _sent = true;
       _remain = 180;
@@ -255,8 +275,13 @@ class _PhoneStepState extends State<_PhoneStep> {
 
   Future<void> _verify() async {
     final code = _code.text.trim();
+    if (code.isEmpty) {
+      setState(() => _codeError = requiredFieldMessage);
+      await showRequiredFieldsDialog(context, const ['인증번호']);
+      return;
+    }
     if (code.length != 6) {
-      showSnack(context, '인증번호 6자리를 입력해주세요');
+      setState(() => _codeError = '인증번호 6자리를 입력해주세요');
       return;
     }
     setState(() => _loading = true);
@@ -300,16 +325,36 @@ class _PhoneStepState extends State<_PhoneStep> {
         const SizedBox(height: 28),
         TextField(
           controller: _name,
-          decoration: const InputDecoration(labelText: '이름'),
+          textInputAction: TextInputAction.next,
+          onChanged: (_) {
+            if (_nameError != null) setState(() => _nameError = null);
+          },
+          decoration: InputDecoration(
+            labelText: '이름 *',
+            hintText: '예시)홍길동',
+            errorText: _nameError,
+          ),
         ),
         const SizedBox(height: 12),
         Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
               child: TextField(
                 controller: _phone,
                 keyboardType: TextInputType.phone,
-                decoration: const InputDecoration(labelText: '휴대폰 번호', hintText: '01012345678'),
+                maxLength: 11,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                onChanged: (_) {
+                  if (_phoneError != null) setState(() => _phoneError = null);
+                },
+                decoration: InputDecoration(
+                  labelText: '휴대폰 번호 *',
+                  hintText: '예시)01012345678',
+                  counterText: '',
+                  errorText: _phoneError,
+                  errorMaxLines: 2,
+                ),
               ),
             ),
             const SizedBox(width: 8),
@@ -328,10 +373,16 @@ class _PhoneStepState extends State<_PhoneStep> {
             controller: _code,
             keyboardType: TextInputType.number,
             maxLength: 6,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            onChanged: (_) {
+              if (_codeError != null) setState(() => _codeError = null);
+            },
             decoration: InputDecoration(
-              labelText: '인증번호 6자리',
+              labelText: '인증번호 6자리 *',
+              hintText: '예시)123456',
               suffixText: '${_remain ~/ 60}:${(_remain % 60).toString().padLeft(2, '0')}',
               counterText: '',
+              errorText: _codeError,
             ),
           ),
           const SizedBox(height: 24),
@@ -344,6 +395,12 @@ class _PhoneStepState extends State<_PhoneStep> {
                     child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                   )
                 : const Text('인증 완료'),
+          ),
+        ] else ...[
+          const SizedBox(height: 24),
+          FilledButton(
+            onPressed: _send,
+            child: const Text('다음 (인증번호 받기)'),
           ),
         ],
       ],
@@ -415,6 +472,7 @@ class _PubgStep extends StatefulWidget {
 class _PubgStepState extends State<_PubgStep> {
   final _nick = TextEditingController();
   bool _loading = false;
+  String? _nickError;
 
   @override
   void dispose() {
@@ -423,11 +481,23 @@ class _PubgStepState extends State<_PubgStep> {
   }
 
   Future<void> _verify() async {
+    final nick = _nick.text.trim();
+    if (nick.isEmpty) {
+      setState(() => _nickError = requiredFieldMessage);
+      await showRequiredFieldsDialog(context, const ['PUBG 닉네임']);
+      return;
+    }
+    if (nick.length < 3) {
+      setState(() => _nickError = '닉네임은 3자 이상 입력해주세요');
+      return;
+    }
     setState(() => _loading = true);
-    final ok = await AppScope.read(context).verifyPubgNickname(_nick.text);
+    final ok = await AppScope.read(context).verifyPubgNickname(nick);
     if (!mounted) return;
-    setState(() => _loading = false);
-    if (!ok) showSnack(context, '닉네임을 확인할 수 없습니다 (3자 이상)');
+    setState(() {
+      _loading = false;
+      if (!ok) _nickError = '닉네임을 확인할 수 없어요. 인게임 닉네임을 다시 확인해주세요';
+    });
   }
 
   @override
@@ -465,9 +535,17 @@ class _PubgStepState extends State<_PubgStep> {
         const SizedBox(height: 16),
         TextField(
           controller: _nick,
-          decoration: const InputDecoration(
-            labelText: 'PUBG 닉네임',
-            prefixIcon: Icon(Icons.person_search),
+          textInputAction: TextInputAction.done,
+          onSubmitted: (_) => _loading ? null : _verify(),
+          onChanged: (_) {
+            if (_nickError != null) setState(() => _nickError = null);
+          },
+          decoration: InputDecoration(
+            labelText: 'PUBG 닉네임 *',
+            hintText: '예시)Chicken_Hunter',
+            prefixIcon: const Icon(Icons.person_search),
+            errorText: _nickError,
+            errorMaxLines: 2,
           ),
         ),
         const SizedBox(height: 16),

@@ -7,6 +7,7 @@ import '../config/economy.dart';
 import '../data/mock_data.dart';
 import '../models/models.dart';
 import '../repositories/repositories.dart';
+import '../utils/party_match.dart';
 
 /// 일반 상자 개봉 결과
 class BoxOpenResult {
@@ -63,7 +64,15 @@ class Settlement {
 /// (보상 계산은 반드시 서버에서 해야 함 - 클라이언트는 표시만)
 class AppState extends ChangeNotifier {
   AppState({AuthRepository? authRepository})
-      : authRepository = authRepository ?? FirebaseAuthRepository();
+      : authRepository = authRepository ?? _defaultAuthRepository();
+
+  static AuthRepository _defaultAuthRepository() {
+    try {
+      return FirebaseAuthRepository();
+    } catch (_) {
+      return MockAuthRepository();
+    }
+  }
 
   final AuthRepository authRepository;
   final _rng = Random();
@@ -109,6 +118,11 @@ class AppState extends ChangeNotifier {
   int get claimableMissionCount =>
       dailyMissions.where((m) => m.canClaim).length;
 
+  /// 지금 수령 가능한 미션 상자 합계
+  int get claimableMissionBoxes => dailyMissions
+      .where((m) => m.canClaim)
+      .fold(0, (sum, m) => sum + m.rewardBoxes);
+
   // ── 출석 룰렛 & 특별 룰렛 ──
   DateTime? lastAttendance;
   int attendanceStreak = 0;
@@ -135,6 +149,21 @@ class AppState extends ChangeNotifier {
   final List<PlayerStats> incomingRequests = [];
 
   bool get boosterActive => joinedParty != null && joinedParty!.currentMembers >= 2;
+
+  /// 파티 매칭용 내 선호 설정 (모드·태그·포지션)
+  PartyPreferences partyPreferences = const PartyPreferences();
+
+  void savePartyPreferences(PartyPreferences prefs) {
+    partyPreferences = prefs;
+    notifyListeners();
+  }
+
+  /// 내 전적·선호와 파티의 매칭률. 온보딩 전(myStats 없음)이면 null
+  PartyMatchResult? matchFor(PartyPost party) {
+    final me = myStats;
+    if (me == null) return null;
+    return PartyMatch.calculate(me: me, prefs: partyPreferences, party: party);
+  }
 
   // ── 스토어 ──
   final List<ExchangeOrder> orders = [];
@@ -596,6 +625,7 @@ class AppState extends ChangeNotifier {
     phone = null;
     pubgNickname = null;
     myStats = null;
+    partyPreferences = const PartyPreferences();
     notifyListeners();
   }
 

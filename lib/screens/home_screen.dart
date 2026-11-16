@@ -7,6 +7,8 @@ import '../theme/app_theme.dart';
 import '../utils/format.dart';
 import '../widgets/common.dart';
 import '../widgets/reward_dialogs.dart';
+import 'main_shell.dart';
+import 'missions_screen.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -18,6 +20,17 @@ class HomeScreen extends StatelessWidget {
       appBar: AppBar(
         title: const Text('PlayCash'),
         actions: [
+          IconButton(
+            tooltip: '일일 미션',
+            onPressed: () => openMissions(context),
+            icon: Badge(
+              isLabelVisible: s.claimableMissionCount > 0,
+              label: Text('${s.claimableMissionCount}'),
+              backgroundColor: AppColors.teal,
+              textColor: Colors.black,
+              child: const Icon(Icons.assignment_outlined),
+            ),
+          ),
           Padding(
             padding: const EdgeInsets.only(right: 16),
             child: Center(
@@ -37,30 +50,8 @@ class HomeScreen extends StatelessWidget {
           const _GameSessionCard(),
           const SectionTitle('내 상자'),
           const _BoxInventory(),
-          SectionTitle(
-            '일일 미션함',
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (s.claimableMissionCount > 0) ...[
-                  TagChip(
-                    '수령 가능 ${s.claimableMissionCount}건',
-                    color: AppColors.teal,
-                  ),
-                  const SizedBox(width: 8),
-                ],
-                Text(
-                  '오늘 받은 상자 총 ${s.totalBoxesEarnedToday}개',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const _DailyMissionBoxCard(),
+          const SectionTitle('일일 미션'),
+          const _MissionShortcutCard(),
           const SectionTitle('일일 출석 룰렛 & 특별 룰렛'),
           const _AttendanceCard(),
           SectionTitle(
@@ -198,7 +189,7 @@ class _GameSessionCard extends StatelessWidget {
           Text(
             playing
                 ? '생존 ${s.sessionMinutes}분 · 시간 보상 상자 ${s.queuedTimeBoxes}개 적립 중\n매치 종료 시 상자가 지급되고 일일 미션 진행도가 올라갑니다.'
-                : '매치 생존 ${Economy.minutesPerBox}분당 기본 상자 1개가 지급되고,\n매치 기록에 따라 아래 [일일 미션함]이 자동으로 채워져요.',
+                : '매치 생존 ${Economy.minutesPerBox}분당 기본 상자 1개가 지급되고,\n매치 기록에 따라 [일일 미션] 진행도가 자동으로 채워져요.',
             style: const TextStyle(
               color: AppColors.textSecondary,
               fontSize: 13,
@@ -369,154 +360,77 @@ class _BoxTile extends StatelessWidget {
   }
 }
 
-/// 앱 내 [일일 미션함] 카드
-class _DailyMissionBoxCard extends StatelessWidget {
-  const _DailyMissionBoxCard();
+/// 미션 탭으로 전환 (MainShell 내부면 미션 탭으로 이동, 단독 화면이면 페이지 푸시)
+void openMissions(BuildContext context) {
+  if (MainShell.switchTo(context, MainShell.missionsTab)) return;
+  Navigator.of(context).push(
+    MaterialPageRoute<void>(builder: (_) => const MissionsScreen()),
+  );
+}
+
+/// 홈 → 미션 보상 탭 바로가기 카드 & 버튼
+class _MissionShortcutCard extends StatelessWidget {
+  const _MissionShortcutCard();
 
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
-    // 완료된(수령 완료된) 미션을 아래로 내리고, 받을 수 있는 미션을 상단으로 정렬
-    final sortedMissions = List<DailyMission>.from(s.dailyMissions)
-      ..sort((a, b) {
-        // 1. 수령 가능한 미션(달성 완료 & 상자 미수령) 최우선 상단
-        final aClaimable = a.canClaim ? 1 : 0;
-        final bClaimable = b.canClaim ? 1 : 0;
-        if (aClaimable != bClaimable) return bClaimable.compareTo(aClaimable);
-
-        // 2. 이미 보상 수령까지 완료된 미션은 맨 아래로 내리기
-        final aClaimed = a.claimed ? 1 : 0;
-        final bClaimed = b.claimed ? 1 : 0;
-        if (aClaimed != bClaimed) return aClaimed.compareTo(bClaimed);
-
-        // 3. 진행 중인 미션은 진행률 순서
-        final aRatio = a.progress / a.target;
-        final bRatio = b.progress / b.target;
-        return bRatio.compareTo(aRatio);
-      });
-
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: Column(
-          children: [
-            for (var i = 0; i < sortedMissions.length; i++) ...[
-              if (i > 0) const Divider(height: 1),
-              _MissionRow(mission: sortedMissions[i]),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _MissionRow extends StatelessWidget {
-  const _MissionRow({required this.mission});
-
-  final DailyMission mission;
-
-  @override
-  Widget build(BuildContext context) {
-    final s = AppScope.read(context);
-    final ratio = (mission.progress / mission.target).clamp(0.0, 1.0);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      child: Row(
+    final done = s.dailyMissions.where((m) => m.isCompleted).length;
+    final total = s.dailyMissions.length;
+    final claimable = s.claimableMissionCount;
+    final hasReward = claimable > 0;
+    return AccentCard(
+      color: hasReward ? AppColors.teal : AppColors.orange,
+      onTap: () => openMissions(context),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: (mission.isCompleted ? AppColors.teal : AppColors.orange)
-                  .withValues(alpha: 0.15),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(
-              mission.icon,
-              size: 20,
-              color: mission.isCompleted ? AppColors.teal : AppColors.orange,
+          Row(
+            children: [
+              Icon(Icons.assignment_turned_in,
+                  color: hasReward ? AppColors.teal : AppColors.orange),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  '일일 미션 완료 $done / $total',
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
+              if (hasReward)
+                TagChip('받을 상자 +${s.claimableMissionBoxes}', color: AppColors.teal),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: total == 0 ? 0 : done / total,
+              minHeight: 6,
+              color: hasReward ? AppColors.teal : AppColors.orange,
+              backgroundColor: AppColors.surfaceHigh,
             ),
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        mission.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13.5,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    TagChip('+${mission.rewardBoxes}', color: AppColors.blue),
-                  ],
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  mission.subtitle,
-                  style: const TextStyle(
-                    fontSize: 11.5,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    Expanded(
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(4),
-                        child: LinearProgressIndicator(
-                          value: ratio,
-                          minHeight: 5,
-                          color: mission.isCompleted
-                              ? AppColors.teal
-                              : AppColors.orange,
-                          backgroundColor: AppColors.surfaceHigh,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      '${mission.progress}/${mission.target}',
-                      style: const TextStyle(
-                        fontSize: 11,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+          const SizedBox(height: 8),
+          Text(
+            '오늘 미션 상자 ${s.todayMissionBoxesEarned} / ${Economy.dailyMissionTotalBoxes}개 수령 (시간 보상 한도와 별도 지급)',
+            style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
           ),
-          const SizedBox(width: 10),
-          FilledButton.tonal(
-            style: FilledButton.styleFrom(
-              minimumSize: const Size(76, 36),
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-            ),
-            onPressed: mission.canClaim
-                ? () {
-                    final granted = s.claimMission(mission);
-                    showSnack(
-                      context,
-                      '${mission.title} 보상으로 상자 +$granted개를 받았어요!',
-                    );
-                  }
-                : null,
-            child: Text(
-              mission.claimed
-                  ? '수령완료'
-                  : (mission.isCompleted ? '상자 받기' : '진행 중'),
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: hasReward ? AppColors.teal : AppColors.blue,
+                foregroundColor: hasReward ? Colors.black : Colors.white,
+              ),
+              onPressed: () => openMissions(context),
+              icon: Icon(hasReward ? Icons.inventory_2 : Icons.assignment),
+              label: Text(
+                hasReward
+                    ? '미션 보상 탭으로 이동 (상자 +${s.claimableMissionBoxes} 수령 가능)'
+                    : '미션 보상 탭으로 이동',
+                style: const TextStyle(fontWeight: FontWeight.w800),
+              ),
             ),
           ),
         ],

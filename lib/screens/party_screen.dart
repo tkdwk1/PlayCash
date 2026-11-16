@@ -1,5 +1,3 @@
-import 'dart:math';
-
 import 'package:flutter/material.dart';
 
 import '../config/economy.dart';
@@ -8,6 +6,7 @@ import '../models/models.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../utils/format.dart';
+import '../utils/party_match.dart';
 import '../widgets/common.dart';
 
 /// 5.1 실시간 파티 매칭 (op.gg 듀오찾기 스타일)
@@ -21,6 +20,7 @@ class PartyScreen extends StatefulWidget {
 class _PartyScreenState extends State<PartyScreen> {
   String _mode = '전체';
   final Set<String> _tags = {};
+  bool _sortByMatch = true;
 
   @override
   Widget build(BuildContext context) {
@@ -32,6 +32,12 @@ class _PartyScreenState extends State<PartyScreen> {
       if (_tags.isNotEmpty && !p.tags.any(_tags.contains)) return false;
       return true;
     }).toList();
+    if (_sortByMatch) {
+      final scores = {for (final p in list) p.id: s.matchFor(p)?.percent ?? 0};
+      list.sort((a, b) => scores[b.id]!.compareTo(scores[a.id]!));
+    } else {
+      list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    }
 
     return Scaffold(
       appBar: AppBar(title: const Text('파티 찾기')),
@@ -65,7 +71,24 @@ class _PartyScreenState extends State<PartyScreen> {
             _MyPartyCard(party: s.joinedParty!),
             ...s.incomingRequests.map((r) => _RequestCard(p: r)),
           ],
-          const SectionTitle('모집 중인 파티'),
+          const SectionTitle('내 매칭 선호'),
+          const _PreferencesCard(),
+          SectionTitle(
+            '모집 중인 파티',
+            trailing: SegmentedButton<bool>(
+              showSelectedIcon: false,
+              style: SegmentedButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+              ),
+              segments: const [
+                ButtonSegment(value: true, label: Text('매칭률순')),
+                ButtonSegment(value: false, label: Text('최신순')),
+              ],
+              selected: {_sortByMatch},
+              onSelectionChanged: (v) => setState(() => _sortByMatch = v.first),
+            ),
+          ),
           // 1줄: 게임 모드 필터 (전체, 듀오, 스쿼드)
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
@@ -261,6 +284,10 @@ class _PartyCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 12),
+            if (!isJoined && !isMyParty && s.matchFor(post) != null) ...[
+              _MatchBar(result: s.matchFor(post)!),
+              const SizedBox(height: 12),
+            ],
             _PlayerStatsRow(p: post.leader),
             const SizedBox(height: 12),
             Text(post.memo, style: const TextStyle(fontSize: 13)),
@@ -302,25 +329,32 @@ class _PartyCard extends StatelessWidget {
   Future<void> _request(BuildContext context) async {
     final s = AppScope.read(context);
     final me = s.myStats!;
+    final match = s.matchFor(post);
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: AppColors.surface,
         title: const Text('참가 요청'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '${post.leader.nickname}님에게 아래 정보가 전송돼요.',
-              style: const TextStyle(color: AppColors.textSecondary),
-            ),
-            const SizedBox(height: 16),
-            Text(me.nickname,
-                style: const TextStyle(fontWeight: FontWeight.w800)),
-            const SizedBox(height: 10),
-            _PlayerStatsRow(p: me),
-          ],
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (match != null) ...[
+                _MatchSummary(result: match),
+                const SizedBox(height: 16),
+              ],
+              Text(
+                '${post.leader.nickname}님에게 아래 정보가 전송돼요.',
+                style: const TextStyle(color: AppColors.textSecondary),
+              ),
+              const SizedBox(height: 12),
+              Text(me.nickname,
+                  style: const TextStyle(fontWeight: FontWeight.w800)),
+              const SizedBox(height: 10),
+              _PlayerStatsRow(p: me),
+            ],
+          ),
         ),
         actions: [
           TextButton(
@@ -609,6 +643,22 @@ class _CreatePartySheetState extends State<_CreatePartySheet> {
   String _mode = '스쿼드';
   final Set<String> _tags = {'#즐겜'};
   final _memo = TextEditingController();
+  bool _prefilled = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_prefilled) return;
+    _prefilled = true;
+    // 저장해 둔 매칭 선호(모드·태그)로 모집 폼을 미리 채움
+    final prefs = AppScope.read(context).partyPreferences;
+    if (prefs.mode != PartyPreferences.anyMode) _mode = prefs.mode;
+    if (prefs.tags.isNotEmpty) {
+      _tags
+        ..clear()
+        ..addAll(prefs.tags);
+    }
+  }
 
   @override
   void dispose() {
@@ -882,6 +932,314 @@ class _ModeChoiceTile extends StatelessWidget {
                 fontSize: 11,
                 color: AppColors.textSecondary,
               ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ════════════════════════════════════════
+// 파티 매칭률 & 내 매칭 선호
+// ════════════════════════════════════════
+
+Color _matchColor(int percent) {
+  if (percent >= 80) return AppColors.teal;
+  if (percent >= 65) return AppColors.blue;
+  if (percent >= 45) return AppColors.orange;
+  return AppColors.coral;
+}
+
+/// 파티 카드에 표시하는 한 줄 매칭률 바
+class _MatchBar extends StatelessWidget {
+  const _MatchBar({required this.result});
+
+  final PartyMatchResult result;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = _matchColor(result.percent);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: c.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.auto_awesome, size: 16, color: c),
+          const SizedBox(width: 6),
+          Text('매칭 ${result.percent}%',
+              style: TextStyle(fontWeight: FontWeight.w900, color: c, fontSize: 13)),
+          const SizedBox(width: 6),
+          Text(result.label,
+              style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+          const SizedBox(width: 10),
+          Expanded(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(3),
+              child: LinearProgressIndicator(
+                value: result.percent / 100,
+                minHeight: 5,
+                color: c,
+                backgroundColor: AppColors.surfaceHigh,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 참가 요청 팝업 상단의 "약 N% 정도로 잘 맞는 파티예요" + 항목별 근거
+class _MatchSummary extends StatelessWidget {
+  const _MatchSummary({required this.result});
+
+  final PartyMatchResult result;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = _matchColor(result.percent);
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: c.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: c.withValues(alpha: 0.5)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text.rich(
+            TextSpan(
+              children: [
+                const TextSpan(text: '약 '),
+                TextSpan(
+                  text: '${result.percent}%',
+                  style: TextStyle(color: c, fontWeight: FontWeight.w900, fontSize: 20),
+                ),
+                const TextSpan(text: ' 정도로 잘 맞는 파티예요'),
+              ],
+            ),
+            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+          ),
+          const SizedBox(height: 2),
+          Text(result.label, style: TextStyle(fontSize: 12, color: c, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 10),
+          for (final f in result.factors)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 44,
+                    child: Text(f.label,
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                  ),
+                  SizedBox(
+                    width: 56,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(3),
+                      child: LinearProgressIndicator(
+                        value: f.score,
+                        minHeight: 5,
+                        color: c,
+                        backgroundColor: AppColors.surfaceHigh,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(f.detail,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary)),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 저장된 내 매칭 선호 요약 + 설정 버튼
+class _PreferencesCard extends StatelessWidget {
+  const _PreferencesCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.of(context);
+    final prefs = s.partyPreferences;
+    return AccentCard(
+      color: AppColors.purple,
+      onTap: () => _openPreferences(context),
+      child: Row(
+        children: [
+          const Icon(Icons.tune, color: AppColors.purple),
+          const SizedBox(width: 10),
+          Expanded(
+            child: prefs.isCustomized
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('${prefs.mode} · ${prefs.role}',
+                          style: const TextStyle(fontWeight: FontWeight.w800)),
+                      const SizedBox(height: 6),
+                      if (prefs.tags.isEmpty)
+                        const Text('선호 태그 없음',
+                            style: TextStyle(fontSize: 12, color: AppColors.textSecondary))
+                      else
+                        Wrap(
+                          spacing: 4,
+                          runSpacing: 4,
+                          children: [
+                            for (final t in prefs.tags) TagChip(t, color: AppColors.purple),
+                          ],
+                        ),
+                    ],
+                  )
+                : const Text(
+                    '선호 모드·태그·포지션을 저장하면\n내 전적과 비교해 잘 맞는 파티를 %로 알려드려요',
+                    style: TextStyle(fontSize: 12.5, height: 1.45, color: AppColors.textSecondary),
+                  ),
+          ),
+          const SizedBox(width: 8),
+          FilledButton.tonal(
+            style: FilledButton.styleFrom(minimumSize: const Size(0, 36)),
+            onPressed: () => _openPreferences(context),
+            child: Text(prefs.isCustomized ? '수정' : '설정'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _openPreferences(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: AppColors.surface,
+      builder: (_) => const SafeArea(child: _PreferencesSheet()),
+    );
+  }
+}
+
+class _PreferencesSheet extends StatefulWidget {
+  const _PreferencesSheet();
+
+  @override
+  State<_PreferencesSheet> createState() => _PreferencesSheetState();
+}
+
+class _PreferencesSheetState extends State<_PreferencesSheet> {
+  late String _mode;
+  late String _role;
+  late Set<String> _tags;
+  bool _loaded = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_loaded) return;
+    _loaded = true;
+    final prefs = AppScope.read(context).partyPreferences;
+    _mode = prefs.mode;
+    _role = prefs.role;
+    _tags = {...prefs.tags};
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, 16, 20, 20 + MediaQuery.of(context).viewInsets.bottom),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.tune, color: AppColors.purple),
+                const SizedBox(width: 8),
+                const Text('내 매칭 선호 설정',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+                const Spacer(),
+                IconButton(
+                  icon: const Icon(Icons.close),
+                  onPressed: () => Navigator.pop(context),
+                ),
+              ],
+            ),
+            const Text('티어·딜량은 내 전적에서 자동으로 반영돼요.',
+                style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+            const SizedBox(height: 16),
+            const Text('선호 모드', style: TextStyle(fontWeight: FontWeight.w800)),
+            const SizedBox(height: 8),
+            SegmentedButton<String>(
+              segments: [
+                for (final m in PartyPreferences.modes) ButtonSegment(value: m, label: Text(m)),
+              ],
+              selected: {_mode},
+              onSelectionChanged: (v) => setState(() => _mode = v.first),
+            ),
+            const SizedBox(height: 16),
+            const Text('내 주 포지션', style: TextStyle(fontWeight: FontWeight.w800)),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final r in PartyPreferences.roles)
+                  ChoiceChip(
+                    label: Text(r),
+                    selected: _role == r,
+                    selectedColor: AppColors.blue.withValues(alpha: 0.3),
+                    onSelected: (_) => setState(() => _role = r),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Text('선호 태그 (최대 ${PartyPreferences.maxTags}개)',
+                style: const TextStyle(fontWeight: FontWeight.w800)),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final t in MockData.partyTags)
+                  FilterChip(
+                    label: Text(t),
+                    selected: _tags.contains(t),
+                    selectedColor: AppColors.purple.withValues(alpha: 0.3),
+                    checkmarkColor: AppColors.purple,
+                    onSelected: (v) => setState(() {
+                      if (!v) {
+                        _tags.remove(t);
+                      } else if (_tags.length < PartyPreferences.maxTags) {
+                        _tags.add(t);
+                      } else {
+                        showSnack(context, '태그는 최대 ${PartyPreferences.maxTags}개까지 고를 수 있어요');
+                      }
+                    }),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 20),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: AppColors.purple),
+              onPressed: () {
+                AppScope.read(context).savePartyPreferences(
+                  PartyPreferences(mode: _mode, tags: {..._tags}, role: _role),
+                );
+                Navigator.pop(context);
+                showSnack(context, '매칭 선호를 저장했어요. 파티마다 매칭률이 표시돼요!');
+              },
+              child: const Text('저장', style: TextStyle(fontWeight: FontWeight.w800)),
             ),
           ],
         ),

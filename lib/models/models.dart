@@ -141,6 +141,40 @@ class PartyPost {
   bool get isFull => currentMembers >= maxMembers;
 }
 
+/// 파티 매칭용 내 선호 설정 (파티 탭에서 미리 저장)
+/// 실서비스에서는 Firestore `users/{uid}.partyPreferences` 에 저장합니다.
+class PartyPreferences {
+  const PartyPreferences({
+    this.mode = anyMode,
+    this.tags = const {},
+    this.role = '올라운더',
+  });
+
+  static const anyMode = '상관없음';
+  static const modes = [anyMode, '듀오', '스쿼드'];
+  static const roles = ['올라운더', '오더', '돌격', '저격', '서포트', '운영'];
+  static const maxTags = 3;
+
+  /// 선호 게임 모드 (상관없음 / 듀오 / 스쿼드)
+  final String mode;
+
+  /// 선호 플레이 스타일 해시태그 (최대 3개)
+  final Set<String> tags;
+
+  /// 내 주 포지션
+  final String role;
+
+  /// 사용자가 직접 선호를 하나라도 설정했는지
+  bool get isCustomized => mode != anyMode || tags.isNotEmpty || role != '올라운더';
+
+  PartyPreferences copyWith({String? mode, Set<String>? tags, String? role}) =>
+      PartyPreferences(
+        mode: mode ?? this.mode,
+        tags: tags ?? this.tags,
+        role: role ?? this.role,
+      );
+}
+
 /// 앱 내 [일일 미션함]의 개별 일일 미션 항목
 class DailyMission {
   DailyMission({
