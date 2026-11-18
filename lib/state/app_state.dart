@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import '../config/economy.dart';
 import '../data/mock_data.dart';
 import '../models/models.dart';
+import '../models/steam_profile.dart';
 import '../repositories/repositories.dart';
 import '../utils/party_match.dart';
 
@@ -83,6 +84,8 @@ class AppState extends ChangeNotifier {
   String? phone;
   String? steamId;
   String? steamName;
+  String? steamAvatarUrl;
+  SteamProfile? steamProfile;
   String? pubgNickname;
   bool ownershipVerified = false;
 
@@ -205,11 +208,23 @@ class AppState extends ChangeNotifier {
     return false;
   }
 
-  /// Steam OpenID 로그인 (목업)
-  Future<void> linkSteam() async {
-    await Future<void>.delayed(const Duration(milliseconds: 900));
-    steamId = '7656119${1000000000 + _rng.nextInt(899999999)}';
-    steamName = 'steam_user_${_rng.nextInt(9000) + 1000}';
+  /// Steam OpenID 연동
+  Future<void> linkSteam({SteamProfile? profile}) async {
+    if (profile != null) {
+      steamId = profile.steamId;
+      steamName = profile.personaName;
+      steamAvatarUrl = profile.avatarUrl;
+      steamProfile = profile;
+    } else {
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+      steamId = '7656119${1000000000 + _rng.nextInt(899999999)}';
+      steamName = 'steam_user_${_rng.nextInt(9000) + 1000}';
+    }
+
+    try {
+      await authRepository.linkSteamAccount(profile: profile);
+    } catch (_) {}
+
     notifyListeners();
   }
 

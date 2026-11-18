@@ -3,6 +3,8 @@ import 'package:playcash/config/economy.dart';
 import 'package:playcash/data/mock_data.dart';
 import 'package:playcash/main.dart';
 import 'package:playcash/models/models.dart';
+import 'package:playcash/models/steam_profile.dart';
+import 'package:playcash/services/steam_service.dart';
 import 'package:playcash/state/app_state.dart';
 
 void main() {
@@ -81,5 +83,35 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('필수 입력입니다'), findsWidgets);
+  });
+
+  test('Steam OpenID URL 생성 및 리다이렉트 URL에서 SteamID64 추출 검증', () {
+    final authUrl = SteamService.buildOpenIdUrl();
+    expect(authUrl.host, 'steamcommunity.com');
+    expect(authUrl.queryParameters['openid.mode'], 'checkid_setup');
+    expect(authUrl.queryParameters['openid.return_to'], 'https://playcash-app.web.app/auth/steam/callback');
+
+    // 리다이렉트 URL에서 17자리 ID 추출
+    const redirectUrl =
+        'https://playcash-app.web.app/auth/steam/callback?openid.ns=http%3A%2F%2Fspecs.openid.net%2Fauth%2F2.0&openid.mode=id_res&openid.claimed_id=https%3A%2F%2Fsteamcommunity.com%2Fopenid%2Fid%2F76561198034201089';
+    final extracted = SteamService.extractSteamId(redirectUrl);
+    expect(extracted, '76561198034201089');
+
+    // 직접 17자리 숫자를 입력한 경우도 추출
+    expect(SteamService.extractSteamId('76561198034201089'), '76561198034201089');
+
+    // AppState에 SteamProfile 연동 반영 검증
+    final s = AppState();
+    s.linkSteam(
+      profile: const SteamProfile(
+        steamId: '76561198034201089',
+        personaName: 'ProPlayer_KR',
+        avatarUrl: 'https://avatars.steamstatic.com/test.jpg',
+        isPublic: true,
+      ),
+    );
+    expect(s.steamId, '76561198034201089');
+    expect(s.steamName, 'ProPlayer_KR');
+    expect(s.steamAvatarUrl, 'https://avatars.steamstatic.com/test.jpg');
   });
 }

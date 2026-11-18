@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 
 import '../models/models.dart';
+import '../models/steam_profile.dart';
 
 // ═══════════════════════════════════════════════════════════
 // 인터페이스
@@ -29,7 +30,7 @@ abstract class AuthRepository {
   });
 
   /// Steam OpenID 2.0 웹뷰 로그인 및 고유 SteamID64 연동 (P1-05)
-  Future<String> linkSteamAccount();
+  Future<String> linkSteamAccount({SteamProfile? profile});
 
   /// PUBG 닉네임 입력 및 1단계 즉시 소유 검증 (P1-06)
   Future<bool> linkPubgAccount({
@@ -267,17 +268,19 @@ class FirebaseAuthRepository implements AuthRepository {
   // ─── Steam / PUBG ────────────────────────────────────────
 
   @override
-  Future<String> linkSteamAccount() async {
-    await Future<void>.delayed(const Duration(milliseconds: 900));
-    const mockSteamId = '76561198000000001';
+  Future<String> linkSteamAccount({SteamProfile? profile}) async {
+    final targetSteamId = profile?.steamId ?? '76561198000000001';
     final u = _auth.currentUser;
     if (u != null) {
       unawaited(_firestore.collection('users').doc(u.uid).update({
-        'steamId64': mockSteamId,
+        'steamId64': targetSteamId,
+        'steamPersonaName': profile?.personaName,
+        'steamAvatarUrl': profile?.avatarUrl,
+        'isSteamPublic': profile?.isPublic,
         'updatedAt': FieldValue.serverTimestamp(),
       }).timeout(const Duration(seconds: 2)).catchError((_) {}));
     }
-    return mockSteamId;
+    return targetSteamId;
   }
 
   @override
@@ -359,9 +362,9 @@ class MockAuthRepository implements AuthRepository {
   }
 
   @override
-  Future<String> linkSteamAccount() async {
-    await Future<void>.delayed(const Duration(milliseconds: 900));
-    return '76561198000000001';
+  Future<String> linkSteamAccount({SteamProfile? profile}) async {
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    return profile?.steamId ?? '76561198000000001';
   }
 
   @override

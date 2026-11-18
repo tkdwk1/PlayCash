@@ -1,0 +1,25 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "PlayCash (Chrome)",
+      "request": "launch",
+      "type": "dart",
+      "deviceId": "chrome",
+      "args": ["--dart-define-from-file=.env.json"]
+    },
+    {
+      "name": "PlayCash (Android)",
+      "request": "launch",
+      "type": "dart",
+      "deviceId": "android",
+      "args": ["--dart-define-from-file=.env.json"]
+    },
+    {
+      "name": "PlayCash (Auto Device)",
+      "request": "launch",
+      "type": "dart",
+      "args": ["--dart-define-from-file=.env.json"]
+    }
+  ]
+}

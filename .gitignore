@@ -18,6 +18,8 @@ migrate_working_dir/
 *.env
 *.key
 *.pem
+env.json
+.env.json
 
 # Firebase / Keystore configs
 google-services.json

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
+import 'steam_auth_dialog.dart';
 
 /// 가입 흐름: 본인인증(1인 1계정) → 스팀 로그인 → PUBG 닉네임 연결/소유 검증
 class OnboardingScreen extends StatefulWidget {
@@ -421,8 +422,20 @@ class _SteamStepState extends State<_SteamStep> {
 
   Future<void> _login() async {
     setState(() => _loading = true);
-    await AppScope.read(context).linkSteam();
-    if (mounted) setState(() => _loading = false);
+    try {
+      final profile = await SteamAuthHelper.startLogin(context);
+      if (profile != null && mounted) {
+        await AppScope.read(context).linkSteam(profile: profile);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('스팀 로그인 오류: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   @override
@@ -439,21 +452,53 @@ class _SteamStepState extends State<_SteamStep> {
           style: TextStyle(color: AppColors.textSecondary, height: 1.5),
         ),
         const Spacer(),
-        const Icon(Icons.link, size: 72, color: AppColors.blue),
+        Center(
+          child: Container(
+            width: 120,
+            height: 120,
+            decoration: BoxDecoration(
+              color: const Color(0xFF1B2838),
+              shape: BoxShape.circle,
+              boxShadow: [
+                BoxShadow(
+                  color: AppColors.blue.withValues(alpha: 0.25),
+                  blurRadius: 20,
+                  spreadRadius: 4,
+                ),
+              ],
+              border: Border.all(color: const Color(0xFF2A475E), width: 2),
+            ),
+            child: const Icon(Icons.videogame_asset, size: 60, color: AppColors.blue),
+          ),
+        ),
+        const SizedBox(height: 16),
+        const Center(
+          child: Text(
+            'Steam OpenID 2.0 공식 보안 인증',
+            style: TextStyle(fontSize: 13, color: AppColors.textSecondary, fontWeight: FontWeight.w600),
+          ),
+        ),
         const Spacer(),
         FilledButton.icon(
-          style: FilledButton.styleFrom(backgroundColor: const Color(0xFF1B2838)),
+          style: FilledButton.styleFrom(
+            backgroundColor: const Color(0xFF1B2838),
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: const BorderSide(color: Color(0xFF2A475E), width: 1.5),
+            ),
+          ),
           onPressed: _loading ? null : _login,
           icon: _loading
               ? const SizedBox(
                   width: 18, height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2))
-              : const Icon(Icons.videogame_asset, color: Colors.white),
-          label: Text(_loading ? '스팀 로그인 중...' : 'Steam으로 로그인',
-              style: const TextStyle(color: Colors.white)),
+                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+              : const Icon(Icons.login, color: Colors.white),
+          label: Text(_loading ? '스팀 연결 중...' : 'Steam으로 로그인 / 연결',
+              style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700)),
         ),
         const SizedBox(height: 8),
-        const Text('[데모] 실제 서비스에서는 Steam OpenID 2.0 웹 로그인으로 연결됩니다.',
+        const Text('웹(Chrome) 및 안드로이드 APK 모두에서 실시간 연동을 지원합니다.',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 11, color: AppColors.textSecondary)),
       ],
@@ -516,13 +561,29 @@ class _PubgStepState extends State<_PubgStep> {
           color: AppColors.blue,
           child: Row(
             children: [
-              const Icon(Icons.check_circle, color: AppColors.teal),
-              const SizedBox(width: 10),
+              if (s.steamAvatarUrl != null)
+                Padding(
+                  padding: const EdgeInsets.only(right: 10),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(6),
+                    child: Image.network(
+                      s.steamAvatarUrl!,
+                      width: 38,
+                      height: 38,
+                      errorBuilder: (_, __, ___) => const Icon(Icons.check_circle, color: AppColors.teal),
+                    ),
+                  ),
+                )
+              else
+                const Padding(
+                  padding: EdgeInsets.only(right: 10),
+                  child: Icon(Icons.check_circle, color: AppColors.teal),
+                ),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Steam 연결됨 · ${s.steamName}',
+                    Text('Steam 연결됨 · ${s.steamName ?? "Steam User"}',
                         style: const TextStyle(fontWeight: FontWeight.w700)),
                     Text('SteamID ${s.steamId}',
                         style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
