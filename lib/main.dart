@@ -17,8 +17,9 @@ void main() async {
   } catch (e) {
     debugPrint('Firebase initialization: $e');
   }
-  final state = AppState(authRepository: FirebaseAuthRepository())
-    ..startResetWatcher(); // 상자 24시간 개별 소멸 · 매일 06:00 일일 미션 · 매주 수 06:00 주간 미션 자동 초기화
+  final state = AppState(authRepository: FirebaseAuthRepository());
+  await state.initSession(); // 껐다 켜도 기존 계정·인증·상자 즉시 복원
+  state.startResetWatcher(); // 상자 24시간 개별 소멸 · 매일 06:00 일일 미션 · 매주 수 06:00 주간 미션 자동 초기화
   runApp(PlayCashApp(state: state));
 }
 

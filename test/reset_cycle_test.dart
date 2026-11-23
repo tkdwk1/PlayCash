@@ -3,12 +3,15 @@ import 'package:playcash/config/economy.dart';
 import 'package:playcash/models/models.dart';
 import 'package:playcash/state/app_state.dart';
 import 'package:playcash/utils/reset_cycle.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// KST 벽시계 시각 → 실제 UTC 시점
 DateTime kst(int y, int m, int d, [int h = 0, int min = 0]) =>
     DateTime.utc(y, m, d, h, min).subtract(Economy.resetTimeZoneOffset);
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  SharedPreferences.setMockInitialValues({});
   // 2026-11-23: 월, 11-24: 화, 11-25: 수, 11-26: 목
   group('ResetCycle (KST 06:00 기준)', () {
     test('06:00 이후는 당일 06:00, 이전은 전날 06:00 이 일일 주기 시작', () {
@@ -221,6 +224,26 @@ void main() {
       expect(s.ownershipVerified, isTrue);
       s.debugToggleOwnership();
       expect(s.ownershipVerified, isFalse);
+    });
+
+    test('세션 복원(initSession): 앱 재실행 시 스팀 연동 정보, 닉네임, 상자, 인증 상태가 복원된다', () async {
+      final s1 = AppState();
+      s1.verifyPhone(name: '홍길동', phoneNumber: '01012345678');
+      await s1.linkSteam();
+      await s1.verifyPubgNickname('ProPlayer');
+      s1.debugAddBoxes(4);
+      s1.completeCasualVerification();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      // 앱을 종료하고 새로 켠 상황 시뮬레이션
+      final s2 = AppState();
+      expect(s2.onboarded, isFalse); // 복원 전에는 false
+      await s2.initSession();
+
+      expect(s2.onboarded, isTrue); // 복원 후 즉시 온보딩 통과
+      expect(s2.pubgNickname, 'ProPlayer');
+      expect(s2.ownershipVerified, isTrue);
+      expect(s2.normalBoxes, 4);
     });
   });
 }

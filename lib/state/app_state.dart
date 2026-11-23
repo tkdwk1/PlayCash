@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/widgets.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/economy.dart';
 import '../data/mock_data.dart';
@@ -198,6 +199,7 @@ class AppState extends ChangeNotifier {
     for (var i = 0; i < count; i++) {
       expiries.add(expiry);
     }
+    _persistSession();
   }
 
   /// 유효기간 지난 상자 제거. 제거된 개수 반환
@@ -207,7 +209,10 @@ class AppState extends ChangeNotifier {
     _normalBoxExpiries.removeWhere((e) => !e.isAfter(now));
     _goldenBoxExpiries.removeWhere((e) => !e.isAfter(now));
     final removed = before - _normalBoxExpiries.length - _goldenBoxExpiries.length;
-    if (removed > 0) lastExpiredBoxes = removed;
+    if (removed > 0) {
+      lastExpiredBoxes = removed;
+      _persistSession();
+    }
     return removed;
   }
   int openedCount = 0;
@@ -291,6 +296,151 @@ class AppState extends ChangeNotifier {
   final List<ExchangeOrder> orders = [];
 
   // ════════════════════════════════════════
+  // 세션 복원 & 영구 보존 (SharedPreferences)
+  // ════════════════════════════════════════
+
+  static const _prefPhoneVerified = 'playcash_phone_verified';
+  static const _prefUserName = 'playcash_user_name';
+  static const _prefPhone = 'playcash_phone';
+  static const _prefSteamId = 'playcash_steam_id';
+  static const _prefSteamName = 'playcash_steam_name';
+  static const _prefSteamAvatar = 'playcash_steam_avatar';
+  static const _prefPubgNickname = 'playcash_pubg_nickname';
+  static const _prefOwnershipVerified = 'playcash_ownership_verified';
+  static const _prefCasualVerifyingStartedAt = 'playcash_casual_started_at';
+  static const _prefPoints = 'playcash_points';
+  static const _prefTodayBoxes = 'playcash_today_boxes';
+  static const _prefTodayMissionBoxes = 'playcash_today_mission_boxes';
+  static const _prefNormalBoxExpiries = 'playcash_normal_box_expiries';
+  static const _prefGoldenBoxExpiries = 'playcash_golden_box_expiries';
+  static const _prefLastAttendance = 'playcash_last_attendance';
+  static const _prefAttendanceStreak = 'playcash_attendance_streak';
+  static const _prefRouletteTickets = 'playcash_roulette_tickets';
+  static const _prefFirebaseUid = 'playcash_firebase_uid';
+
+  /// 앱 구동 시 로컬 스토리지에서 세션 복원 및 Firestore 실시간 동기화 연결
+  Future<void> initSession() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final savedSteamId = prefs.getString(_prefSteamId);
+      final savedPubgNick = prefs.getString(_prefPubgNickname);
+
+      if (savedSteamId != null && savedPubgNick != null) {
+        phoneVerified = prefs.getBool(_prefPhoneVerified) ?? true;
+        userName = prefs.getString(_prefUserName) ?? '플레이어';
+        phone = prefs.getString(_prefPhone) ?? '';
+        steamId = savedSteamId;
+        steamName = prefs.getString(_prefSteamName) ?? 'Steam User';
+        steamAvatarUrl = prefs.getString(_prefSteamAvatar);
+        if (steamAvatarUrl != null) {
+          steamProfile = SteamProfile(
+            steamId: steamId!,
+            personaName: steamName ?? '',
+            avatarUrl: steamAvatarUrl!,
+            profileUrl: 'https://steamcommunity.com/profiles/$steamId',
+            isPublic: true,
+          );
+        }
+        pubgNickname = savedPubgNick;
+        ownershipVerified = prefs.getBool(_prefOwnershipVerified) ?? false;
+        playtimeCrossChecked = ownershipVerified;
+        firstMatchCrossChecked = ownershipVerified;
+
+        final startedAtMs = prefs.getInt(_prefCasualVerifyingStartedAt);
+        if (startedAtMs != null) {
+          casualVerificationStartedAt =
+              DateTime.fromMillisecondsSinceEpoch(startedAtMs);
+        }
+
+        points = prefs.getInt(_prefPoints) ?? 0;
+        todayBoxesEarned = prefs.getInt(_prefTodayBoxes) ?? 0;
+        todayMissionBoxesEarned = prefs.getInt(_prefTodayMissionBoxes) ?? 0;
+        attendanceStreak = prefs.getInt(_prefAttendanceStreak) ?? 1;
+        rouletteTickets = prefs.getInt(_prefRouletteTickets) ?? 0;
+        final attMs = prefs.getInt(_prefLastAttendance);
+        if (attMs != null) {
+          lastAttendance = DateTime.fromMillisecondsSinceEpoch(attMs);
+        }
+
+        final normalStrings = prefs.getStringList(_prefNormalBoxExpiries) ?? [];
+        _normalBoxExpiries.clear();
+        for (final s in normalStrings) {
+          final dt = DateTime.tryParse(s);
+          if (dt != null) _normalBoxExpiries.add(dt);
+        }
+
+        final goldenStrings = prefs.getStringList(_prefGoldenBoxExpiries) ?? [];
+        _goldenBoxExpiries.clear();
+        for (final s in goldenStrings) {
+          final dt = DateTime.tryParse(s);
+          if (dt != null) _goldenBoxExpiries.add(dt);
+        }
+
+        _purgeExpiredBoxes();
+        myStats = MockData.playerFor(pubgNickname!, _rng);
+
+        // Firestore 실시간 리스너 연결 (서버 매치 감지 및 상자 동기화)
+        _listenToUserDoc();
+      }
+    } catch (e) {
+      debugPrint('[AppState] initSession error: $e');
+    }
+    notifyListeners();
+  }
+
+  /// 상태 변경 시 로컬 스토리지에 영구 보존
+  Future<void> _persistSession() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_prefPhoneVerified, phoneVerified);
+      if (userName != null) await prefs.setString(_prefUserName, userName!);
+      if (phone != null) await prefs.setString(_prefPhone, phone!);
+      if (steamId != null) await prefs.setString(_prefSteamId, steamId!);
+      if (steamName != null) await prefs.setString(_prefSteamName, steamName!);
+      if (steamAvatarUrl != null) {
+        await prefs.setString(_prefSteamAvatar, steamAvatarUrl!);
+      }
+      if (pubgNickname != null) {
+        await prefs.setString(_prefPubgNickname, pubgNickname!);
+      }
+      await prefs.setBool(_prefOwnershipVerified, ownershipVerified);
+
+      if (casualVerificationStartedAt != null) {
+        await prefs.setInt(_prefCasualVerifyingStartedAt,
+            casualVerificationStartedAt!.millisecondsSinceEpoch);
+      } else {
+        await prefs.remove(_prefCasualVerifyingStartedAt);
+      }
+
+      await prefs.setInt(_prefPoints, points);
+      await prefs.setInt(_prefTodayBoxes, todayBoxesEarned);
+      await prefs.setInt(_prefTodayMissionBoxes, todayMissionBoxesEarned);
+      await prefs.setInt(_prefAttendanceStreak, attendanceStreak);
+      await prefs.setInt(_prefRouletteTickets, rouletteTickets);
+      if (lastAttendance != null) {
+        await prefs.setInt(
+            _prefLastAttendance, lastAttendance!.millisecondsSinceEpoch);
+      }
+
+      await prefs.setStringList(
+        _prefNormalBoxExpiries,
+        _normalBoxExpiries.map((e) => e.toIso8601String()).toList(),
+      );
+      await prefs.setStringList(
+        _prefGoldenBoxExpiries,
+        _goldenBoxExpiries.map((e) => e.toIso8601String()).toList(),
+      );
+
+      final uid = authRepository.firebaseUid;
+      if (uid != null) {
+        await prefs.setString(_prefFirebaseUid, uid);
+      }
+    } catch (e) {
+      debugPrint('[AppState] _persistSession notice: $e');
+    }
+  }
+
+  // ════════════════════════════════════════
   // 온보딩
   // ════════════════════════════════════════
 
@@ -298,6 +448,7 @@ class AppState extends ChangeNotifier {
     userName = name;
     phone = phoneNumber;
     phoneVerified = true;
+    _persistSession();
     notifyListeners();
   }
 
@@ -321,6 +472,7 @@ class AppState extends ChangeNotifier {
       userName = name;
       phone = phoneNumber;
       phoneVerified = true;
+      await _persistSession();
       notifyListeners();
       return true;
     }
@@ -344,6 +496,7 @@ class AppState extends ChangeNotifier {
       await authRepository.linkSteamAccount(profile: profile);
     } catch (_) {}
 
+    await _persistSession();
     notifyListeners();
   }
 
@@ -365,6 +518,7 @@ class AppState extends ChangeNotifier {
       _listenToUserDoc(); // Firestore 실시간 동기화 시작 (서버 매치 감지 반영)
     } catch (_) {}
 
+    await _persistSession();
     notifyListeners();
     return true;
   }
@@ -373,8 +527,14 @@ class AppState extends ChangeNotifier {
 
   /// Firestore `users/{uid}` 실시간 구독:
   /// 구글 클라우드 서버(5분 주기 워커)가 매치를 감지해 DB를 업데이트하면 앱에 즉시 자동 반영!
-  void _listenToUserDoc() {
-    final uid = authRepository.firebaseUid;
+  void _listenToUserDoc() async {
+    var uid = authRepository.firebaseUid;
+    if (uid == null) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        uid = prefs.getString(_prefFirebaseUid);
+      } catch (_) {}
+    }
     if (uid == null) return;
     try {
       _userDocSub?.cancel();
@@ -414,7 +574,10 @@ class AppState extends ChangeNotifier {
           changed = true;
         }
 
-        if (changed) notifyListeners();
+        if (changed) {
+          _persistSession();
+          notifyListeners();
+        }
       }, onError: (_) {});
     } catch (_) {}
   }
@@ -431,12 +594,14 @@ class AppState extends ChangeNotifier {
         }).catchError((_) {});
       } catch (_) {}
     }
+    _persistSession();
     notifyListeners();
   }
 
   /// 캐주얼 모드 인증 취소 / 재시도 초기화
   void cancelCasualVerification() {
     casualVerificationStartedAt = null;
+    _persistSession();
     notifyListeners();
   }
 
@@ -447,6 +612,8 @@ class AppState extends ChangeNotifier {
     playtimeCrossChecked = true;
     firstMatchCrossChecked = true;
     casualVerificationStartedAt = null;
+    _persistSession();
+    _log('본인 계정 인증 완료 (가입 축하)', 30, RewardSource.system);
     _log('본인 계정 인증 완료 (가입 축하)', 30, RewardSource.system);
     notifyListeners();
   }
@@ -555,6 +722,7 @@ class AppState extends ChangeNotifier {
     final cutoff = _now().subtract(_openGrace);
     expiries.removeWhere((e) => !e.isAfter(cutoff));
     if (expiries.isNotEmpty) expiries.removeAt(0);
+    _persistSession();
   }
 
   BoxOpenResult openNormalBox() {
@@ -967,15 +1135,20 @@ class AppState extends ChangeNotifier {
     if (ownershipVerified) {
       casualVerificationStartedAt = null;
     }
+    _persistSession();
     notifyListeners();
   }
 
-  /// 온보딩(회원가입 첫 화면)으로 초기화 + Firebase 로그아웃
-  void debugLogout() {
+  /// 온보딩(회원가입 첫 화면)으로 초기화 + Firebase 로그아웃 + 로컬 캐시 삭제
+  Future<void> debugLogout() async {
+    _userDocSub?.cancel();
+    _userDocSub = null;
     authRepository.signOut(); // Firebase Auth 세션 종료
     phoneVerified = false;
     steamId = null;
     steamName = null;
+    steamAvatarUrl = null;
+    steamProfile = null;
     ownershipVerified = false;
     playtimeCrossChecked = false;
     firstMatchCrossChecked = false;
@@ -983,7 +1156,14 @@ class AppState extends ChangeNotifier {
     phone = null;
     pubgNickname = null;
     myStats = null;
+    casualVerificationStartedAt = null;
     partyPreferences = const PartyPreferences();
+
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.clear();
+    } catch (_) {}
+
     notifyListeners();
   }
 
@@ -991,6 +1171,7 @@ class AppState extends ChangeNotifier {
     points += pts;
     logs.insert(
         0, RewardLog(at: DateTime.now(), title: title, points: pts, source: src));
+    _persistSession();
   }
 
   @override

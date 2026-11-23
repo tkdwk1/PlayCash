@@ -6,8 +6,11 @@ import 'package:playcash/models/models.dart';
 import 'package:playcash/models/steam_profile.dart';
 import 'package:playcash/services/steam_service.dart';
 import 'package:playcash/state/app_state.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  SharedPreferences.setMockInitialValues({});
   test('시간 보상 상자 한도(20개)를 채워도 일일 미션 상자는 한도 외로 추가 지급된다', () {
     final s = AppState();
     s.debugAddBoxes(Economy.dailyBoxCap + 10);
