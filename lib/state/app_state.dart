@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/widgets.dart';
 
 import '../config/economy.dart';
@@ -9,6 +10,7 @@ import '../models/models.dart';
 import '../models/steam_profile.dart';
 import '../repositories/repositories.dart';
 import '../utils/party_match.dart';
+import '../utils/reset_cycle.dart';
 
 /// 일반 상자 개봉 결과
 class BoxOpenResult {
@@ -64,8 +66,13 @@ class Settlement {
 /// 앱 전체 상태. 실제 서비스에서는 백엔드 API 호출로 대체됩니다.
 /// (보상 계산은 반드시 서버에서 해야 함 - 클라이언트는 표시만)
 class AppState extends ChangeNotifier {
-  AppState({AuthRepository? authRepository})
-      : authRepository = authRepository ?? _defaultAuthRepository();
+  AppState({AuthRepository? authRepository, DateTime Function()? clock})
+      : authRepository = authRepository ?? _defaultAuthRepository(),
+        _clock = clock ?? DateTime.now {
+    final now = _now();
+    _dailyStart = ResetCycle.dailyPeriodStart(now);
+    _weeklyStart = ResetCycle.weeklyPeriodStart(now);
+  }
 
   static AuthRepository _defaultAuthRepository() {
     try {
@@ -78,6 +85,29 @@ class AppState extends ChangeNotifier {
   final AuthRepository authRepository;
   final _rng = Random();
 
+  // ── 시계 · 일일/주간 초기화 주기 (KST 06:00 기준) ──
+  final DateTime Function() _clock;
+
+  /// 데모 도구('하루 경과', '일주일 경과')용 가상 시간 오프셋
+  Duration _debugTimeOffset = Duration.zero;
+  late DateTime _dailyStart;
+  late DateTime _weeklyStart;
+  Timer? _resetWatcher;
+
+  DateTime _now() => _clock().add(_debugTimeOffset);
+
+  /// 다음 일일 초기화 시점 (일일 미션·시간 보상 한도·출석 초기화)
+  DateTime get nextDailyReset => ResetCycle.nextDailyReset(_now());
+
+  /// 다음 주간 미션 초기화 시점
+  DateTime get nextWeeklyReset => ResetCycle.nextWeeklyReset(_now());
+
+  Duration get timeUntilDailyReset => nextDailyReset.difference(_now());
+  Duration get timeUntilWeeklyReset => nextWeeklyReset.difference(_now());
+
+  /// 직전 만료 처리 때 유효기간(24시간)이 지나 소멸한 상자 수 (일반+황금)
+  int lastExpiredBoxes = 0;
+
   // ── 계정 ──
   bool phoneVerified = false;
   String? userName;
@@ -87,7 +117,28 @@ class AppState extends ChangeNotifier {
   String? steamAvatarUrl;
   SteamProfile? steamProfile;
   String? pubgNickname;
+
+  /// 정식 본인 소유 인증 완료 여부 (캐주얼 모드 5분 생존 매치 완료 시 true)
   bool ownershipVerified = false;
+
+  /// 캐주얼 모드 5분 본인 인증 타임어택 (30분 유효기간) 시작 시점
+  DateTime? casualVerificationStartedAt;
+  static const Duration casualVerificationWindow = Duration(minutes: 30);
+
+  /// 캐주얼 모드 인증 타이머 진행 중인지 여부
+  bool get isCasualVerifying {
+    final start = casualVerificationStartedAt;
+    if (start == null || ownershipVerified) return false;
+    return _now().difference(start) < casualVerificationWindow;
+  }
+
+  /// 캐주얼 모드 인증 타이머 남은 시간
+  Duration get casualVerificationTimeLeft {
+    final start = casualVerificationStartedAt;
+    if (start == null) return Duration.zero;
+    final diff = casualVerificationWindow - _now().difference(start);
+    return diff.isNegative ? Duration.zero : diff;
+  }
 
   /// 1단계 즉시 검증: Steam 최근 2주 플레이시간 ↔ PUBG 최근 14일 매치 시간 대조
   bool playtimeCrossChecked = false;
@@ -96,7 +147,8 @@ class AppState extends ChangeNotifier {
   bool firstMatchCrossChecked = false;
   PlayerStats? myStats;
 
-  bool get onboarded => phoneVerified && steamId != null && ownershipVerified;
+  /// 가입(전화인증 + 스팀연동 + 닉네임 입력) 완료 시 홈 화면 진입 가능 (인증 전에는 기능 제한)
+  bool get onboarded => phoneVerified && steamId != null && pubgNickname != null;
 
   // ── 포인트/상자 ──
   int points = 0;
@@ -104,8 +156,60 @@ class AppState extends ChangeNotifier {
   int todayBoxesEarned = 0;
   /// 일일 미션으로 받은 상자 (시간 보상 20개 한도에 영향받지 않고 별도 지급)
   int todayMissionBoxesEarned = 0;
-  int normalBoxes = 0;
-  int goldenBoxes = 0;
+  /// 보유 상자별 소멸 시각 (받은 시점 + 24시간, 오래된 순). 상자 1개 = 원소 1개
+  final List<DateTime> _normalBoxExpiries = [];
+  final List<DateTime> _goldenBoxExpiries = [];
+
+  /// 유효기간이 남은 일반 상자 수
+  int get normalBoxes => _validCount(_normalBoxExpiries);
+
+  /// 유효기간이 남은 황금상자 수
+  int get goldenBoxes => _validCount(_goldenBoxExpiries);
+
+  int _validCount(List<DateTime> expiries) {
+    final now = _now();
+    return expiries.where((e) => e.isAfter(now)).length;
+  }
+
+  /// 가장 먼저 소멸하는 상자의 소멸 시각 (보유 상자 없으면 null)
+  DateTime? get nextBoxExpiry {
+    final now = _now();
+    final valid = [..._normalBoxExpiries, ..._goldenBoxExpiries]
+        .where((e) => e.isAfter(now))
+        .toList()
+      ..sort();
+    return valid.isEmpty ? null : valid.first;
+  }
+
+  /// 가장 먼저 소멸하는 상자까지 남은 시간
+  Duration? get timeUntilNextBoxExpiry => nextBoxExpiry?.difference(_now());
+
+  /// 가장 먼저 소멸하는 시각에 함께 사라지는 상자 수 (같은 시점에 받은 상자 묶음)
+  int get boxesExpiringNext {
+    final next = nextBoxExpiry;
+    if (next == null) return 0;
+    return [..._normalBoxExpiries, ..._goldenBoxExpiries]
+        .where((e) => e == next)
+        .length;
+  }
+
+  void _addBoxes(List<DateTime> expiries, int count) {
+    final expiry = _now().add(Economy.boxLifetime);
+    for (var i = 0; i < count; i++) {
+      expiries.add(expiry);
+    }
+  }
+
+  /// 유효기간 지난 상자 제거. 제거된 개수 반환
+  int _purgeExpiredBoxes() {
+    final now = _now();
+    final before = _normalBoxExpiries.length + _goldenBoxExpiries.length;
+    _normalBoxExpiries.removeWhere((e) => !e.isAfter(now));
+    _goldenBoxExpiries.removeWhere((e) => !e.isAfter(now));
+    final removed = before - _normalBoxExpiries.length - _goldenBoxExpiries.length;
+    if (removed > 0) lastExpiredBoxes = removed;
+    return removed;
+  }
   int openedCount = 0;
   int popupAdsShown = 0;
   final List<RewardLog> logs = [];
@@ -115,27 +219,42 @@ class AppState extends ChangeNotifier {
   /// 오늘 획득한 총 상자 수 (시간 보상 + 미션 보상 합계)
   int get totalBoxesEarnedToday => todayBoxesEarned + todayMissionBoxesEarned;
 
-  // ── 일일 미션함 ──
-  List<DailyMission> dailyMissions = MockData.dailyMissions();
+  // ── 일일 미션함 · 주간 미션함 ──
+  List<Mission> dailyMissions = MockData.dailyMissions();
+  List<Mission> weeklyMissions = MockData.weeklyMissions();
+
+  /// 이번 주 주간 미션으로 받은 상자
+  int weekMissionBoxesEarned = 0;
+
+  /// 주간 '5일 플레이' 집계용: 마지막으로 매치를 완주한 일일 주기 시작 시점
+  DateTime? _lastPlayedDayStart;
+
+  /// 주간 '일일 미션 올클리어' 집계용: 오늘 이미 1회 집계했는지
+  bool _dailyClearCounted = false;
+
+  Iterable<Mission> get _allMissions => [...dailyMissions, ...weeklyMissions];
 
   int get claimableMissionCount =>
-      dailyMissions.where((m) => m.canClaim).length;
+      _allMissions.where((m) => m.canClaim).length;
 
-  /// 지금 수령 가능한 미션 상자 합계
-  int get claimableMissionBoxes => dailyMissions
+  /// 지금 수령 가능한 미션 상자 합계 (일일 + 주간)
+  int get claimableMissionBoxes => _allMissions
       .where((m) => m.canClaim)
-      .fold(0, (sum, m) => sum + m.rewardBoxes);
+      .fold(0, (total, m) => total + m.rewardBoxes);
+
+  int claimableBoxesFor(MissionPeriod period) => _allMissions
+      .where((m) => m.period == period && m.canClaim)
+      .fold(0, (total, m) => total + m.rewardBoxes);
 
   // ── 출석 룰렛 & 특별 룰렛 ──
   DateTime? lastAttendance;
   int attendanceStreak = 0;
   int rouletteTickets = 0;
 
+  /// 오늘(06:00 기준 일일 주기) 출석했는지
   bool get attendedToday {
     final l = lastAttendance;
-    if (l == null) return false;
-    final n = DateTime.now();
-    return l.year == n.year && l.month == n.month && l.day == n.day;
+    return l != null && !l.isBefore(_dailyStart);
   }
 
   // ── 게임 세션 (매치 감지 시뮬레이션) ──
@@ -228,71 +347,225 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// PUBG 닉네임 소유 검증 (목업)
-  /// 1단계(가입 즉시): Steam GetRecentlyPlayedGames(2주 플레이시간) ↔ PUBG 최근 14일 매치 시간 대조
-  /// 2단계(첫 매치 시): 백그라운드에서 Steam 실시간 세션/증가분 ↔ PUBG 신규 매치 타임스탬프 자동 확정
+  /// PUBG 닉네임 연결 (1단계 온보딩 완료 -> 홈 화면 진입)
+  /// 정식 인증은 캐주얼 모드 5분 플레이 시 완료됨 (미인증 시 적립·파티 제한)
   Future<bool> verifyPubgNickname(String nickname) async {
     await Future<void>.delayed(const Duration(milliseconds: 1200));
     if (nickname.trim().length < 3) return false;
-    final isFirstTime = pubgNickname == null; // 최초 가입 여부 판단
     pubgNickname = nickname.trim();
-    ownershipVerified = true;
-    playtimeCrossChecked = true;
+    ownershipVerified = false; // 캐주얼 모드 인증 전까지 미인증 상태
+    playtimeCrossChecked = false;
     myStats = MockData.playerFor(pubgNickname!, _rng);
-    // 최초 가입 시에만 1회 지급 (온보딩 재실행 시 중복 방지)
-    if (isFirstTime) {
-      _log('가입 축하 포인트', 30, RewardSource.system);
-    }
+
+    try {
+      await authRepository.linkPubgAccount(
+        steamId: steamId ?? '',
+        pubgNickname: pubgNickname!,
+      );
+      _listenToUserDoc(); // Firestore 실시간 동기화 시작 (서버 매치 감지 반영)
+    } catch (_) {}
+
     notifyListeners();
     return true;
   }
 
+  StreamSubscription<dynamic>? _userDocSub;
+
+  /// Firestore `users/{uid}` 실시간 구독:
+  /// 구글 클라우드 서버(5분 주기 워커)가 매치를 감지해 DB를 업데이트하면 앱에 즉시 자동 반영!
+  void _listenToUserDoc() {
+    final uid = authRepository.firebaseUid;
+    if (uid == null) return;
+    try {
+      _userDocSub?.cancel();
+      _userDocSub = FirebaseFirestore.instance
+          .collection('users')
+          .doc(uid)
+          .snapshots()
+          .listen((snap) {
+        if (!snap.exists) return;
+        final data = snap.data();
+        if (data == null) return;
+
+        var changed = false;
+
+        // 1. 서버에서 본인 인증(캐주얼 모드 5분 완료) 승격 시
+        if (data['ownershipVerified'] == true && !ownershipVerified) {
+          ownershipVerified = true;
+          playtimeCrossChecked = true;
+          firstMatchCrossChecked = true;
+          casualVerificationStartedAt = null;
+          changed = true;
+        }
+
+        // 2. 서버에서 시간 보상 상자 지급 시
+        final serverBoxes = data['currentBoxes'] as int? ?? 0;
+        if (serverBoxes > normalBoxes) {
+          final added = serverBoxes - normalBoxes;
+          _addBoxes(_normalBoxExpiries, added);
+          todayBoxesEarned += added;
+          changed = true;
+        }
+
+        // 3. 서버에서 포인트 업데이트 시
+        final serverPoints = data['currentPoints'] as int? ?? 0;
+        if (serverPoints > points) {
+          points = serverPoints;
+          changed = true;
+        }
+
+        if (changed) notifyListeners();
+      }, onError: (_) {});
+    } catch (_) {}
+  }
+
+  /// 캐주얼 모드 5분 본인 인증 시작 (30분 타임어택 가동)
+  void startCasualVerification() {
+    casualVerificationStartedAt = _now();
+    final uid = authRepository.firebaseUid;
+    if (uid != null) {
+      try {
+        FirebaseFirestore.instance.collection('users').doc(uid).update({
+          'casualVerificationStartedAt': FieldValue.serverTimestamp(),
+          'updatedAt': FieldValue.serverTimestamp(),
+        }).catchError((_) {});
+      } catch (_) {}
+    }
+    notifyListeners();
+  }
+
+  /// 캐주얼 모드 인증 취소 / 재시도 초기화
+  void cancelCasualVerification() {
+    casualVerificationStartedAt = null;
+    notifyListeners();
+  }
+
+  /// 캐주얼 모드 5분 생존 매치 감지 완료 -> 정식 인증 승격!
+  void completeCasualVerification() {
+    if (ownershipVerified) return;
+    ownershipVerified = true;
+    playtimeCrossChecked = true;
+    firstMatchCrossChecked = true;
+    casualVerificationStartedAt = null;
+    _log('본인 계정 인증 완료 (가입 축하)', 30, RewardSource.system);
+    notifyListeners();
+  }
+
   // ════════════════════════════════════════
-  // 상자 & 일일 미션함
+  // 일일 / 주간 초기화 (상자 유효기간)
+  // ════════════════════════════════════════
+
+  /// 앱 실행 중 초기화 시각(06:00)이 지나면 자동 반영되도록 주기적으로 확인
+  void startResetWatcher({Duration interval = const Duration(seconds: 30)}) {
+    _resetWatcher?.cancel();
+    _resetWatcher = Timer.periodic(interval, (_) => refreshResets());
+  }
+
+  /// 초기화 시각이 지났으면 리셋 적용 후 화면 갱신. 리셋이 일어났으면 true
+  bool refreshResets() {
+    final changed = _applyResetsIfNeeded();
+    if (changed) notifyListeners();
+    return changed;
+  }
+
+  /// 상태 변경 전 항상 호출 — 만료된 상자 제거 + 지난 주기의 미션으로 보상을 받지 못하게 함
+  bool _applyResetsIfNeeded() {
+    final now = _now();
+    var changed = _purgeExpiredBoxes() > 0;
+
+    final weekStart = ResetCycle.weeklyPeriodStart(now);
+    if (weekStart.isAfter(_weeklyStart)) {
+      _weeklyStart = weekStart;
+      weeklyMissions = MockData.weeklyMissions();
+      weekMissionBoxesEarned = 0;
+      changed = true;
+    }
+
+    final dayStart = ResetCycle.dailyPeriodStart(now);
+    if (dayStart.isAfter(_dailyStart)) {
+      _dailyStart = dayStart;
+      // 보유 상자는 06:00에 소멸하지 않음 (받은 시점부터 24시간 개별 유효기간)
+      todayBoxesEarned = 0;
+      todayMissionBoxesEarned = 0;
+      dailyMissions = MockData.dailyMissions();
+      _dailyClearCounted = false;
+      changed = true;
+    }
+    return changed;
+  }
+
+  // ════════════════════════════════════════
+  // 상자 & 일일·주간 미션함
   // ════════════════════════════════════════
 
   /// 시간 보상 상자 적립 (일일 시간 보상 한도 20개 적용). 실제 지급된 개수 반환
   int _grantBoxes(int count) {
     final granted = min(count, remainingDailyBoxes);
     todayBoxesEarned += granted;
-    normalBoxes += granted;
+    _addBoxes(_normalBoxExpiries, granted);
     return granted;
   }
 
-  /// 일일 미션함에서 달성한 미션 보상(상자) 수령 — 시간 보상 20개 한도에 영향받지 않고 전량 별도 지급
-  int claimMission(DailyMission mission) {
-    if (!mission.canClaim) return 0;
+  void _grantMissionReward(Mission mission) {
     mission.claimed = true;
-    normalBoxes += mission.rewardBoxes;
+    _addBoxes(_normalBoxExpiries, mission.rewardBoxes);
     todayMissionBoxesEarned += mission.rewardBoxes;
+    if (mission.period == MissionPeriod.weekly) {
+      weekMissionBoxesEarned += mission.rewardBoxes;
+    }
+  }
+
+  /// 달성한 미션 보상(상자) 수령 — 시간 보상 20개 한도에 영향받지 않고 전량 별도 지급
+  int claimMission(Mission mission) {
+    if (_applyResetsIfNeeded()) {
+      notifyListeners();
+      return 0; // 초기화로 해당 미션이 만료됨
+    }
+    if (!mission.canClaim) return 0;
+    _grantMissionReward(mission);
     notifyListeners();
     return mission.rewardBoxes;
   }
 
-  /// 수령 가능한 미션 전체를 한 번에 수령. 받은 총 상자 수 반환
-  int claimAllMissions() {
-    final claimable = dailyMissions.where((m) => m.canClaim).toList();
-    if (claimable.isEmpty) return 0;
+  /// 수령 가능한 미션 전체를 한 번에 수령 ([period] 지정 시 해당 주기만). 받은 총 상자 수 반환
+  int claimAllMissions({MissionPeriod? period}) {
+    _applyResetsIfNeeded();
+    final claimable = _allMissions
+        .where((m) => m.canClaim && (period == null || m.period == period))
+        .toList();
+    if (claimable.isEmpty) {
+      notifyListeners();
+      return 0;
+    }
     int total = 0;
     for (final m in claimable) {
-      m.claimed = true;
+      _grantMissionReward(m);
       total += m.rewardBoxes;
     }
-    normalBoxes += total;
-    todayMissionBoxesEarned += total;
     notifyListeners();
     return total;
   }
 
+  /// 개봉 시 가장 먼저 소멸할(오래된) 상자부터 사용.
+  /// 개봉 다이얼로그·황금상자 광고 시청 도중 만료되는 경우를 위해 1분 유예
+  /// (실서비스에서는 서버가 만료 판정)
+  static const _openGrace = Duration(minutes: 1);
+
+  void _consumeBox(List<DateTime> expiries) {
+    final cutoff = _now().subtract(_openGrace);
+    expiries.removeWhere((e) => !e.isAfter(cutoff));
+    if (expiries.isNotEmpty) expiries.removeAt(0);
+  }
+
   BoxOpenResult openNormalBox() {
-    assert(normalBoxes > 0);
-    normalBoxes--;
+    assert(_normalBoxExpiries.isNotEmpty);
+    _consumeBox(_normalBoxExpiries);
     openedCount++;
     final raw = Economy.normalBoxMin +
         _rng.nextInt(Economy.normalBoxMax - Economy.normalBoxMin + 1);
     final pts = max(1, (raw * Economy.rewardRate).round());
     final golden = _rng.nextDouble() < Economy.goldenDropRate;
-    if (golden) goldenBoxes++;
+    if (golden) _addBoxes(_goldenBoxExpiries, 1); // 황금상자도 드롭 시점부터 24시간
 
     final popup = _rng.nextDouble() < Economy.popupAdChance;
     if (popup) popupAdsShown++;
@@ -316,8 +589,8 @@ class AppState extends ChangeNotifier {
 
   /// 광고 시청 완료 후 호출
   int openGoldenBox() {
-    assert(goldenBoxes > 0);
-    goldenBoxes--;
+    assert(_goldenBoxExpiries.isNotEmpty);
+    _consumeBox(_goldenBoxExpiries);
     final raw = Economy.goldenBoxMin +
         _rng.nextInt(Economy.goldenBoxMax - Economy.goldenBoxMin + 1);
     final pts = max(1, (raw * Economy.rewardRate).round());
@@ -347,13 +620,13 @@ class AppState extends ChangeNotifier {
 
   /// 1일 1회 일일 출석 룰렛 추첨 (연속 3일 이상 시 25% 확률로 특별 룰렛 티켓 드롭)
   DailyAttendanceSpinResult spinDailyAttendanceRoulette() {
+    if (_applyResetsIfNeeded()) notifyListeners();
     assert(!attendedToday);
     final l = lastAttendance;
-    final yesterday = DateTime.now().subtract(const Duration(days: 1));
-    final continued = l != null &&
-        l.year == yesterday.year &&
-        l.month == yesterday.month &&
-        l.day == yesterday.day;
+    // 직전 일일 주기(어제 06:00 ~ 오늘 06:00)에 출석했으면 연속 출석
+    final prevStart = _dailyStart.subtract(const Duration(days: 1));
+    final continued =
+        l != null && !l.isBefore(prevStart) && l.isBefore(_dailyStart);
     final nextStreak = continued ? attendanceStreak + 1 : 1;
 
     final idx = _weightedPick(Economy.dailyRouletteWeights);
@@ -372,7 +645,7 @@ class AppState extends ChangeNotifier {
   /// 일일 출석 룰렛 회전 애니메이션 종료 후 실제 상태 반영
   void applyDailyAttendanceResult(DailyAttendanceSpinResult r) {
     attendanceStreak = r.streak;
-    lastAttendance = DateTime.now();
+    lastAttendance = _now();
     if (r.specialTicketDropped) {
       rouletteTickets++;
     }
@@ -397,6 +670,7 @@ class AppState extends ChangeNotifier {
   // ════════════════════════════════════════
 
   void startGame() {
+    if (!ownershipVerified) return; // 캐주얼 모드 5분 인증 전에는 적립 불가
     if (isPlaying) return;
     isPlaying = true;
     sessionMinutes = 0;
@@ -419,10 +693,11 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 게임 종료 감지 → 시간 보상(5분당 1개) 정산 & 일일 미션함 진행도 업데이트
+  /// 게임 종료 감지 → 시간 보상(5분당 1개) 정산 & 일일·주간 미션 진행도 업데이트
   Settlement endGame() {
     _sessionTimer?.cancel();
     isPlaying = false;
+    _applyResetsIfNeeded(); // 매치 종료 시점이 속한 일일·주간 주기에 반영
     final boosted = boosterActive;
     final validMatch = sessionMinutes >= Economy.minMatchMinutes;
     final timeBoxes = validMatch ? _grantBoxes(queuedTimeBoxes) : 0;
@@ -443,7 +718,7 @@ class AppState extends ChangeNotifier {
       if (!firstMatchCrossChecked) {
         firstMatchCrossChecked = true;
       }
-      newlyDone = _updateDailyMissions(match, sessionMinutes);
+      newlyDone = _updateMissions(match, sessionMinutes);
     }
 
     notifyListeners();
@@ -455,35 +730,65 @@ class AppState extends ChangeNotifier {
     );
   }
 
-  int _updateDailyMissions(MatchRecord m, int playedMinutes) {
-    var newlyCompleted = 0;
+  /// 매치 결과를 일일·주간 미션에 반영. 새로 달성된 미션 수 반환
+  int _updateMissions(MatchRecord m, int playedMinutes) {
+    final before = _allMissions.where((x) => x.isCompleted).length;
+
+    void add(Mission mission, int amount) {
+      mission.progress = min(mission.target, mission.progress + amount);
+    }
+
     for (final dm in dailyMissions) {
-      final wasDone = dm.isCompleted;
       switch (dm.id) {
         case 'first_match':
-          dm.progress = min(dm.target, dm.progress + 1);
+          add(dm, 1);
         case 'survive_60m':
         case 'survive_120m':
-          dm.progress = min(dm.target, dm.progress + playedMinutes);
+          add(dm, playedMinutes);
         case 'kills_5':
         case 'kills_12':
-          dm.progress = min(dm.target, dm.progress + m.kills);
+          add(dm, m.kills);
         case 'damage_1500':
-          dm.progress = min(dm.target, dm.progress + m.damage);
+          add(dm, m.damage);
         case 'top10_3':
-          if (m.rank <= 10) {
-            dm.progress = min(dm.target, dm.progress + 1);
-          }
+          if (m.rank <= 10) add(dm, 1);
         case 'win_1':
-          if (m.rank == 1) {
-            dm.progress = min(dm.target, dm.progress + 1);
-          }
-      }
-      if (!wasDone && dm.isCompleted) {
-        newlyCompleted++;
+          if (m.rank == 1) add(dm, 1);
       }
     }
-    return newlyCompleted;
+
+    final newPlayDay = _lastPlayedDayStart != _dailyStart;
+    _lastPlayedDayStart = _dailyStart;
+    for (final wm in weeklyMissions) {
+      switch (wm.id) {
+        case 'w_play_days_5':
+          if (newPlayDay) add(wm, 1);
+        case 'w_survive_600m':
+          add(wm, playedMinutes);
+        case 'w_kills_50':
+          add(wm, m.kills);
+        case 'w_damage_10000':
+          add(wm, m.damage);
+        case 'w_top10_15':
+          if (m.rank <= 10) add(wm, 1);
+        case 'w_win_3':
+          if (m.rank == 1) add(wm, 1);
+      }
+    }
+    _checkDailyClear();
+
+    final after = _allMissions.where((x) => x.isCompleted).length;
+    return after - before;
+  }
+
+  /// 일일 미션 8종을 모두 달성한 날 → 주간 '일일 미션 올클리어' 진행도 +1 (하루 1회)
+  void _checkDailyClear() {
+    if (_dailyClearCounted) return;
+    if (dailyMissions.isEmpty || !dailyMissions.every((d) => d.isCompleted)) return;
+    _dailyClearCounted = true;
+    for (final wm in weeklyMissions.where((w) => w.id == 'w_daily_clear_3')) {
+      wm.progress = min(wm.target, wm.progress + 1);
+    }
   }
 
   // ════════════════════════════════════════
@@ -491,6 +796,7 @@ class AppState extends ChangeNotifier {
   // ════════════════════════════════════════
 
   void requestJoin(PartyPost post) {
+    if (!ownershipVerified) return; // 본인 계정 인증 전에는 파티 참여 불가
     post.requested = true;
     notifyListeners();
     // 모집자가 수락했다고 가정 (데모)
@@ -514,6 +820,7 @@ class AppState extends ChangeNotifier {
     required List<String> tags,
     required String memo,
   }) {
+    if (!ownershipVerified) return; // 본인 계정 인증 전에는 파티 생성 불가
     final post = PartyPost(
       id: 'my-${DateTime.now().millisecondsSinceEpoch}',
       leader: myStats!,
@@ -601,11 +908,24 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 데모: 가상 시간을 [d]만큼 앞당김 (상자 24시간 유효기간 확인용)
+  void debugAdvanceTime(Duration d) {
+    _debugTimeOffset += d;
+    _applyResetsIfNeeded();
+    notifyListeners();
+  }
+
+  /// 데모: 다음 일일 초기화(06:00) 시각으로 시간을 건너뜀 → 일일 미션·한도·출석 초기화
   void debugResetDaily() {
-    todayBoxesEarned = 0;
-    todayMissionBoxesEarned = 0;
-    dailyMissions = MockData.dailyMissions();
-    lastAttendance = DateTime.now().subtract(const Duration(days: 1));
+    _debugTimeOffset += timeUntilDailyReset + const Duration(seconds: 1);
+    _applyResetsIfNeeded();
+    notifyListeners();
+  }
+
+  /// 데모: 다음 주간 초기화 시각으로 시간을 건너뜀 → 주간 미션 초기화 (일일 초기화도 함께 발생)
+  void debugResetWeekly() {
+    _debugTimeOffset += timeUntilWeeklyReset + const Duration(seconds: 1);
+    _applyResetsIfNeeded();
     notifyListeners();
   }
 
@@ -613,17 +933,40 @@ class AppState extends ChangeNotifier {
     for (final dm in dailyMissions) {
       dm.progress = dm.target;
     }
+    _checkDailyClear();
+    notifyListeners();
+  }
+
+  void debugCompleteWeeklyMissions() {
+    for (final wm in weeklyMissions) {
+      wm.progress = wm.target;
+    }
     notifyListeners();
   }
 
   void debugSetStreak3() {
     attendanceStreak = max(2, attendanceStreak);
-    lastAttendance = DateTime.now().subtract(const Duration(days: 1));
+    // 직전 일일 주기(어제 06:00 ~ 오늘 06:00)에 출석한 것으로 설정
+    lastAttendance = _dailyStart.subtract(const Duration(minutes: 1));
     notifyListeners();
   }
 
   void debugGiveTicket() {
     rouletteTickets++;
+    notifyListeners();
+  }
+
+  /// 데모: 캐주얼 모드 5분 생존 매치 감지 시뮬레이션 -> 정식 인증 승격!
+  void debugSimulateCasualMatchPass() {
+    completeCasualVerification();
+  }
+
+  /// 데모: 인증 유저 <-> 미인증 유저 상태 즉시 토글
+  void debugToggleOwnership() {
+    ownershipVerified = !ownershipVerified;
+    if (ownershipVerified) {
+      casualVerificationStartedAt = null;
+    }
     notifyListeners();
   }
 
@@ -653,6 +996,8 @@ class AppState extends ChangeNotifier {
   @override
   void dispose() {
     _sessionTimer?.cancel();
+    _resetWatcher?.cancel();
+    _userDocSub?.cancel();
     super.dispose();
   }
 }

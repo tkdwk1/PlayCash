@@ -6,7 +6,7 @@ import '../state/app_state.dart';
 /// P1-03 / P1-08 / P1-09 이코노미 및 보상 레포지토리 인터페이스
 abstract class EconomyRepository {
   /// 일일 미션 목록 조회
-  Future<List<DailyMission>> getDailyMissions();
+  Future<List<Mission>> getDailyMissions();
 
   /// 일일 미션 보상 상자 수령 (P1-08)
   Future<int> claimMissionReward(String missionId);
@@ -29,11 +29,11 @@ abstract class EconomyRepository {
 
 /// 오프라인 프로토타입용 목업 이코노미 레포지토리
 class MockEconomyRepository implements EconomyRepository {
-  final List<DailyMission> _missions = MockData.dailyMissions();
+  final List<Mission> _missions = MockData.dailyMissions();
   final List<RewardLog> _logs = [];
 
   @override
-  Future<List<DailyMission>> getDailyMissions() async {
+  Future<List<Mission>> getDailyMissions() async {
     await Future<void>.delayed(const Duration(milliseconds: 200));
     return List.unmodifiable(_missions);
   }

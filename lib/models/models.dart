@@ -175,15 +175,19 @@ class PartyPreferences {
       );
 }
 
-/// 앱 내 [일일 미션함]의 개별 일일 미션 항목
-class DailyMission {
-  DailyMission({
+/// 미션 주기: 일일(매일 06:00 초기화) / 주간(매주 지정 요일 06:00 초기화)
+enum MissionPeriod { daily, weekly }
+
+/// 앱 내 [미션함]의 개별 미션 항목 (일일·주간 공용)
+class Mission {
+  Mission({
     required this.id,
     required this.title,
     required this.subtitle,
     required this.target,
     required this.rewardBoxes,
     required this.icon,
+    this.period = MissionPeriod.daily,
     this.progress = 0,
     this.claimed = false,
   });
@@ -194,6 +198,7 @@ class DailyMission {
   final int target;
   final int rewardBoxes;
   final IconData icon;
+  final MissionPeriod period;
   int progress;
   bool claimed;
 

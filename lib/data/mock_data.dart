@@ -55,8 +55,8 @@ class MockData {
   }
 
   /// 앱 내 [일일 미션함] 8종 구성 (총 상자 12개)
-  static List<DailyMission> dailyMissions() => [
-        DailyMission(
+  static List<Mission> dailyMissions() => [
+        Mission(
           id: 'first_match',
           title: '오늘 첫 매치 완주',
           subtitle: '생존 5분 이상 매치 1판 플레이',
@@ -64,7 +64,7 @@ class MockData {
           rewardBoxes: 1,
           icon: Icons.flag,
         ),
-        DailyMission(
+        Mission(
           id: 'survive_60m',
           title: '일일 누적 매치 플레이 60분',
           subtitle: '오늘 매치 생존 시간 합계 60분 달성',
@@ -72,7 +72,7 @@ class MockData {
           rewardBoxes: 1,
           icon: Icons.schedule,
         ),
-        DailyMission(
+        Mission(
           id: 'survive_120m',
           title: '일일 누적 매치 플레이 120분',
           subtitle: '오늘 매치 생존 시간 합계 120분 달성',
@@ -80,7 +80,7 @@ class MockData {
           rewardBoxes: 2,
           icon: Icons.timer,
         ),
-        DailyMission(
+        Mission(
           id: 'kills_5',
           title: '일일 누적 5킬 달성',
           subtitle: '오늘 매치 킬 수 합산 5킬 이상',
@@ -88,7 +88,7 @@ class MockData {
           rewardBoxes: 1,
           icon: Icons.gps_fixed,
         ),
-        DailyMission(
+        Mission(
           id: 'kills_12',
           title: '일일 누적 12킬 학살자',
           subtitle: '오늘 매치 킬 수 합산 12킬 이상',
@@ -96,7 +96,7 @@ class MockData {
           rewardBoxes: 2,
           icon: Icons.local_fire_department,
         ),
-        DailyMission(
+        Mission(
           id: 'damage_1500',
           title: '일일 누적 딜량 1,500 달성',
           subtitle: '오늘 매치 데미지 합산 1,500 이상',
@@ -104,7 +104,7 @@ class MockData {
           rewardBoxes: 1,
           icon: Icons.bolt,
         ),
-        DailyMission(
+        Mission(
           id: 'top10_3',
           title: 'TOP 10 진입 3회',
           subtitle: '오늘 매치에서 10위 이내 3회 달성',
@@ -112,13 +112,80 @@ class MockData {
           rewardBoxes: 2,
           icon: Icons.military_tech,
         ),
-        DailyMission(
+        Mission(
           id: 'win_1',
           title: '오늘 저녁은 치킨이닭! (1위)',
           subtitle: '오늘 매치에서 치킨(1위) 1회 달성',
           target: 1,
           rewardBoxes: 2,
           icon: Icons.emoji_events,
+        ),
+      ];
+
+  /// 주간 미션 7종 (총 20상자, 매주 수요일 06:00 초기화)
+  static List<Mission> weeklyMissions() => [
+        Mission(
+          id: 'w_play_days_5',
+          title: '주간 5일 플레이',
+          subtitle: '이번 주 서로 다른 5일 동안 매치 완주',
+          target: 5,
+          rewardBoxes: 3,
+          icon: Icons.calendar_month,
+          period: MissionPeriod.weekly,
+        ),
+        Mission(
+          id: 'w_daily_clear_3',
+          title: '일일 미션 올클리어 3회',
+          subtitle: '이번 주 일일 미션 8종을 모두 달성한 날 3일',
+          target: 3,
+          rewardBoxes: 4,
+          icon: Icons.task_alt,
+          period: MissionPeriod.weekly,
+        ),
+        Mission(
+          id: 'w_survive_600m',
+          title: '주간 누적 플레이 600분',
+          subtitle: '이번 주 매치 생존 시간 합계 600분 달성',
+          target: 600,
+          rewardBoxes: 3,
+          icon: Icons.hourglass_bottom,
+          period: MissionPeriod.weekly,
+        ),
+        Mission(
+          id: 'w_kills_50',
+          title: '주간 누적 50킬',
+          subtitle: '이번 주 매치 킬 수 합산 50킬 이상',
+          target: 50,
+          rewardBoxes: 3,
+          icon: Icons.gps_fixed,
+          period: MissionPeriod.weekly,
+        ),
+        Mission(
+          id: 'w_damage_10000',
+          title: '주간 누적 딜량 10,000',
+          subtitle: '이번 주 매치 데미지 합산 10,000 이상',
+          target: 10000,
+          rewardBoxes: 2,
+          icon: Icons.bolt,
+          period: MissionPeriod.weekly,
+        ),
+        Mission(
+          id: 'w_top10_15',
+          title: '주간 TOP 10 진입 15회',
+          subtitle: '이번 주 매치에서 10위 이내 15회 달성',
+          target: 15,
+          rewardBoxes: 2,
+          icon: Icons.military_tech,
+          period: MissionPeriod.weekly,
+        ),
+        Mission(
+          id: 'w_win_3',
+          title: '주간 치킨 3회',
+          subtitle: '이번 주 매치에서 치킨(1위) 3회 달성',
+          target: 3,
+          rewardBoxes: 3,
+          icon: Icons.emoji_events,
+          period: MissionPeriod.weekly,
         ),
       ];
 

@@ -164,6 +164,25 @@ class _PartyScreenState extends State<PartyScreen> {
   }
 
   void _openCreate(BuildContext context) {
+    final s = AppScope.read(context);
+    if (!s.ownershipVerified) {
+      showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('계정 본인 인증 필요'),
+          content: const Text(
+            '클린한 파티 환경을 위해 본인 계정 인증이 필요합니다.\n홈 화면에서 [인증 시작]을 누르고 캐주얼 모드를 5분 이상 플레이해 주세요.',
+          ),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('확인'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -328,6 +347,24 @@ class _PartyCard extends StatelessWidget {
 
   Future<void> _request(BuildContext context) async {
     final s = AppScope.read(context);
+    if (!s.ownershipVerified) {
+      showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('계정 본인 인증 필요'),
+          content: const Text(
+            '클린한 파티 환경을 위해 본인 계정 인증이 필요합니다.\n홈 화면에서 [인증 시작]을 누르고 캐주얼 모드를 5분 이상 플레이해 주세요.',
+          ),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('확인'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
     final me = s.myStats!;
     final match = s.matchFor(post);
     final ok = await showDialog<bool>(

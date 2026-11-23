@@ -4,24 +4,42 @@ import '../config/economy.dart';
 import '../models/models.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import '../utils/reset_cycle.dart';
 import '../widgets/common.dart';
 import 'main_shell.dart';
 
-/// 일일 미션 & 보상 전용 화면 (홈의 미션 버튼에서 진입)
-/// - 오늘의 미션 보상 요약
-/// - 미션 8종 진행도 (수령 가능 → 진행 중 → 수령 완료 순 정렬)
+/// 미션 & 보상 전용 화면 (홈의 미션 버튼에서 진입)
+/// - 오늘 받은 미션 상자 요약
+/// - 내부 탭: [일일 미션] (매일 06:00 초기화) / [주간 미션] (매주 수요일 06:00 초기화)
 /// - 수령 가능한 상자 일괄 수령
-class MissionsScreen extends StatelessWidget {
+class MissionsScreen extends StatefulWidget {
   const MissionsScreen({super.key});
+
+  /// 수령 가능 → 진행률 높은 순 → 수령 완료 순으로 정렬
+  static List<Mission> sortedMissions(List<Mission> source) {
+    return List<Mission>.from(source)
+      ..sort((a, b) {
+        if (a.canClaim != b.canClaim) return a.canClaim ? -1 : 1;
+        if (a.claimed != b.claimed) return a.claimed ? 1 : -1;
+        return (b.progress / b.target).compareTo(a.progress / a.target);
+      });
+  }
+
+  @override
+  State<MissionsScreen> createState() => _MissionsScreenState();
+}
+
+class _MissionsScreenState extends State<MissionsScreen> {
+  MissionPeriod _selectedTab = MissionPeriod.daily;
 
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
-    final missions = sortedMissions(s.dailyMissions);
     final claimableBoxes = s.claimableMissionBoxes;
+    final isDaily = _selectedTab == MissionPeriod.daily;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('일일 미션')),
+      appBar: AppBar(title: const Text('미션')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
         children: [
@@ -48,41 +66,201 @@ class MissionsScreen extends StatelessWidget {
               ),
             ),
           ),
-          SectionTitle(
-            '오늘의 미션',
-            trailing: Text(
-              '완료 ${s.dailyMissions.where((m) => m.isCompleted).length} / ${s.dailyMissions.length}',
-              style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
-            ),
+          const SizedBox(height: 16),
+          _MissionPeriodTabs(
+            selected: _selectedTab,
+            dailyClaimableBoxes: s.claimableBoxesFor(MissionPeriod.daily),
+            weeklyClaimableBoxes: s.claimableBoxesFor(MissionPeriod.weekly),
+            onChanged: (period) => setState(() => _selectedTab = period),
           ),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Column(
-                children: [
-                  for (var i = 0; i < missions.length; i++) ...[
-                    if (i > 0) const Divider(height: 1),
-                    MissionRow(mission: missions[i]),
-                  ],
-                ],
-              ),
+          if (isDaily)
+            _MissionSection(
+              title: '일일 미션',
+              missions: s.dailyMissions,
+              resetLabel: ResetCycle.dailyLabel,
+              remaining: s.timeUntilDailyReset,
+            )
+          else
+            _MissionSection(
+              title: '주간 미션',
+              missions: s.weeklyMissions,
+              resetLabel: ResetCycle.weeklyLabel,
+              remaining: s.timeUntilWeeklyReset,
             ),
-          ),
           const SectionTitle('보상 안내'),
           const _RewardGuideCard(),
         ],
       ),
     );
   }
+}
 
-  /// 수령 가능 → 진행률 높은 순 → 수령 완료 순으로 정렬
-  static List<DailyMission> sortedMissions(List<DailyMission> source) {
-    return List<DailyMission>.from(source)
-      ..sort((a, b) {
-        if (a.canClaim != b.canClaim) return a.canClaim ? -1 : 1;
-        if (a.claimed != b.claimed) return a.claimed ? 1 : -1;
-        return (b.progress / b.target).compareTo(a.progress / a.target);
-      });
+/// 미션 화면 내부 [일일 미션 | 주간 미션] 전환 탭 바
+class _MissionPeriodTabs extends StatelessWidget {
+  const _MissionPeriodTabs({
+    required this.selected,
+    required this.dailyClaimableBoxes,
+    required this.weeklyClaimableBoxes,
+    required this.onChanged,
+  });
+
+  final MissionPeriod selected;
+  final int dailyClaimableBoxes;
+  final int weeklyClaimableBoxes;
+  final ValueChanged<MissionPeriod> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: _TabPill(
+              label: '일일 미션',
+              selected: selected == MissionPeriod.daily,
+              claimableBoxes: dailyClaimableBoxes,
+              onTap: () => onChanged(MissionPeriod.daily),
+            ),
+          ),
+          const SizedBox(width: 4),
+          Expanded(
+            child: _TabPill(
+              label: '주간 미션',
+              selected: selected == MissionPeriod.weekly,
+              claimableBoxes: weeklyClaimableBoxes,
+              onTap: () => onChanged(MissionPeriod.weekly),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TabPill extends StatelessWidget {
+  const _TabPill({
+    required this.label,
+    required this.selected,
+    required this.claimableBoxes,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final int claimableBoxes;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: selected ? AppColors.blue : Colors.transparent,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 10),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w800,
+                  color: selected ? Colors.white : AppColors.textSecondary,
+                ),
+              ),
+              if (claimableBoxes > 0) ...[
+                const SizedBox(width: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: AppColors.teal,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    '+$claimableBoxes',
+                    style: const TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w900,
+                      color: Colors.black,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 미션 섹션 (제목 · 완료 수 · 초기화 남은 시간 · 미션 목록)
+class _MissionSection extends StatelessWidget {
+  const _MissionSection({
+    required this.title,
+    required this.missions,
+    required this.resetLabel,
+    required this.remaining,
+  });
+
+  final String title;
+  final List<Mission> missions;
+  final String resetLabel;
+  final Duration remaining;
+
+  @override
+  Widget build(BuildContext context) {
+    final sorted = MissionsScreen.sortedMissions(missions);
+    final done = missions.where((m) => m.isCompleted).length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionTitle(
+          title,
+          trailing: Text(
+            '완료 $done / ${missions.length}',
+            style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+          child: Row(
+            children: [
+              const Icon(Icons.refresh, size: 14, color: AppColors.orange),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  '$resetLabel 초기화 · ${ResetCycle.formatRemaining(remaining)} 남음',
+                  style: const TextStyle(fontSize: 12, color: AppColors.orange),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Column(
+              children: [
+                for (var i = 0; i < sorted.length; i++) ...[
+                  if (i > 0) const Divider(height: 1),
+                  MissionRow(mission: sorted[i]),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
   }
 }
 
@@ -93,7 +271,6 @@ class _RewardSummaryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
     final earned = s.todayMissionBoxesEarned;
-    const total = Economy.dailyMissionTotalBoxes;
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -110,18 +287,8 @@ class _RewardSummaryCard extends StatelessWidget {
           const Text('오늘 받은 미션 상자', style: TextStyle(color: Colors.white70)),
           const SizedBox(height: 4),
           Text(
-            '$earned / $total개',
+            '$earned개',
             style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w900, color: Colors.white),
-          ),
-          const SizedBox(height: 10),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-              value: (earned / total).clamp(0.0, 1.0),
-              minHeight: 8,
-              color: AppColors.gold,
-              backgroundColor: Colors.white24,
-            ),
           ),
           const SizedBox(height: 14),
           Row(
@@ -171,11 +338,15 @@ class _RewardGuideCard extends StatelessWidget {
         children: [
           const _GuideLine(
             icon: Icons.add_box,
-            text: '미션 상자 ${Economy.dailyMissionTotalBoxes}개는 시간 보상 한도(${Economy.dailyBoxCap}개)와 별도로 지급돼요.',
+            text: '미션 상자(일일 ${Economy.dailyMissionTotalBoxes}개 · 주간 ${Economy.weeklyMissionTotalBoxes}개)는 시간 보상 한도(${Economy.dailyBoxCap}개)와 별도로 지급돼요.',
           ),
-          const _GuideLine(
+          _GuideLine(
             icon: Icons.refresh,
-            text: '미션 진행도는 매일 자정(KST)에 초기화돼요. 받지 않은 보상도 함께 사라지니 잊지 말고 받아주세요.',
+            text: '일일 미션은 ${ResetCycle.dailyLabel}, 주간 미션은 ${ResetCycle.weeklyLabel}(KST)에 초기화돼요. 받지 않은 보상도 함께 사라지니 잊지 말고 받아주세요.',
+          ),
+          _GuideLine(
+            icon: Icons.hourglass_bottom,
+            text: '보유 상자(일반·황금)는 받은 시점부터 ${Economy.boxLifetime.inHours}시간 뒤 1개씩 개별 소멸돼요. 오래된 상자부터 먼저 열려요.',
           ),
           const _GuideLine(
             icon: Icons.sports_esports,
@@ -229,7 +400,7 @@ class _GuideLine extends StatelessWidget {
 class MissionRow extends StatelessWidget {
   const MissionRow({super.key, required this.mission});
 
-  final DailyMission mission;
+  final Mission mission;
 
   @override
   Widget build(BuildContext context) {

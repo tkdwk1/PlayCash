@@ -5,6 +5,7 @@ import '../models/models.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../utils/format.dart';
+import '../utils/reset_cycle.dart';
 import '../widgets/common.dart';
 import '../widgets/reward_dialogs.dart';
 import 'main_shell.dart';
@@ -46,11 +47,15 @@ class HomeScreen extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
         children: [
           const _PointsCard(),
+          if (!s.ownershipVerified) ...[
+            const SizedBox(height: 12),
+            const _CasualVerificationCard(),
+          ],
           const SizedBox(height: 12),
           const _GameSessionCard(),
           const SectionTitle('내 상자'),
           const _BoxInventory(),
-          const SectionTitle('일일 미션'),
+          const SectionTitle('미션'),
           const _MissionShortcutCard(),
           const SectionTitle('일일 출석 룰렛 & 특별 룰렛'),
           const _AttendanceCard(),
@@ -187,9 +192,11 @@ class _GameSessionCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            playing
-                ? '생존 ${s.sessionMinutes}분 · 시간 보상 상자 ${s.queuedTimeBoxes}개 적립 중\n매치 종료 시 상자가 지급되고 일일 미션 진행도가 올라갑니다.'
-                : '매치 생존 ${Economy.minutesPerBox}분당 기본 상자 1개가 지급되고,\n매치 기록에 따라 [일일 미션] 진행도가 자동으로 채워져요.',
+            !s.ownershipVerified
+                ? '계정 본인 인증(캐주얼 모드 5분 플레이)을 완료해야 상자 적립이 시작됩니다.'
+                : playing
+                    ? '생존 ${s.sessionMinutes}분 · 시간 보상 상자 ${s.queuedTimeBoxes}개 적립 중\n매치 종료 시 상자가 지급되고 일일 미션 진행도가 올라갑니다.'
+                    : '매치 생존 ${Economy.minutesPerBox}분당 기본 상자 1개가 지급되고,\n매치 기록에 따라 [일일 미션] 진행도가 자동으로 채워져요.',
             style: const TextStyle(
               color: AppColors.textSecondary,
               fontSize: 13,
@@ -199,23 +206,34 @@ class _GameSessionCard extends StatelessWidget {
           const SizedBox(height: 12),
           SizedBox(
             width: double.infinity,
-            child: playing
-                ? FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: AppColors.coral,
-                    ),
-                    onPressed: () async {
-                      final st = s.endGame();
-                      await showSettlementSheet(context, st);
+            child: !s.ownershipVerified
+                ? OutlinedButton.icon(
+                    onPressed: () {
+                      if (!s.isCasualVerifying) {
+                        s.startCasualVerification();
+                      }
+                      showSnack(context, '상단 인증 카드를 확인하고 캐주얼 모드 5분을 플레이해 주세요.');
                     },
-                    icon: const Icon(Icons.stop_circle_outlined),
-                    label: const Text('게임 종료 감지 (데모)'),
+                    icon: const Icon(Icons.lock, size: 18),
+                    label: const Text('본인 인증 필요 (캐주얼 5분 플레이)'),
                   )
-                : FilledButton.icon(
-                    onPressed: s.startGame,
-                    icon: const Icon(Icons.play_arrow),
-                    label: const Text('게임 시작 감지 (데모)'),
-                  ),
+                : playing
+                    ? FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.coral,
+                        ),
+                        onPressed: () async {
+                          final st = s.endGame();
+                          await showSettlementSheet(context, st);
+                        },
+                        icon: const Icon(Icons.stop_circle_outlined),
+                        label: const Text('게임 종료 감지 (데모)'),
+                      )
+                    : FilledButton.icon(
+                        onPressed: s.startGame,
+                        icon: const Icon(Icons.play_arrow),
+                        label: const Text('게임 시작 감지 (데모)'),
+                      ),
           ),
           const SizedBox(height: 6),
           Text(
@@ -225,6 +243,92 @@ class _GameSessionCard extends StatelessWidget {
               color: AppColors.textSecondary.withValues(alpha: 0.8),
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 본인 인증 대기 카드 (캐주얼 모드 5분 플레이 타임어택 30분)
+class _CasualVerificationCard extends StatelessWidget {
+  const _CasualVerificationCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.of(context);
+    final verifying = s.isCasualVerifying;
+    final left = s.casualVerificationTimeLeft;
+    final min = left.inMinutes;
+    final sec = left.inSeconds % 60;
+
+    return AccentCard(
+      color: AppColors.orange,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(verifying ? Icons.timer : Icons.lock_outline, color: AppColors.orange),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  verifying
+                      ? '본인 인증 진행 중 (${min.toString().padLeft(2, '0')}:${sec.toString().padLeft(2, '0')} 남음)'
+                      : '계정 본인 인증이 필요해요',
+                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5),
+                ),
+              ),
+              TagChip(verifying ? '인증 진행 중' : '미인증', color: AppColors.orange),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            verifying
+                ? '지금 PC 배그에서 [캐주얼 모드]를 5분 이상 생존해 주세요.\n매치가 끝나면 자동으로 본인 인증이 완료되고 모든 기능이 활성화됩니다.'
+                : '타인 닉네임 도용 방지를 위해 본인 확인이 필요합니다.\n[인증 시작]을 누르고 30분 이내에 PC 배그에서 캐주얼 모드를 5분 이상 플레이해 주세요.',
+            style: const TextStyle(fontSize: 12.5, height: 1.45, color: AppColors.textSecondary),
+          ),
+          const SizedBox(height: 12),
+          if (verifying) ...[
+            Row(
+              children: [
+                Expanded(
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.teal,
+                      foregroundColor: Colors.black,
+                    ),
+                    onPressed: () {
+                      s.debugSimulateCasualMatchPass();
+                      showSnack(context, '🎉 본인 인증 완료! 가입 축하 포인트 +30P가 지급되었어요.');
+                    },
+                    icon: const Icon(Icons.flash_on, size: 18),
+                    label: const Text('⚡ 데모: 캐주얼 5분 매치 감지 완료',
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                OutlinedButton(
+                  onPressed: s.cancelCasualVerification,
+                  child: const Text('취소', style: TextStyle(fontSize: 12)),
+                ),
+              ],
+            ),
+          ] else ...[
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.orange,
+                  foregroundColor: Colors.white,
+                ),
+                onPressed: s.startCasualVerification,
+                icon: const Icon(Icons.play_circle_outline, size: 18),
+                label: const Text('인증 시작 (30분 타이머 가동)',
+                    style: TextStyle(fontWeight: FontWeight.w800)),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -271,7 +375,33 @@ class _BoxInventory extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
-    return Row(
+    final remaining = s.timeUntilNextBoxExpiry;
+    final hasBoxes = remaining != null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+          child: Row(
+            children: [
+              Icon(Icons.hourglass_bottom,
+                  size: 14, color: hasBoxes ? AppColors.orange : AppColors.textSecondary),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  hasBoxes
+                      ? '${s.boxesExpiringNext}개가 ${ResetCycle.formatRemaining(remaining)} 뒤 소멸 · 상자는 받은 후 ${Economy.boxLifetime.inHours}시간 동안 유효'
+                      : '상자는 받은 후 ${Economy.boxLifetime.inHours}시간 동안 유효해요 (1개씩 개별 소멸)',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: hasBoxes ? AppColors.orange : AppColors.textSecondary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Row(
       children: [
         Expanded(
           child: _BoxTile(
@@ -297,6 +427,8 @@ class _BoxInventory extends StatelessWidget {
                 ? () => showBoxOpenDialog(context, golden: true)
                 : null,
           ),
+        ),
+      ],
         ),
       ],
     );
@@ -412,7 +544,12 @@ class _MissionShortcutCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            '오늘 미션 상자 ${s.todayMissionBoxesEarned} / ${Economy.dailyMissionTotalBoxes}개 수령 (시간 보상 한도와 별도 지급)',
+            '오늘 받은 미션 상자 ${s.todayMissionBoxesEarned}개 (시간 보상 한도와 별도 지급)',
+            style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '주간 미션 완료 ${s.weeklyMissions.where((m) => m.isCompleted).length} / ${s.weeklyMissions.length} · ${ResetCycle.weeklyLabel} 초기화',
             style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
           ),
           const SizedBox(height: 12),

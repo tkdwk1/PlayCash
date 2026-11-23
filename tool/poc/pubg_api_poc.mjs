@@ -15,11 +15,24 @@
  *   node tool/poc/pubg_api_poc.mjs --key YOUR_KEY <닉네임1>
  */
 
+import fs from 'fs';
+
 const BASE_URL = 'https://api.pubg.com/shards/steam';
+
+function loadEnvKey() {
+  if (process.env.PUBG_API_KEY) return process.env.PUBG_API_KEY;
+  try {
+    if (fs.existsSync('.env.json')) {
+      const data = JSON.parse(fs.readFileSync('.env.json', 'utf8'));
+      return data.PUBG_API_KEY || '';
+    }
+  } catch (_) {}
+  return '';
+}
 
 function parseArgs() {
   const args = process.argv.slice(2);
-  let apiKey = process.env.PUBG_API_KEY || '';
+  let apiKey = loadEnvKey();
   const names = [];
 
   for (let i = 0; i < args.length; i++) {

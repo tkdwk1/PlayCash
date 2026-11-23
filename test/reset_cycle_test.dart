@@ -1,0 +1,226 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:playcash/config/economy.dart';
+import 'package:playcash/models/models.dart';
+import 'package:playcash/state/app_state.dart';
+import 'package:playcash/utils/reset_cycle.dart';
+
+/// KST 벽시계 시각 → 실제 UTC 시점
+DateTime kst(int y, int m, int d, [int h = 0, int min = 0]) =>
+    DateTime.utc(y, m, d, h, min).subtract(Economy.resetTimeZoneOffset);
+
+void main() {
+  // 2026-11-23: 월, 11-24: 화, 11-25: 수, 11-26: 목
+  group('ResetCycle (KST 06:00 기준)', () {
+    test('06:00 이후는 당일 06:00, 이전은 전날 06:00 이 일일 주기 시작', () {
+      expect(ResetCycle.dailyPeriodStart(kst(2026, 11, 23, 13)), kst(2026, 11, 23, 6));
+      expect(ResetCycle.dailyPeriodStart(kst(2026, 11, 23, 5, 59)), kst(2026, 11, 22, 6));
+      expect(ResetCycle.nextDailyReset(kst(2026, 11, 23, 13)), kst(2026, 11, 24, 6));
+    });
+
+    test('주간 주기는 수요일 06:00 시작 (수요일 06:00 이전은 지난주)', () {
+      expect(ResetCycle.weeklyPeriodStart(kst(2026, 11, 25, 13)), kst(2026, 11, 25, 6));
+      expect(ResetCycle.weeklyPeriodStart(kst(2026, 11, 25, 5)), kst(2026, 11, 18, 6));
+      expect(ResetCycle.weeklyPeriodStart(kst(2026, 12, 1, 23)), kst(2026, 11, 25, 6));
+      expect(ResetCycle.nextWeeklyReset(kst(2026, 11, 26, 10)), kst(2026, 12, 2, 6));
+      expect(ResetCycle.weeklyLabel, '매주 수요일 오전 6시');
+    });
+  });
+
+  group('상자 24시간 개별 유효기간 & 미션 초기화', () {
+    late DateTime now;
+    late AppState s;
+
+    setUp(() {
+      now = kst(2026, 11, 26, 22); // 목요일 22:00
+      s = AppState(clock: () => now);
+    });
+
+    test('상자는 06:00 일일 초기화에 소멸하지 않고, 받은 시점부터 24시간 뒤 개별 소멸한다', () {
+      // 목요일 22:00에 3개 획득 (만료: 금요일 22:00)
+      s.debugAddBoxes(3);
+      expect(s.normalBoxes, 3);
+      expect(s.boxesExpiringNext, 3);
+
+      // 금요일 04:00에 2개 추가 획득 (만료: 토요일 04:00)
+      now = kst(2026, 11, 27, 4, 0);
+      s.debugAddBoxes(2);
+      expect(s.normalBoxes, 5);
+      expect(s.boxesExpiringNext, 3);
+
+      // 금요일 06:00 일일 초기화 → 일일 상자 한도는 리셋되지만 보유 상자 5개는 그대로 유지
+      now = kst(2026, 11, 27, 6, 0);
+      expect(s.refreshResets(), isTrue);
+      expect(s.normalBoxes, 5);
+      expect(s.todayBoxesEarned, 0);
+      expect(s.remainingDailyBoxes, Economy.dailyBoxCap);
+
+      // 금요일 21:59 → 아직 3개 만료 전 (총 5개 유지)
+      now = kst(2026, 11, 27, 21, 59);
+      expect(s.refreshResets(), isFalse);
+      expect(s.normalBoxes, 5);
+
+      // 금요일 22:00 → 먼저 받은 3개만 24시간 경과로 개별 소멸, 나중에 받은 2개는 유지
+      now = kst(2026, 11, 27, 22, 0);
+      expect(s.refreshResets(), isTrue);
+      expect(s.normalBoxes, 2);
+      expect(s.lastExpiredBoxes, 3);
+      expect(s.boxesExpiringNext, 2);
+
+      // 토요일 04:00 → 나머지 2개도 24시간 경과로 소멸
+      now = kst(2026, 11, 28, 4, 0);
+      expect(s.refreshResets(), isTrue);
+      expect(s.normalBoxes, 0);
+      expect(s.lastExpiredBoxes, 2);
+    });
+
+    test('상자 개봉 시 가장 먼저 받은(오래된) 상자부터 먼저 소모된다', () {
+      s.debugAddBoxes(2); // 목 22:00 획득 (만료: 금 22:00)
+      now = kst(2026, 11, 27, 2, 0);
+      s.debugAddBoxes(1); // 금 02:00 획득 (만료: 토 02:00)
+
+      // 2개를 개봉하면 목 22:00에 받은 2개가 먼저 소모됨
+      s.openNormalBox();
+      s.openNormalBox();
+      expect(s.normalBoxes, 1);
+
+      // 금 22:00이 지나도 남아있는 1개는 금 02:00에 받은 상자이므로 소멸하지 않음
+      now = kst(2026, 11, 27, 22, 30);
+      s.refreshResets();
+      expect(s.normalBoxes, 1);
+    });
+
+    test('일일 미션은 매일 06:00 에 초기화되고 받지 않은 보상은 만료된다', () {
+      s.debugCompleteAllMissions();
+      final mission = s.dailyMissions.first;
+      now = kst(2026, 11, 27, 6, 1);
+      expect(s.claimMission(mission), 0);
+      expect(s.dailyMissions.every((m) => m.progress == 0), isTrue);
+      expect(s.normalBoxes, 0);
+    });
+
+    test('주간 미션은 일일 초기화 때 유지되고, 수요일 06:00 에 초기화된다', () {
+      s.debugCompleteWeeklyMissions();
+      expect(s.claimableBoxesFor(MissionPeriod.weekly), Economy.weeklyMissionTotalBoxes);
+
+      now = kst(2026, 12, 1, 23); // 화요일 밤 — 일일 초기화만 여러 번 발생
+      s.refreshResets();
+      expect(s.claimableBoxesFor(MissionPeriod.weekly), Economy.weeklyMissionTotalBoxes);
+
+      now = kst(2026, 12, 2, 6); // 수요일 06:00
+      s.refreshResets();
+      expect(s.claimableBoxesFor(MissionPeriod.weekly), 0);
+      expect(s.weeklyMissions.every((m) => m.progress == 0), isTrue);
+    });
+
+    test('주간 미션 보상 수령 시 상자가 지급되고 오늘 및 주간 수령량이 집계된다', () {
+      s.debugCompleteWeeklyMissions();
+      final granted = s.claimAllMissions(period: MissionPeriod.weekly);
+      expect(granted, Economy.weeklyMissionTotalBoxes);
+      expect(s.weekMissionBoxesEarned, Economy.weeklyMissionTotalBoxes);
+      expect(s.todayMissionBoxesEarned, Economy.weeklyMissionTotalBoxes);
+      expect(s.normalBoxes, Economy.weeklyMissionTotalBoxes);
+    });
+
+    test('주간 5일 플레이는 06:00 기준 서로 다른 날만 집계된다', () {
+      int playDays() =>
+          s.weeklyMissions.firstWhere((m) => m.id == 'w_play_days_5').progress;
+
+      s.sessionMinutes = 30;
+      s.endGame();
+      s.sessionMinutes = 30;
+      s.endGame(); // 같은 날 두 번째 매치
+      expect(playDays(), 1);
+      expect(s.weeklyMissions.firstWhere((m) => m.id == 'w_survive_600m').progress, 60);
+
+      now = kst(2026, 11, 27, 2); // 자정은 지났지만 06:00 전 → 같은 일일 주기
+      s.sessionMinutes = 30;
+      s.endGame();
+      expect(playDays(), 1);
+
+      now = kst(2026, 11, 27, 7); // 06:00 이후 → 새로운 날
+      s.sessionMinutes = 30;
+      s.endGame();
+      expect(playDays(), 2);
+    });
+
+    test('일일 미션 올클리어는 하루 1회만 주간 진행도에 반영된다', () {
+      int clears() =>
+          s.weeklyMissions.firstWhere((m) => m.id == 'w_daily_clear_3').progress;
+      s.debugCompleteAllMissions();
+      s.debugCompleteAllMissions();
+      expect(clears(), 1);
+      now = kst(2026, 11, 27, 6, 30);
+      s.refreshResets();
+      s.debugCompleteAllMissions();
+      expect(clears(), 2);
+    });
+
+    test('출석은 06:00 기준으로 하루를 판정하고 연속 출석이 이어진다', () {
+      final r1 = s.spinDailyAttendanceRoulette(); // 목 22:00
+      s.applyDailyAttendanceResult(r1);
+      expect(s.attendedToday, isTrue);
+
+      now = kst(2026, 11, 27, 3); // 금 03:00 — 아직 목요일 주기
+      expect(s.attendedToday, isTrue);
+
+      now = kst(2026, 11, 27, 7); // 금 07:00 — 새 주기
+      s.refreshResets();
+      expect(s.attendedToday, isFalse);
+      final r2 = s.spinDailyAttendanceRoulette();
+      expect(r2.streak, 2);
+    });
+  });
+
+  group('캐주얼 모드 5분 본인 인증 및 기능 잠금', () {
+    late AppState s;
+
+    setUp(() async {
+      s = AppState();
+      s.phoneVerified = true;
+      s.steamId = '76561198034201089';
+      await s.verifyPubgNickname('ProPlayer_KR');
+    });
+
+    test('닉네임 연결 후 온보딩은 통과하지만 ownershipVerified는 false이다', () {
+      expect(s.onboarded, isTrue);
+      expect(s.ownershipVerified, isFalse);
+    });
+
+    test('미인증 상태에서는 게임 시작(적립) 및 파티 참여/생성이 제한된다', () {
+      s.startGame();
+      expect(s.isPlaying, isFalse);
+
+      final party = s.parties.first;
+      s.requestJoin(party);
+      expect(party.requested, isFalse);
+
+      final initialPartyCount = s.parties.length;
+      s.createParty(mode: '스쿼드', tags: ['#치킨'], memo: '테스트');
+      expect(s.parties.length, initialPartyCount);
+    });
+
+    test('인증 시작 시 30분 타이머가 가동되고, 매치 완료 시 정식 인증으로 승격된다', () {
+      expect(s.isCasualVerifying, isFalse);
+      s.startCasualVerification();
+      expect(s.isCasualVerifying, isTrue);
+      expect(s.casualVerificationTimeLeft.inMinutes, inInclusiveRange(29, 30));
+
+      // 데모: 캐주얼 5분 생존 매치 감지 완료
+      s.debugSimulateCasualMatchPass();
+      expect(s.ownershipVerified, isTrue);
+      expect(s.isCasualVerifying, isFalse);
+
+      // 인증 후에는 정상적으로 게임 시작 가능
+      s.startGame();
+      expect(s.isPlaying, isTrue);
+    });
+
+    test('데모 토글 도구로 인증/미인증 상태를 즉시 상호 전환할 수 있다', () {
+      expect(s.ownershipVerified, isFalse);
+      s.debugToggleOwnership();
+      expect(s.ownershipVerified, isTrue);
+      s.debugToggleOwnership();
+      expect(s.ownershipVerified, isFalse);
+    });
+  });
+}

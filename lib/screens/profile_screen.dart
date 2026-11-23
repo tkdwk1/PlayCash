@@ -6,6 +6,7 @@ import '../config/economy.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../utils/format.dart';
+import '../utils/reset_cycle.dart';
 import '../widgets/common.dart';
 
 class ProfileScreen extends StatelessWidget {
@@ -60,11 +61,11 @@ class ProfileScreen extends StatelessWidget {
             icon: Icons.sports_esports,
             color: AppColors.orange,
             title: 'PUBG: BATTLEGROUNDS',
-            subtitle: s.firstMatchCrossChecked
-                ? '${s.pubgNickname ?? ''} · 1·2단계 매치 교차검증 완료'
-                : '${s.pubgNickname ?? ''} · 1단계 플레이시간 대조 완료 (첫 매치 시 정식 확정)',
-            badgeText: s.firstMatchCrossChecked ? '정식 인증' : '1차 인증',
-            badgeColor: s.firstMatchCrossChecked ? AppColors.teal : AppColors.gold,
+            subtitle: s.ownershipVerified
+                ? '${s.pubgNickname ?? ''} · 캐주얼 모드 5분 인증 완료 (모든 기능 활성화)'
+                : '${s.pubgNickname ?? ''} · 캐주얼 모드 5분 인증 대기 중 (적립·파티 제한)',
+            badgeText: s.ownershipVerified ? '정식 인증' : '미인증',
+            badgeColor: s.ownershipVerified ? AppColors.teal : AppColors.orange,
           ),
           const SectionTitle('이코노미 파라미터 (흑자 개편안)'),
           Card(
@@ -74,6 +75,10 @@ class ProfileScreen extends StatelessWidget {
                 children: [
                   _param('시간 보상 일일 한도', '${Economy.dailyBoxCap}개 (생존 ${Economy.minutesPerBox}분당 1개)'),
                   _param('일일 미션 8종 상자', '총 ${Economy.dailyMissionTotalBoxes}개'),
+                  _param('주간 미션 7종 상자', '총 ${Economy.weeklyMissionTotalBoxes}개'),
+                  _param('상자 유효기간', '받은 후 ${Economy.boxLifetime.inHours}시간 (개별 소멸)'),
+                  _param('일일 미션 초기화', ResetCycle.dailyLabel),
+                  _param('주간 미션 초기화', ResetCycle.weeklyLabel),
                   _param('일반 상자 포인트', '${Economy.normalBoxMin}~${Economy.normalBoxMax}P (평균 2.5P)'),
                   _param('일반 상자 팝업 광고 확률', '${(Economy.popupAdChance * 100).round()}%'),
                   _param('선택형 보너스 광고 제안', '매 개봉 시 ${(Economy.adOfferChance * 100).round()}% (+${Economy.adOfferReward}P)'),
@@ -98,12 +103,51 @@ class ProfileScreen extends StatelessWidget {
             spacing: 8,
             runSpacing: 8,
             children: [
+              FilledButton.tonalIcon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: s.ownershipVerified
+                      ? AppColors.teal.withValues(alpha: 0.25)
+                      : AppColors.orange.withValues(alpha: 0.25),
+                ),
+                onPressed: () {
+                  s.debugToggleOwnership();
+                  showSnack(
+                    context,
+                    s.ownershipVerified
+                        ? '✅ 인증 유저로 전환되었습니다! (상자 적립 및 파티 기능 오픈)'
+                        : '🔒 미인증 유저로 전환되었습니다. (적립·파티 잠금)',
+                  );
+                },
+                icon: Icon(
+                  s.ownershipVerified ? Icons.verified : Icons.lock_clock,
+                  size: 16,
+                  color: s.ownershipVerified ? AppColors.teal : AppColors.orange,
+                ),
+                label: Text(
+                  s.ownershipVerified ? '인증 유저 (미인증으로 전환)' : '미인증 유저 (인증으로 전환)',
+                  style: TextStyle(
+                    color: s.ownershipVerified ? AppColors.teal : AppColors.orange,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              OutlinedButton.icon(
+                onPressed: () {
+                  s.debugSimulateCasualMatchPass();
+                  showSnack(context, '⚡ [데모] 캐주얼 5분 매치 감지 완료 -> 정식 인증 승격!');
+                },
+                icon: const Icon(Icons.flash_on, size: 16, color: AppColors.teal),
+                label: const Text('캐주얼 5분 매치 감지 완료'),
+              ),
               OutlinedButton(onPressed: () => s.debugAddBoxes(5), child: const Text('상자 +5')),
               OutlinedButton(onPressed: s.debugCompleteAllMissions, child: const Text('일일 미션 전체 달성')),
+              OutlinedButton(onPressed: s.debugCompleteWeeklyMissions, child: const Text('주간 미션 전체 달성')),
               OutlinedButton(onPressed: () => s.debugAddPoints(5000), child: const Text('포인트 +5,000')),
               OutlinedButton(onPressed: s.debugSetStreak3, child: const Text('연속출석 3일 세팅')),
               OutlinedButton(onPressed: s.debugGiveTicket, child: const Text('특별 티켓 +1')),
-              OutlinedButton(onPressed: s.debugResetDaily, child: const Text('하루 경과')),
+              OutlinedButton(onPressed: () => s.debugAdvanceTime(const Duration(hours: 24)), child: const Text('24시간 경과 (상자 소멸)')),
+              OutlinedButton(onPressed: s.debugResetDaily, child: const Text('하루 경과 (06:00 초기화)')),
+              OutlinedButton(onPressed: s.debugResetWeekly, child: const Text('주간 초기화로 이동')),
               OutlinedButton.icon(
                 onPressed: s.debugLogout,
                 icon: const Icon(Icons.logout, size: 16),

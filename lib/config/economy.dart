@@ -11,6 +11,11 @@
 ///   - 기대 지급액: 일반(80.0P) + 황금(48.0P) + 선택형광고(25.6P) + 출석룰렛(4.46P) + 특별룰렛(4.91P) = 162.97 P
 ///   - 기대 광고수익: 팝업전면 11.2회(78.4원) + 황금보상형 3.2회(57.6원) + 선택형보상형 3.2회(57.6원) = 193.60 원
 ///   → 일일 순마진 +30.63원 (목표 광고 마진율 약 15.8% 달성)
+///
+/// ■ [상자 유효기간 · 주간 미션] (Step 16)
+///   - 보유 상자(일반·황금)는 받은 시점부터 24시간 뒤 개별 소멸 → 며칠·몇 주씩 쌓아두기 불가
+///   - 일일 미션은 매일 06:00, 주간 미션 7종(총 20상자)은 매주 수요일 06:00(KST) 초기화
+///   - 상자 1개당 기대 지급 4.8P vs 기대 광고수익 6.05원(선택형 광고 50% 시청 가정) → 상자 추가 지급은 마진 +
 class Economy {
   Economy._();
 
@@ -20,6 +25,22 @@ class Economy {
 
   /// 일일 미션함 8종 총 상자 수
   static const int dailyMissionTotalBoxes = 12;
+
+  /// 주간 미션 7종 총 상자 수 (일일 한도와 별도 지급, 주 1회 초기화)
+  static const int weeklyMissionTotalBoxes = 20;
+
+  // ── 상자 유효기간 · 초기화(리셋) 주기 (KST 기준) ──
+  /// 상자 유효기간: 받은 시점부터 24시간 뒤 소멸 (상자 1개마다 개별 적용, 일반·황금 공통)
+  static const Duration boxLifetime = Duration(hours: 24);
+
+  /// 일일 초기화 시각(시). 이 시각에 일일 미션 진행도·일일 상자 한도·출석 룰렛이 초기화됩니다.
+  static const int dailyResetHour = 6;
+
+  /// 주간 미션 초기화 요일 (DateTime.monday=1 … DateTime.sunday=7). 해당 요일 [dailyResetHour]시에 초기화
+  static const int weeklyResetWeekday = DateTime.wednesday;
+
+  /// 리셋 판정 기준 시간대 (KST = UTC+9)
+  static const Duration resetTimeZoneOffset = Duration(hours: 9);
 
   /// 시간 보상: 생존 5분당 기본 상자 1개 지급
   static const int minutesPerBox = 5;
