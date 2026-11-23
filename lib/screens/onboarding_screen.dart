@@ -420,6 +420,12 @@ class _SteamStep extends StatefulWidget {
 class _SteamStepState extends State<_SteamStep> {
   bool _loading = false;
 
+  @override
+  void dispose() {
+    SteamAuthHelper.cancelLogin();
+    super.dispose();
+  }
+
   Future<void> _login() async {
     setState(() => _loading = true);
     try {
@@ -436,6 +442,11 @@ class _SteamStepState extends State<_SteamStep> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  void _cancel() {
+    SteamAuthHelper.cancelLogin();
+    if (mounted) setState(() => _loading = false);
   }
 
   @override
@@ -488,19 +499,31 @@ class _SteamStepState extends State<_SteamStep> {
               side: const BorderSide(color: Color(0xFF2A475E), width: 1.5),
             ),
           ),
-          onPressed: _loading ? null : _login,
+          onPressed: _login,
           icon: _loading
               ? const SizedBox(
                   width: 18, height: 18,
                   child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
               : const Icon(Icons.login, color: Colors.white),
-          label: Text(_loading ? '스팀 연결 중...' : 'Steam으로 로그인 / 연결',
+          label: Text(
+              _loading ? '스팀 로그인 진행 중... (다시 열기)' : 'Steam으로 로그인',
               style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700)),
         ),
-        const SizedBox(height: 8),
-        const Text('웹(Chrome) 및 안드로이드 APK 모두에서 실시간 연동을 지원합니다.',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 11, color: AppColors.textSecondary)),
+        if (_loading)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: TextButton(
+              onPressed: _cancel,
+              child: const Text('로그인 대기 취소',
+                  style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+            ),
+          )
+        else ...[
+          const SizedBox(height: 8),
+          const Text('버튼을 누르면 스팀 공식 로그인 화면으로 바로 이동합니다.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 11, color: AppColors.textSecondary)),
+        ],
       ],
     );
   }

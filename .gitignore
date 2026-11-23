@@ -20,8 +20,10 @@ migrate_working_dir/
 *.pem
 env.json
 .env.json
+web/env.local.js
 
 # Firebase / Keystore configs
+.firebase/
 google-services.json
 GoogleService-Info.plist
 android/key.properties
