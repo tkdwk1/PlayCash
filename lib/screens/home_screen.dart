@@ -476,6 +476,7 @@ class _BoxOpenPopup extends StatefulWidget {
 }
 
 class _BoxOpenPopupState extends State<_BoxOpenPopup> {
+  final ScrollController _scrollController = ScrollController();
   Timer? _ticker;
   bool _busy = false;
 
@@ -490,10 +491,11 @@ class _BoxOpenPopupState extends State<_BoxOpenPopup> {
   @override
   void dispose() {
     _ticker?.cancel();
+    _scrollController.dispose();
     super.dispose();
   }
 
-  /// 기본 개봉: 가장 먼저 소멸하는 상자부터 1개 개봉 후 팝업으로 복귀
+  /// 기본 개봉: 소멸이 가장 가까운 상자부터 1개 개봉 후 팝업으로 복귀
   Future<void> _open(DateTime oldest) async {
     if (_busy) return;
     setState(() => _busy = true);
@@ -509,7 +511,7 @@ class _BoxOpenPopupState extends State<_BoxOpenPopup> {
     final s = AppScope.of(context);
     final golden = widget.golden;
     final color = golden ? AppColors.gold : AppColors.blue;
-    final icon = golden ? Icons.star : Icons.inventory_2;
+    final icon = golden ? Icons.star_rounded : Icons.inventory_2_rounded;
     final label = golden ? '황금상자' : '리워드 상자';
     final expiries = golden ? s.goldenBoxExpiryList : s.normalBoxExpiryList;
     final now = s.now;
@@ -517,138 +519,360 @@ class _BoxOpenPopupState extends State<_BoxOpenPopup> {
 
     return Dialog(
       backgroundColor: AppColors.surface,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 32),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-      child: SizedBox(
-        width: double.infinity,
-        height: size.height * 0.78,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(24),
+        side: const BorderSide(color: AppColors.border, width: 1.2),
+      ),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: 420,
+          maxHeight: size.height * 0.78,
+        ),
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // ── 상단: 기본 상자 개봉 ──
-            Align(
-              alignment: Alignment.topRight,
-              child: IconButton(
-                onPressed: () => Navigator.pop(context),
-                icon: const Icon(Icons.close, color: AppColors.textSecondary),
-              ),
-            ),
-            Badge(
-              isLabelVisible: expiries.isNotEmpty,
-              label: Text('${expiries.length}'),
-              backgroundColor: color,
-              textColor: Colors.black,
-              alignment: const AlignmentDirectional(0.35, -0.9),
-              child: Container(
-                width: 110,
-                height: 110,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: color.withValues(alpha: 0.15),
-                ),
-                child: Icon(icon, size: 64, color: color),
-              ),
-            ),
-            const SizedBox(height: 14),
-            Text(
-              label,
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              golden
-                  ? '${Economy.goldenBoxMin}~${Economy.goldenBoxMax}P · 광고 시청 후 개봉'
-                  : '${Economy.normalBoxMin}~${Economy.normalBoxMax}P · 보유 ${expiries.length}개',
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
-            ),
-            const SizedBox(height: 18),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: color,
-                  foregroundColor: Colors.black,
-                  minimumSize: const Size.fromHeight(52),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                ),
-                onPressed: expiries.isEmpty || _busy ? null : () => _open(expiries.first),
-                icon: Icon(golden ? Icons.ondemand_video : Icons.lock_open),
-                label: Text(
-                  expiries.isEmpty
-                      ? '보유한 상자가 없어요'
-                      : (golden ? '광고 보고 개봉' : '상자 개봉'),
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+            // ── 상단: 상자 히어로 & 개봉 버튼 ──
+            Container(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    color.withValues(alpha: 0.12),
+                    AppColors.surface,
+                  ],
                 ),
               ),
-            ),
-            const SizedBox(height: 20),
-            const Divider(height: 1),
-            // ── 하단: 소멸 리스트 (스크롤) ──
-            const Padding(
-              padding: EdgeInsets.fromLTRB(20, 14, 20, 6),
-              child: Row(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+              child: Stack(
                 children: [
-                  Icon(Icons.hourglass_bottom, size: 16, color: AppColors.textSecondary),
-                  SizedBox(width: 6),
-                  Text('소멸 예정', style: TextStyle(fontWeight: FontWeight.w800)),
-                  Spacer(),
-                  Text('소멸이 빠른 순',
-                      style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                  Positioned(
+                    top: -4,
+                    right: -8,
+                    child: IconButton(
+                      tooltip: '닫기',
+                      onPressed: () => Navigator.pop(context),
+                      icon: const Icon(
+                        Icons.close_rounded,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ),
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const SizedBox(height: 12),
+                      Center(
+                        child: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            Container(
+                              width: 92,
+                              height: 92,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: color.withValues(alpha: 0.16),
+                                border: Border.all(
+                                  color: color.withValues(alpha: 0.4),
+                                  width: 1.5,
+                                ),
+                              ),
+                              child: Icon(icon, size: 46, color: color),
+                            ),
+                            if (expiries.isNotEmpty)
+                              Positioned(
+                                right: -4,
+                                top: -2,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 9,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: color,
+                                    borderRadius: BorderRadius.circular(999),
+                                    border: Border.all(
+                                      color: AppColors.surface,
+                                      width: 2.5,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    '${expiries.length}',
+                                    style: const TextStyle(
+                                      color: Colors.black,
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w900,
+                                      height: 1.1,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Text(
+                        label,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 21,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: -0.3,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          _PopupMetaChip(
+                            icon: Icons.bolt_rounded,
+                            text: golden
+                                ? '보상 ${Economy.goldenBoxMin}~${Economy.goldenBoxMax}P'
+                                : '보상 ${Economy.normalBoxMin}~${Economy.normalBoxMax}P',
+                            accent: color,
+                          ),
+                          _PopupMetaChip(
+                            icon: golden
+                                ? Icons.ondemand_video_rounded
+                                : Icons.layers_rounded,
+                            text: golden
+                                ? '광고 후 개봉 · 보유 ${expiries.length}개'
+                                : '보유 ${expiries.length}개',
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 18),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: color,
+                            foregroundColor: Colors.black,
+                            minimumSize: const Size.fromHeight(52),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          onPressed: expiries.isEmpty || _busy
+                              ? null
+                              : () => _open(expiries.first),
+                          icon: Icon(
+                            golden
+                                ? Icons.play_circle_fill_rounded
+                                : Icons.lock_open_rounded,
+                            size: 20,
+                          ),
+                          label: Text(
+                            expiries.isEmpty
+                                ? '보유한 상자가 없어요'
+                                : (golden ? '광고 보고 개봉하기' : '상자 개봉하기'),
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ],
               ),
             ),
-            Expanded(
-              child: expiries.isEmpty
-                  ? const Center(
-                      child: Text('보유한 상자가 없어요',
-                          style: TextStyle(color: AppColors.textSecondary)),
-                    )
-                  : Scrollbar(
-                      child: ListView.separated(
-                        padding: const EdgeInsets.fromLTRB(0, 0, 0, 12),
-                        itemCount: expiries.length,
-                        separatorBuilder: (_, __) =>
-                            const Divider(height: 1, indent: 20, endIndent: 20),
-                        itemBuilder: (_, i) {
-                          final exp = expiries[i];
-                          final left = exp.difference(now);
-                          final soon = left <= Economy.boxExpiryWarning;
-                          return ListTile(
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 20),
-                            leading: CircleAvatar(
-                              backgroundColor: color.withValues(alpha: 0.15),
-                              child: Icon(icon, color: color, size: 20),
-                            ),
-                            title: Row(
-                              children: [
-                                Text(
-                                  '소멸 ${fmtTime(exp)}',
-                                  style: const TextStyle(
-                                      fontSize: 14, fontWeight: FontWeight.w700),
-                                ),
-                                if (soon) ...[
-                                  const SizedBox(width: 6),
-                                  const TagChip('곧 소멸', color: AppColors.orange),
-                                ],
-                              ],
-                            ),
-                            subtitle: Text(
-                              '${ResetCycle.formatRemaining(left)} 남음',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: soon ? AppColors.orange : AppColors.textSecondary,
-                              ),
-                            ),
-                          );
-                        },
+            const Divider(height: 1),
+            // ── 하단: 소멸 예정 리스트 (스크롤) ──
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 10),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.hourglass_bottom_rounded,
+                    size: 16,
+                    color: color,
+                  ),
+                  const SizedBox(width: 6),
+                  const Text(
+                    '소멸 예정',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    child: Text(
+                      '소멸이 가까운 순으로 개봉돼요.',
+                      textAlign: TextAlign.right,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textSecondary,
                       ),
                     ),
+                  ),
+                ],
+              ),
             ),
+            if (expiries.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 36),
+                child: Text(
+                  '보유한 상자가 없어요',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: AppColors.textSecondary),
+                ),
+              )
+            else
+              Flexible(
+                child: Scrollbar(
+                  controller: _scrollController,
+                  thumbVisibility: expiries.length > 3,
+                  child: ListView.separated(
+                    controller: _scrollController,
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
+                    itemCount: expiries.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 8),
+                    itemBuilder: (_, i) {
+                      final exp = expiries[i];
+                      final left = exp.difference(now);
+                      final soon = left <= Economy.boxExpiryWarning;
+                      final isNext = i == 0;
+                      final accent = soon ? AppColors.orange : color;
+                      return Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceHigh,
+                          borderRadius: BorderRadius.circular(13),
+                          border: Border.all(
+                            color: soon
+                                ? AppColors.orange.withValues(alpha: 0.55)
+                                : isNext
+                                    ? color.withValues(alpha: 0.45)
+                                    : AppColors.border,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 38,
+                              height: 38,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: accent.withValues(alpha: 0.15),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Icon(icon, color: accent, size: 20),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '${ResetCycle.formatRemaining(left)} 남음',
+                                    style: TextStyle(
+                                      fontSize: 14.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: soon
+                                          ? AppColors.orange
+                                          : AppColors.textPrimary,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    '소멸 시각 · ${fmtTime(exp)}',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            if (soon && isNext)
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const TagChip('곧 소멸', color: AppColors.orange),
+                                  const SizedBox(width: 4),
+                                  TagChip('다음 개봉', color: color),
+                                ],
+                              )
+                            else if (soon)
+                              const TagChip('곧 소멸', color: AppColors.orange)
+                            else if (isNext)
+                              TagChip('다음 개봉', color: color)
+                            else
+                              Text(
+                                '#${i + 1}',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _PopupMetaChip extends StatelessWidget {
+  const _PopupMetaChip({
+    required this.icon,
+    required this.text,
+    this.accent,
+  });
+
+  final IconData icon;
+  final String text;
+  final Color? accent;
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = accent ?? AppColors.textSecondary;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceHigh,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: accent != null
+              ? accent!.withValues(alpha: 0.35)
+              : AppColors.border,
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: fg),
+          const SizedBox(width: 4),
+          Text(
+            text,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: accent != null ? AppColors.textPrimary : AppColors.textSecondary,
+            ),
+          ),
+        ],
       ),
     );
   }
