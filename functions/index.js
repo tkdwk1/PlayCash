@@ -10,6 +10,7 @@
  */
 
 const { onSchedule } = require("firebase-functions/v2/scheduler");
+const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { logger } = require("firebase-functions");
 const admin = require("firebase-admin");
 
@@ -235,5 +236,213 @@ exports.syncPubgMatchesWorker = onSchedule(
     } catch (err) {
       logger.error("동기화 워커 에러:", err.message, err.stack);
     }
+  }
+);
+
+// ══════════════════════════════════════════════════════════════════
+// P1-09: 상자 개봉 & 포인트 원장(Ledger) 서버 Callable Functions
+// ══════════════════════════════════════════════════════════════════
+
+/**
+ * 일반 상자 1개 개봉 (서버 난수 추첨 및 원장 기록)
+ */
+exports.openBox = onCall(
+  {
+    cors: true,
+    region: "us-central1",
+    memory: "256MiB",
+    timeoutSeconds: 30,
+  },
+  async (request) => {
+    const uid = request.auth?.uid;
+    if (!uid) {
+      throw new HttpsError("unauthenticated", "로그인이 필요합니다.");
+    }
+
+    const userRef = db.collection("users").doc(uid);
+
+    return await db.runTransaction(async (t) => {
+      const userSnap = await t.get(userRef);
+      if (!userSnap.exists) {
+        throw new HttpsError("not-found", "유저 프로필을 찾을 수 없습니다.");
+      }
+
+      const data = userSnap.data();
+      const currentBoxes = data.currentBoxes || 0;
+      if (currentBoxes <= 0) {
+        throw new HttpsError("failed-precondition", "개봉 가능한 상자가 없습니다.");
+      }
+
+      // 서버 측 이코노미 확률 추첨
+      // 1. 포인트: 1 ~ 4 P (균등 분포, 평균 2.5 P)
+      const points = Math.floor(Math.random() * 4) + 1;
+
+      // 2. 황금상자 추가 드롭: 10% 확률
+      const goldenDropped = Math.random() < 0.10;
+
+      // 3. 팝업(전면) 광고 노출: 35% 확률
+      const popupAd = Math.random() < 0.35;
+
+      // 4. 선택형 보너스 광고 제안: 팝업 광고가 없는 회차에 한해 20/65 확률
+      const adOffered = !popupAd && Math.random() < (0.20 / 0.65);
+
+      const newBoxes = currentBoxes - 1;
+      const newPoints = (data.currentPoints || 0) + points;
+      const newGoldenBoxes = (data.currentGoldenBoxes || 0) + (goldenDropped ? 1 : 0);
+
+      // users 문서 업데이트
+      t.update(userRef, {
+        currentBoxes: newBoxes,
+        currentPoints: newPoints,
+        currentGoldenBoxes: newGoldenBoxes,
+        openedCount: admin.firestore.FieldValue.increment(1),
+        lastBoxOpenedAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+
+      // 포인트 원장 (ledger) 불변 기록 추가
+      const ledgerRef = db.collection("ledger").doc();
+      t.set(ledgerRef, {
+        id: ledgerRef.id,
+        uid: uid,
+        type: "BOX_OPEN",
+        amount: points,
+        balanceAfter: newPoints,
+        goldenDropped: goldenDropped,
+        description: `일반 상자 개봉 (+${points}P${goldenDropped ? ", 황금상자 드롭!" : ""})`,
+        createdAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+
+      logger.info(`🎁 [서버 상자 개봉] UID ${uid} → +${points}P (잔액: ${newPoints}P, 황금상자: ${goldenDropped})`);
+
+      return {
+        success: true,
+        points,
+        goldenDropped,
+        popupAd,
+        adOffered,
+        newPoints,
+        newBoxes,
+        newGoldenBoxes,
+      };
+    });
+  }
+);
+
+/**
+ * 황금 상자 1개 개봉 (8 ~ 22P, 평균 15.0P)
+ */
+exports.openGoldenBox = onCall(
+  {
+    cors: true,
+    region: "us-central1",
+    memory: "256MiB",
+    timeoutSeconds: 30,
+  },
+  async (request) => {
+    const uid = request.auth?.uid;
+    if (!uid) {
+      throw new HttpsError("unauthenticated", "로그인이 필요합니다.");
+    }
+
+    const userRef = db.collection("users").doc(uid);
+
+    return await db.runTransaction(async (t) => {
+      const userSnap = await t.get(userRef);
+      if (!userSnap.exists) {
+        throw new HttpsError("not-found", "유저 프로필을 찾을 수 없습니다.");
+      }
+
+      const data = userSnap.data();
+      const currentGoldenBoxes = data.currentGoldenBoxes || 0;
+      if (currentGoldenBoxes <= 0) {
+        throw new HttpsError("failed-precondition", "개봉 가능한 황금상자가 없습니다.");
+      }
+
+      // 포인트 추첨: 8 ~ 22 P (균등 분포, 평균 15.0 P)
+      const points = Math.floor(Math.random() * 15) + 8;
+
+      const newGoldenBoxes = currentGoldenBoxes - 1;
+      const newPoints = (data.currentPoints || 0) + points;
+
+      t.update(userRef, {
+        currentGoldenBoxes: newGoldenBoxes,
+        currentPoints: newPoints,
+        lastGoldenOpenedAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+
+      const ledgerRef = db.collection("ledger").doc();
+      t.set(ledgerRef, {
+        id: ledgerRef.id,
+        uid: uid,
+        type: "GOLDEN_BOX_OPEN",
+        amount: points,
+        balanceAfter: newPoints,
+        description: `황금상자 개봉 (+${points}P)`,
+        createdAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+
+      logger.info(`⭐ [서버 황금상자 개봉] UID ${uid} → +${points}P (잔액: ${newPoints}P)`);
+
+      return {
+        success: true,
+        points,
+        newPoints,
+        newGoldenBoxes,
+      };
+    });
+  }
+);
+
+/**
+ * 선택형 보너스 광고 시청 완료 보상 (+8P)
+ */
+exports.claimAdBonus = onCall(
+  {
+    cors: true,
+    region: "us-central1",
+    memory: "256MiB",
+    timeoutSeconds: 30,
+  },
+  async (request) => {
+    const uid = request.auth?.uid;
+    if (!uid) {
+      throw new HttpsError("unauthenticated", "로그인이 필요합니다.");
+    }
+
+    const userRef = db.collection("users").doc(uid);
+    const bonusAmount = 8;
+
+    return await db.runTransaction(async (t) => {
+      const userSnap = await t.get(userRef);
+      if (!userSnap.exists) {
+        throw new HttpsError("not-found", "유저 프로필을 찾을 수 없습니다.");
+      }
+
+      const data = userSnap.data();
+      const newPoints = (data.currentPoints || 0) + bonusAmount;
+
+      t.update(userRef, {
+        currentPoints: newPoints,
+      });
+
+      const ledgerRef = db.collection("ledger").doc();
+      t.set(ledgerRef, {
+        id: ledgerRef.id,
+        uid: uid,
+        type: "AD_BONUS",
+        amount: bonusAmount,
+        balanceAfter: newPoints,
+        description: "보너스 광고 시청 보상 (+8P)",
+        createdAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+
+      logger.info(`📺 [보너스 광고 적립] UID ${uid} → +${bonusAmount}P (잔액: ${newPoints}P)`);
+
+      return {
+        success: true,
+        pointsAdded: bonusAmount,
+        newPoints,
+      };
+    });
   }
 );

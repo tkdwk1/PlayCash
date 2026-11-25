@@ -10,6 +10,7 @@ import '../data/mock_data.dart';
 import '../models/models.dart';
 import '../models/steam_profile.dart';
 import '../repositories/repositories.dart';
+import '../services/box_reward_service.dart';
 import '../utils/party_match.dart';
 import '../utils/reset_cycle.dart';
 
@@ -67,8 +68,12 @@ class Settlement {
 /// 앱 전체 상태. 실제 서비스에서는 백엔드 API 호출로 대체됩니다.
 /// (보상 계산은 반드시 서버에서 해야 함 - 클라이언트는 표시만)
 class AppState extends ChangeNotifier {
-  AppState({AuthRepository? authRepository, DateTime Function()? clock})
-      : authRepository = authRepository ?? _defaultAuthRepository(),
+  AppState({
+    AuthRepository? authRepository,
+    BoxRewardService? boxRewardService,
+    DateTime Function()? clock,
+  })  : authRepository = authRepository ?? _defaultAuthRepository(),
+        boxRewardService = boxRewardService ?? _defaultBoxRewardService(),
         _clock = clock ?? DateTime.now {
     final now = _now();
     _dailyStart = ResetCycle.dailyPeriodStart(now);
@@ -83,7 +88,16 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  static BoxRewardService _defaultBoxRewardService() {
+    try {
+      return BoxRewardService();
+    } catch (_) {
+      return BoxRewardService.mock();
+    }
+  }
+
   final AuthRepository authRepository;
+  final BoxRewardService boxRewardService;
   final _rng = Random();
 
   // ── 시계 · 일일/주간 초기화 주기 (KST 06:00 기준) ──
@@ -755,7 +769,47 @@ class AppState extends ChangeNotifier {
     );
   }
 
-  /// 광고 시청 완료 후 호출
+  /// P1-09: 서버 측 Callable Function (`openBox`)을 통한 상자 개봉 및 포인트 원장(Ledger) 기록
+  Future<BoxOpenResult> openNormalBoxAsync() async {
+    assert(_normalBoxExpiries.isNotEmpty);
+
+    try {
+      final serverRes = await boxRewardService.openBoxOnServer();
+      if (serverRes != null) {
+        _consumeBox(_normalBoxExpiries);
+        openedCount++;
+        if (serverRes.goldenDropped) {
+          _addBoxes(_goldenBoxExpiries, 1);
+        }
+        if (serverRes.popupAd) {
+          popupAdsShown++;
+        }
+        if (serverRes.newPoints != null) {
+          points = serverRes.newPoints!;
+        } else {
+          points += serverRes.points;
+        }
+
+        _log('리워드 상자 개봉 (서버 원장)', serverRes.points, RewardSource.box);
+        await _persistSession();
+        notifyListeners();
+
+        return BoxOpenResult(
+          points: serverRes.points,
+          goldenDropped: serverRes.goldenDropped,
+          adOffered: serverRes.adOffered,
+          popupAd: serverRes.popupAd,
+        );
+      }
+    } catch (e) {
+      debugPrint('[AppState] openNormalBoxAsync exception: $e -> Fallback to local');
+    }
+
+    // 서버 미연결 또는 오프라인 Fallback
+    return openNormalBox();
+  }
+
+  /// 광고 시청 완료 후 호출 (로컬)
   int openGoldenBox() {
     assert(_goldenBoxExpiries.isNotEmpty);
     _consumeBox(_goldenBoxExpiries);
@@ -767,9 +821,46 @@ class AppState extends ChangeNotifier {
     return pts;
   }
 
+  /// P1-09: 서버 측 Callable Function (`openGoldenBox`)을 통한 황금상자 개봉 및 원장 기록
+  Future<int> openGoldenBoxAsync() async {
+    assert(_goldenBoxExpiries.isNotEmpty);
+
+    try {
+      final serverPoints = await boxRewardService.openGoldenBoxOnServer();
+      if (serverPoints != null) {
+        _consumeBox(_goldenBoxExpiries);
+        _log('황금상자 개봉 (서버 원장)', serverPoints, RewardSource.golden);
+        await _persistSession();
+        notifyListeners();
+        return serverPoints;
+      }
+    } catch (e) {
+      debugPrint('[AppState] openGoldenBoxAsync exception: $e -> Fallback to local');
+    }
+
+    return openGoldenBox();
+  }
+
   void claimAdOffer() {
     _log('선택형 보너스 광고', Economy.adOfferReward, RewardSource.ad);
     notifyListeners();
+  }
+
+  /// P1-09: 서버 측 Callable Function (`claimAdBonus`)을 통한 보너스 적립 및 원장 기록
+  Future<void> claimAdOfferAsync() async {
+    try {
+      final serverBonus = await boxRewardService.claimAdBonusOnServer();
+      if (serverBonus != null) {
+        _log('선택형 보너스 광고 (서버 원장)', serverBonus, RewardSource.ad);
+        await _persistSession();
+        notifyListeners();
+        return;
+      }
+    } catch (e) {
+      debugPrint('[AppState] claimAdOfferAsync exception: $e -> Fallback to local');
+    }
+
+    claimAdOffer();
   }
 
   // ════════════════════════════════════════

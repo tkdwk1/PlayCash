@@ -1,0 +1,174 @@
+import 'dart:convert';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+
+/// P1-09: 서버에서 개봉된 상자 결과 모델
+class ServerBoxOpenResult {
+  const ServerBoxOpenResult({
+    required this.points,
+    required this.goldenDropped,
+    required this.popupAd,
+    required this.adOffered,
+    this.newPoints,
+    this.newBoxes,
+    this.newGoldenBoxes,
+  });
+
+  final int points;
+  final bool goldenDropped;
+  final bool popupAd;
+  final bool adOffered;
+  final int? newPoints;
+  final int? newBoxes;
+  final int? newGoldenBoxes;
+
+  factory ServerBoxOpenResult.fromJson(Map<String, dynamic> json) {
+    return ServerBoxOpenResult(
+      points: json['points'] as int? ?? 1,
+      goldenDropped: json['goldenDropped'] as bool? ?? false,
+      popupAd: json['popupAd'] as bool? ?? false,
+      adOffered: json['adOffered'] as bool? ?? false,
+      newPoints: json['newPoints'] as int?,
+      newBoxes: json['newBoxes'] as int?,
+      newGoldenBoxes: json['newGoldenBoxes'] as int?,
+    );
+  }
+}
+
+/// P1-09: 서버 측 상자 개봉, 황금상자, 광고 보너스 및 포인트 원장(Ledger) 통신 서비스
+class BoxRewardService {
+  BoxRewardService({
+    FirebaseAuth? auth,
+    FirebaseFirestore? firestore,
+    this.isMock = false,
+  })  : _injectedAuth = auth,
+        _injectedFirestore = firestore;
+
+  BoxRewardService.mock()
+      : _injectedAuth = null,
+        _injectedFirestore = null,
+        isMock = true;
+
+  final FirebaseAuth? _injectedAuth;
+  final FirebaseFirestore? _injectedFirestore;
+  final bool isMock;
+
+  FirebaseAuth? get _auth {
+    if (isMock) return null;
+    if (_injectedAuth != null) return _injectedAuth;
+    try {
+      return FirebaseAuth.instance;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  FirebaseFirestore? get _firestore {
+    if (isMock) return null;
+    if (_injectedFirestore != null) return _injectedFirestore;
+    try {
+      return FirebaseFirestore.instance;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static const String _functionsBaseUrl =
+      'https://us-central1-playcash-app.cloudfunctions.net';
+
+  /// Firebase Callable Functions 표준 프로토콜 호출
+  Future<Map<String, dynamic>?> _callFunction(
+    String functionName, [
+    Map<String, dynamic>? data,
+  ]) async {
+    if (isMock) return null;
+
+    final user = _auth?.currentUser;
+    if (user == null) {
+      debugPrint('[BoxRewardService] Unauthenticated user, skipping server call');
+      return null;
+    }
+
+    try {
+      final token = await user.getIdToken();
+      final uri = Uri.parse('$_functionsBaseUrl/$functionName');
+      final response = await http
+          .post(
+            uri,
+            headers: {
+              'Content-Type': 'application/json',
+              if (token != null) 'Authorization': 'Bearer $token',
+            },
+            body: jsonEncode({'data': data ?? {}}),
+          )
+          .timeout(const Duration(seconds: 8));
+
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+        // Callable 규격은 { "result": { ... } } 로 감싸져 반환됨
+        if (decoded.containsKey('result')) {
+          return decoded['result'] as Map<String, dynamic>;
+        }
+        return decoded;
+      } else {
+        debugPrint(
+            '[BoxRewardService] Function $functionName error HTTP ${response.statusCode}: ${response.body}');
+        return null;
+      }
+    } catch (e) {
+      debugPrint('[BoxRewardService] Function $functionName exception: $e');
+      return null;
+    }
+  }
+
+  /// 일반 상자 서버 개봉 (치팅 방지 난수 추첨 및 원장 기록)
+  Future<ServerBoxOpenResult?> openBoxOnServer() async {
+    if (isMock) return null;
+    final res = await _callFunction('openBox');
+    if (res != null && res['success'] == true) {
+      return ServerBoxOpenResult.fromJson(res);
+    }
+    return null;
+  }
+
+  /// 황금 상자 서버 개봉 (8~22P 추첨 및 원장 기록)
+  Future<int?> openGoldenBoxOnServer() async {
+    if (isMock) return null;
+    final res = await _callFunction('openGoldenBox');
+    if (res != null && res['success'] == true) {
+      return res['points'] as int?;
+    }
+    return null;
+  }
+
+  /// 선택형 보너스 광고 시청 보상 적립 (+8P 확정 및 원장 기록)
+  Future<int?> claimAdBonusOnServer() async {
+    if (isMock) return null;
+    final res = await _callFunction('claimAdBonus');
+    if (res != null && res['success'] == true) {
+      return res['pointsAdded'] as int? ?? 8;
+    }
+    return null;
+  }
+
+  /// Firestore `ledger` 컬렉션에서 내 포인트 원장 실시간 이력 조회
+  Stream<List<Map<String, dynamic>>> streamUserLedger() {
+    if (isMock) return const Stream.empty();
+
+    final uid = _auth?.currentUser?.uid;
+    final firestore = _firestore;
+    if (uid == null || firestore == null) {
+      return const Stream.empty();
+    }
+
+    return firestore
+        .collection('ledger')
+        .where('uid', isEqualTo: uid)
+        .orderBy('createdAt', descending: true)
+        .limit(30)
+        .snapshots()
+        .map((snap) => snap.docs.map((doc) => doc.data()).toList());
+  }
+}

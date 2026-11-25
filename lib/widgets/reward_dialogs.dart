@@ -24,7 +24,8 @@ Future<void> showBoxOpenDialog(
       title: '황금상자 개봉 광고',
     );
     if (!watched || !context.mounted) return;
-    final pts = s.openGoldenBox();
+    final pts = await s.openGoldenBoxAsync();
+    if (!context.mounted) return;
     await showDialog<void>(
       context: context,
       builder: (_) => _BoxRevealDialog(points: pts, golden: true),
@@ -33,7 +34,7 @@ Future<void> showBoxOpenDialog(
   }
 
   while (context.mounted && s.normalBoxes > 0) {
-    final r = s.openNormalBox();
+    final r = await s.openNormalBoxAsync();
     // 일반 상자 개봉 시 확률적으로 팝업 광고 먼저 노출
     if (r.popupAd && context.mounted) {
       await _showPopupAdDialog(context);
@@ -469,7 +470,7 @@ Future<void> _showAdOffer(BuildContext context) async {
     seconds: Economy.bonusAdSeconds,
     title: '보너스 광고',
   );
-  if (ok) s.claimAdOffer();
+  if (ok) await s.claimAdOfferAsync();
 }
 
 // ════════════════════════════════════════
