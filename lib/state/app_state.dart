@@ -620,6 +620,9 @@ class AppState extends ChangeNotifier {
   }
 
   /// 캐주얼 모드 5분 생존 매치 감지 완료 -> 정식 인증 승격!
+  /// 가입 축하 +30P는 서버 syncPubgMatchesWorker가 Firestore에 기록하고
+  /// _listenToUserDoc()의 serverPoints > points 조건이 자동으로 반영하므로
+  /// 클라이언트에서 중복 지급하지 않는다.
   void completeCasualVerification() {
     if (ownershipVerified) return;
     ownershipVerified = true;
@@ -627,8 +630,6 @@ class AppState extends ChangeNotifier {
     firstMatchCrossChecked = true;
     casualVerificationStartedAt = null;
     _persistSession();
-    _log('본인 계정 인증 완료 (가입 축하)', 30, RewardSource.system);
-    _log('본인 계정 인증 완료 (가입 축하)', 30, RewardSource.system);
     notifyListeners();
   }
 
