@@ -395,6 +395,14 @@ class AppState extends ChangeNotifier {
 
         // Firestore 실시간 리스너 연결 (서버 매치 감지 및 상자 동기화)
         _listenToUserDoc();
+
+        // Firestore users/{uid} 문서 존재 보장 (서버 미션/상자 통신 404 원천 방지)
+        authRepository.ensureUserDocExists(
+          pubgNickname: pubgNickname,
+          steamId: steamId,
+          steamName: steamName,
+          steamAvatarUrl: steamAvatarUrl,
+        );
       }
     } catch (e) {
       debugPrint('[AppState] initSession error: $e');

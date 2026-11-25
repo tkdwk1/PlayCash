@@ -43,6 +43,14 @@ abstract class AuthRepository {
 
   /// 회원 탈퇴 (스토어 필수 정책 P2-12)
   Future<void> deleteAccount();
+
+  /// Firestore `users/{uid}` 문서 존재 보장 (미생성 시 자동 생성)
+  Future<void> ensureUserDocExists({
+    String? pubgNickname,
+    String? steamId,
+    String? steamName,
+    String? steamAvatarUrl,
+  });
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -239,29 +247,51 @@ class FirebaseAuthRepository implements AuthRepository {
   Future<void> _syncUserDoc(String uid, String name, String phone) async {
     try {
       final ref = _firestore.collection('users').doc(uid);
-      final snap = await ref.get().timeout(const Duration(seconds: 2));
-      if (!snap.exists) {
-        await ref.set({
-          'uid': uid,
-          'phoneNumber': _normalizePhoneNumber(phone),
-          'userName': name,
-          'steamId64': null,
-          'pubgName': null,
-          'verificationStatus': 'verified',
-          'currentPoints': 0,
-          'currentBoxes': 0,
-          'attendanceStreak': 1,
-          'createdAt': FieldValue.serverTimestamp(),
-          'lastLoginAt': FieldValue.serverTimestamp(),
-        }).timeout(const Duration(seconds: 2));
-      } else {
-        await ref.update({
-          'lastLoginAt': FieldValue.serverTimestamp(),
-        }).timeout(const Duration(seconds: 2));
-      }
+      await ref.set({
+        'uid': uid,
+        'phoneNumber': _normalizePhoneNumber(phone),
+        'userName': name,
+        'verificationStatus': 'verified',
+        'attendanceStreak': 1,
+        'createdAt': FieldValue.serverTimestamp(),
+        'lastLoginAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true)).timeout(const Duration(seconds: 3));
     } catch (e) {
       // ignore: avoid_print
-      print('[Auth] Firestore sync skipped: $e');
+      print('[Auth] Firestore sync notice: $e');
+    }
+  }
+
+  @override
+  Future<void> ensureUserDocExists({
+    String? pubgNickname,
+    String? steamId,
+    String? steamName,
+    String? steamAvatarUrl,
+  }) async {
+    User? u = _auth.currentUser;
+    if (u == null) {
+      try {
+        final uc = await _auth.signInAnonymously().timeout(const Duration(seconds: 3));
+        u = uc.user;
+      } catch (_) {}
+    }
+    if (u == null) return;
+
+    try {
+      final ref = _firestore.collection('users').doc(u.uid);
+      await ref.set({
+        'uid': u.uid,
+        if (pubgNickname != null) 'pubgName': pubgNickname,
+        if (steamId != null) 'steamId': steamId,
+        if (steamId != null) 'steamId64': steamId,
+        if (steamName != null) 'steamPersonaName': steamName,
+        if (steamAvatarUrl != null) 'steamAvatarUrl': steamAvatarUrl,
+        'lastLoginAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true)).timeout(const Duration(seconds: 3));
+    } catch (e) {
+      // ignore: avoid_print
+      print('[Auth] ensureUserDocExists notice: $e');
     }
   }
 
@@ -270,15 +300,26 @@ class FirebaseAuthRepository implements AuthRepository {
   @override
   Future<String> linkSteamAccount({SteamProfile? profile}) async {
     final targetSteamId = profile?.steamId ?? '76561198000000001';
-    final u = _auth.currentUser;
+    User? u = _auth.currentUser;
+    if (u == null) {
+      try {
+        final uc = await _auth.signInAnonymously().timeout(const Duration(seconds: 3));
+        u = uc.user;
+      } catch (_) {}
+    }
     if (u != null) {
-      unawaited(_firestore.collection('users').doc(u.uid).update({
+      unawaited(_firestore.collection('users').doc(u.uid).set({
+        'uid': u.uid,
+        'steamId': targetSteamId,
         'steamId64': targetSteamId,
         'steamPersonaName': profile?.personaName,
         'steamAvatarUrl': profile?.avatarUrl,
         'isSteamPublic': profile?.isPublic,
         'updatedAt': FieldValue.serverTimestamp(),
-      }).timeout(const Duration(seconds: 2)).catchError((_) {}));
+      }, SetOptions(merge: true)).timeout(const Duration(seconds: 3)).catchError((e) {
+        // ignore: avoid_print
+        print('[Auth] linkSteamAccount notice: $e');
+      }));
     }
     return targetSteamId;
   }
@@ -288,14 +329,28 @@ class FirebaseAuthRepository implements AuthRepository {
     required String steamId,
     required String pubgNickname,
   }) async {
-    await Future<void>.delayed(const Duration(milliseconds: 1000));
-    final u = _auth.currentUser;
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    User? u = _auth.currentUser;
+    if (u == null) {
+      try {
+        final uc = await _auth.signInAnonymously().timeout(const Duration(seconds: 3));
+        u = uc.user;
+      } catch (_) {}
+    }
     if (u != null) {
-      unawaited(_firestore.collection('users').doc(u.uid).update({
-        'pubgName': pubgNickname,
-        'verificationStatus': 'provisional',
-        'updatedAt': FieldValue.serverTimestamp(),
-      }).timeout(const Duration(seconds: 2)).catchError((_) {}));
+      try {
+        await _firestore.collection('users').doc(u.uid).set({
+          'uid': u.uid,
+          'pubgName': pubgNickname,
+          'steamId': steamId,
+          'steamId64': steamId,
+          'verificationStatus': 'provisional',
+          'updatedAt': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true)).timeout(const Duration(seconds: 3));
+      } catch (e) {
+        // ignore: avoid_print
+        print('[Auth] linkPubgAccount notice: $e');
+      }
     }
     return true;
   }
@@ -385,4 +440,12 @@ class MockAuthRepository implements AuthRepository {
   Future<void> deleteAccount() async {
     _user = null;
   }
+
+  @override
+  Future<void> ensureUserDocExists({
+    String? pubgNickname,
+    String? steamId,
+    String? steamName,
+    String? steamAvatarUrl,
+  }) async {}
 }

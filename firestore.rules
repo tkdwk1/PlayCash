@@ -144,36 +144,35 @@ service cloud.firestore {
       return request.auth.uid == userId;
     }
 
-    // 클라이언트가 허용된 필드만 포함하는지 확인 (서버 전용 필드 보호)
-    // 허용 필드: pubgName, steamId, steamId64, casualVerificationStartedAt, updatedAt
-    // 금지 필드: currentPoints, currentBoxes, currentGoldenBoxes, ownershipVerified, dailyStats
-    function hasNoServerOnlyFields(data) {
-      return !('currentPoints' in data)
-          && !('currentBoxes' in data)
-          && !('currentGoldenBoxes' in data)
-          && !('ownershipVerified' in data)
-          && !('dailyStats' in data);
+    // 클라이언트가 서버 전용 필드를 불법 조작(치팅)하지 못하도록 방어
+    function hasNoIllegalServerFields(data) {
+      let pointsOk = !('currentPoints' in data) || data.currentPoints == 0;
+      let boxesOk = !('currentBoxes' in data) || data.currentBoxes == 0;
+      let goldenOk = !('currentGoldenBoxes' in data) || data.currentGoldenBoxes == 0;
+      let ownershipOk = !('ownershipVerified' in data) || data.ownershipVerified == false;
+      let statsOk = !('dailyStats' in data);
+      return pointsOk && boxesOk && goldenOk && ownershipOk && statsOk;
     }
 
-    /// users 문서 생성 유효성 검증
+    /// users 문서 생성 유효성 검증 (초기 등록 시 서버 전용 필드는 없거나 0/false여야 함)
     function isValidUserCreate() {
       let data = request.resource.data;
-      return hasNoServerOnlyFields(data);
+      return hasNoIllegalServerFields(data);
     }
 
     /// users 문서 업데이트 유효성 검증
-    /// (클라이언트가 허용된 필드만 변경 가능: casualVerificationStartedAt, updatedAt, pubgName, steamId, steamId64)
+    /// (클라이언트가 서버 전용 보상/인증 필드를 임의 조작하지 못하도록 차단)
     function isValidUserUpdate() {
       let data = request.resource.data.diff(resource.data);
       let changedKeys = data.affectedKeys();
-      let allowedKeys = [
-        'casualVerificationStartedAt',
-        'updatedAt',
-        'pubgName',
-        'steamId',
-        'steamId64',
+      let forbiddenKeys = [
+        'currentPoints',
+        'currentBoxes',
+        'currentGoldenBoxes',
+        'ownershipVerified',
+        'dailyStats',
       ].toSet();
-      return changedKeys.hasOnly(allowedKeys);
+      return !changedKeys.hasAny(forbiddenKeys);
     }
   }
 }

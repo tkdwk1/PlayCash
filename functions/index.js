@@ -438,11 +438,21 @@ exports.openBox = onCall(
 
     return await db.runTransaction(async (t) => {
       const userSnap = await t.get(userRef);
-      if (!userSnap.exists) {
-        throw new HttpsError("not-found", "유저 프로필을 찾을 수 없습니다.");
+      let data = userSnap.exists ? userSnap.data() : null;
+      if (!data) {
+        data = {
+          uid,
+          currentPoints: 0,
+          currentBoxes: 0,
+          currentGoldenBoxes: 0,
+          ownershipVerified: false,
+          createdAt: admin.firestore.FieldValue.serverTimestamp(),
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          dailyStats: { boxesFromSurvival: 0, boxesFromMissions: 0 },
+        };
+        t.set(userRef, data);
       }
 
-      const data = userSnap.data();
       const currentBoxes = data.currentBoxes || 0;
       if (currentBoxes <= 0) {
         throw new HttpsError("failed-precondition", "개봉 가능한 상자가 없습니다.");
@@ -523,11 +533,21 @@ exports.openGoldenBox = onCall(
 
     return await db.runTransaction(async (t) => {
       const userSnap = await t.get(userRef);
-      if (!userSnap.exists) {
-        throw new HttpsError("not-found", "유저 프로필을 찾을 수 없습니다.");
+      let data = userSnap.exists ? userSnap.data() : null;
+      if (!data) {
+        data = {
+          uid,
+          currentPoints: 0,
+          currentBoxes: 0,
+          currentGoldenBoxes: 0,
+          ownershipVerified: false,
+          createdAt: admin.firestore.FieldValue.serverTimestamp(),
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          dailyStats: { boxesFromSurvival: 0, boxesFromMissions: 0 },
+        };
+        t.set(userRef, data);
       }
 
-      const data = userSnap.data();
       const currentGoldenBoxes = data.currentGoldenBoxes || 0;
       if (currentGoldenBoxes <= 0) {
         throw new HttpsError("failed-precondition", "개봉 가능한 황금상자가 없습니다.");
@@ -589,11 +609,21 @@ exports.claimAdBonus = onCall(
 
     return await db.runTransaction(async (t) => {
       const userSnap = await t.get(userRef);
-      if (!userSnap.exists) {
-        throw new HttpsError("not-found", "유저 프로필을 찾을 수 없습니다.");
+      let data = userSnap.exists ? userSnap.data() : null;
+      if (!data) {
+        data = {
+          uid,
+          currentPoints: 0,
+          currentBoxes: 0,
+          currentGoldenBoxes: 0,
+          ownershipVerified: false,
+          createdAt: admin.firestore.FieldValue.serverTimestamp(),
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          dailyStats: { boxesFromSurvival: 0, boxesFromMissions: 0 },
+        };
+        t.set(userRef, data);
       }
 
-      const data = userSnap.data();
       const newPoints = (data.currentPoints || 0) + bonusAmount;
 
       t.update(userRef, {
@@ -654,11 +684,25 @@ exports.claimMissionReward = onCall(
 
     return await db.runTransaction(async (t) => {
       const [mSnap, uSnap] = await Promise.all([t.get(missionRef), t.get(userRef)]);
+      let uData = uSnap.exists ? uSnap.data() : null;
+      if (!uData) {
+        uData = {
+          uid,
+          currentPoints: 0,
+          currentBoxes: 0,
+          currentGoldenBoxes: 0,
+          ownershipVerified: false,
+          createdAt: admin.firestore.FieldValue.serverTimestamp(),
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          dailyStats: {
+            boxesFromSurvival: 0,
+            boxesFromMissions: 0,
+          },
+        };
+        t.set(userRef, uData);
+      }
       if (!mSnap.exists) {
         throw new HttpsError("not-found", "미션 데이터를 찾을 수 없습니다.");
-      }
-      if (!uSnap.exists) {
-        throw new HttpsError("not-found", "유저 프로필을 찾을 수 없습니다.");
       }
 
       const mData = mSnap.data();
@@ -674,7 +718,6 @@ exports.claimMissionReward = onCall(
       }
 
       const rewardBoxes = mission.rewardBoxes || 1;
-      const uData = uSnap.data();
       const currentBoxes = (uData.currentBoxes || 0) + rewardBoxes;
 
       // 미션 상태 업데이트
@@ -738,8 +781,22 @@ exports.claimAllMissions = onCall(
 
     return await db.runTransaction(async (t) => {
       const uSnap = await t.get(userRef);
-      if (!uSnap.exists) {
-        throw new HttpsError("not-found", "유저 프로필을 찾을 수 없습니다.");
+      let uData = uSnap.exists ? uSnap.data() : null;
+      if (!uData) {
+        uData = {
+          uid,
+          currentPoints: 0,
+          currentBoxes: 0,
+          currentGoldenBoxes: 0,
+          ownershipVerified: false,
+          createdAt: admin.firestore.FieldValue.serverTimestamp(),
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          dailyStats: {
+            boxesFromSurvival: 0,
+            boxesFromMissions: 0,
+          },
+        };
+        t.set(userRef, uData);
       }
 
       let totalBoxes = 0;
@@ -786,7 +843,6 @@ exports.claimAllMissions = onCall(
         t.update(u.ref, u.data);
       }
 
-      const uData = uSnap.data();
       const newBoxes = (uData.currentBoxes || 0) + totalBoxes;
 
       t.update(userRef, {
