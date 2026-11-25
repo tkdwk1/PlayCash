@@ -12,8 +12,8 @@
 ![Node.js](https://img.shields.io/badge/Node.js-PoC_&_CLI-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)
 ![PUBG](https://img.shields.io/badge/PUBG_&_Steam-Official_API-F2A900?style=for-the-badge&logo=pubg&logoColor=black)
 
-![Status](https://img.shields.io/badge/현재_단계-P1_백엔드·계정_기반_(7%2F16_완료)-3CC9A5?style=flat-square)
-![Progress](https://img.shields.io/badge/전체_로드맵-29%25_(19%2F64)-7A9BFF?style=flat-square)
+![Status](https://img.shields.io/badge/현재_단계-P1_백엔드·계정_기반_(9%2F16_완료)-3CC9A5?style=flat-square)
+![Progress](https://img.shields.io/badge/전체_로드맵-32%25_(21%2F64)-7A9BFF?style=flat-square)
 ![Team](https://img.shields.io/badge/개발_팀-2인_공동_개발_(김태환_·_이동혁)-B184F0?style=flat-square)
 
 </div>
@@ -86,8 +86,9 @@
 </td>
 <td valign="top">
 
-### 🔐 4. 24시간 실시간 클라우드 워커 & 2종 룰렛 · 스토어
-- **Firebase Functions 5분 주기 Cloud Scheduler 배포 완료**: 구글 클라우드 서버가 24시간 내내 5분마다 알아서 스팀/배그 API를 감지하여 유저가 게임을 마치면 실시간으로 본인 인증 및 상자 자동 적립 (`Node.js 22`, 월 비용 $0.00 확정)
+### 🔐 4. 24시간 실시간 클라우드 워커 & 서버 보상 원장(Ledger)
+- **Firebase Functions 7종 전체 클라우드 배포 완료 (`Node.js 22`)**: 5분 주기 매치 동기화 워커(`syncPubgMatchesWorker`), 서버 상자 개봉(`openBox`, `openGoldenBox`), 보너스 광고(`claimAdBonus`), 미션 수령(`claimMissionReward`, `claimAllMissions`), 미션 상태 조회(`getUserMissions`)를 배포하여 클라이언트 치팅 원천 차단
+- **Firestore 포인트 원장(`ledger`) 불변 트랜잭션 & 보안 규칙 (`firestore.rules`)**: 모든 포인트/상자 지급 내역을 `ledger` 컬렉션에 불변 기록하고, 클라이언트의 임의 재화 조작을 원천 차단하는 보안 규칙 배포 완료
 - **PUBG API 2개 키 로드밸런싱**: 2개의 공식 API 키를 교대로 호출하여 기본 10 RPM 한도를 **20 RPM**으로 확장
 - **일일 출석 룰렛 & 특별 룰렛**: 매일 1회 무료 출석 룰렛(`2 ~ 300P`), **3일 이상 연속 출석** 시 매일 **25% 확률**로 특별 룰렛 티켓 드롭(`10 ~ 1,000P`)
 - **상품권 스토어**: 문화상품권·구글플레이·편의점 상품권 교환, 고액권 포인트 할인(1만 원권 1%, 5만 원권 2%)
