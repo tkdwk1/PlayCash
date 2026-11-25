@@ -153,6 +153,41 @@ class BoxRewardService {
     return null;
   }
 
+  /// P1-08: 단건 미션 달성 보상 서버 수령 (상자 지급 및 ledger 기록)
+  Future<int?> claimMissionRewardOnServer(
+    String missionId,
+    String period,
+  ) async {
+    if (isMock) return null;
+    final res = await _callFunction('claimMissionReward', {
+      'missionId': missionId,
+      'period': period,
+    });
+    if (res != null && res['success'] == true) {
+      return res['rewardBoxes'] as int?;
+    }
+    return null;
+  }
+
+  /// P1-08: 달성 완료된 미션 일괄 서버 수령 (상자 일괄 지급 및 ledger 기록)
+  Future<int?> claimAllMissionsOnServer([String? period]) async {
+    if (isMock) return null;
+    final res = await _callFunction('claimAllMissions', {
+      if (period != null) 'period': period,
+    });
+    if (res != null && res['success'] == true) {
+      return res['totalBoxes'] as int?;
+    }
+    return null;
+  }
+
+  /// P1-08: 서버에 저장된 현재 주기 일일/주간 미션 상태 조회
+  Future<Map<String, dynamic>?> getUserMissionsOnServer() async {
+    if (isMock) return null;
+    final res = await _callFunction('getUserMissions');
+    return res;
+  }
+
   /// Firestore `ledger` 컬렉션에서 내 포인트 원장 실시간 이력 조회
   Stream<List<Map<String, dynamic>>> streamUserLedger() {
     if (isMock) return const Stream.empty();

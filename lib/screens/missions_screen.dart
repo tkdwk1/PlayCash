@@ -53,9 +53,10 @@ class _MissionsScreenState extends State<MissionsScreen> {
                 foregroundColor: Colors.black,
               ),
               onPressed: claimableBoxes > 0
-                  ? () {
+                  ? () async {
                       final count = s.claimableMissionCount;
-                      final granted = s.claimAllMissions();
+                      final granted = await s.claimAllMissionsAsync();
+                      if (!context.mounted) return;
                       showSnack(context, '미션 $count건 보상으로 상자 +$granted개를 받았어요!');
                     }
                   : null,
@@ -475,8 +476,9 @@ class MissionRow extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 10),
             ),
             onPressed: mission.canClaim
-                ? () {
-                    final granted = s.claimMission(mission);
+                ? () async {
+                    final granted = await s.claimMissionAsync(mission);
+                    if (!context.mounted) return;
                     showSnack(context, '${mission.title} 보상으로 상자 +$granted개를 받았어요!');
                   }
                 : null,

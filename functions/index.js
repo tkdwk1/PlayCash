@@ -50,6 +50,102 @@ async function fetchJson(url, options = {}) {
   return res.json();
 }
 
+// ══════════════════════════════════════════════════════════════════
+// P1-08: 시간 보상 & 일일/주간 미션 8종/7종 서버 자동 판정 및 보상
+// ══════════════════════════════════════════════════════════════════
+
+const DAILY_MISSION_CONFIG = {
+  first_match: { target: 1, rewardBoxes: 1, name: "오늘 첫 매치 완주" },
+  survive_60m: { target: 60, rewardBoxes: 1, name: "일일 누적 60분" },
+  survive_120m: { target: 120, rewardBoxes: 2, name: "일일 누적 120분" },
+  kills_5: { target: 5, rewardBoxes: 1, name: "일일 누적 5킬" },
+  kills_12: { target: 12, rewardBoxes: 2, name: "일일 누적 12킬" },
+  damage_1500: { target: 1500, rewardBoxes: 1, name: "일일 누적 딜량 1,500" },
+  top10_3: { target: 3, rewardBoxes: 2, name: "TOP 10 진입 3회" },
+  win_1: { target: 1, rewardBoxes: 2, name: "치킨 1회 (1위)" },
+};
+
+const WEEKLY_MISSION_CONFIG = {
+  w_play_days_5: { target: 5, rewardBoxes: 3, name: "주간 5일 플레이" },
+  w_daily_clear_3: { target: 3, rewardBoxes: 4, name: "일일 미션 올클리어 3회" },
+  w_survive_600m: { target: 600, rewardBoxes: 3, name: "주간 누적 600분" },
+  w_kills_50: { target: 50, rewardBoxes: 3, name: "주간 누적 50킬" },
+  w_damage_10000: { target: 10000, rewardBoxes: 2, name: "주간 누적 딜량 10,000" },
+  w_top10_15: { target: 15, rewardBoxes: 2, name: "주간 TOP 10 15회" },
+  w_win_3: { target: 3, rewardBoxes: 3, name: "주간 치킨 3회" },
+};
+
+function getKstDate(d = new Date()) {
+  return new Date(d.getTime() + 9 * 60 * 60 * 1000);
+}
+
+function getDailyPeriodKey(now = new Date()) {
+  const kst = getKstDate(now);
+  let y = kst.getUTCFullYear();
+  let m = kst.getUTCMonth();
+  let date = kst.getUTCDate();
+  const hour = kst.getUTCHours();
+  if (hour < 6) {
+    const prev = new Date(Date.UTC(y, m, date - 1));
+    y = prev.getUTCFullYear();
+    m = prev.getUTCMonth();
+    date = prev.getUTCDate();
+  }
+  const mm = String(m + 1).padStart(2, "0");
+  const dd = String(date).padStart(2, "0");
+  return `${y}-${mm}-${dd}`;
+}
+
+function getWeeklyPeriodKey(now = new Date()) {
+  const kst = getKstDate(now);
+  let y = kst.getUTCFullYear();
+  let m = kst.getUTCMonth();
+  let date = kst.getUTCDate();
+  const hour = kst.getUTCHours();
+  let dailyDate = new Date(Date.UTC(y, m, date));
+  if (hour < 6) {
+    dailyDate = new Date(Date.UTC(y, m, date - 1));
+  }
+  const jsDay = dailyDate.getUTCDay();
+  const flutterWeekday = jsDay === 0 ? 7 : jsDay;
+  const daysBack = (flutterWeekday - 3 + 7) % 7; // Wednesday = 3 (06:00 KST)
+  const wedDate = new Date(dailyDate.getTime() - daysBack * 24 * 60 * 60 * 1000);
+  const wy = wedDate.getUTCFullYear();
+  const wm = String(wedDate.getUTCMonth() + 1).padStart(2, "0");
+  const wd = String(wedDate.getUTCDate()).padStart(2, "0");
+  return `${wy}-${wm}-${wd}`;
+}
+
+function initDailyMissionsData() {
+  const missions = {};
+  for (const [id, def] of Object.entries(DAILY_MISSION_CONFIG)) {
+    missions[id] = {
+      progress: 0,
+      target: def.target,
+      completed: false,
+      claimed: false,
+      rewardBoxes: def.rewardBoxes,
+      name: def.name,
+    };
+  }
+  return missions;
+}
+
+function initWeeklyMissionsData() {
+  const missions = {};
+  for (const [id, def] of Object.entries(WEEKLY_MISSION_CONFIG)) {
+    missions[id] = {
+      progress: 0,
+      target: def.target,
+      completed: false,
+      claimed: false,
+      rewardBoxes: def.rewardBoxes,
+      name: def.name,
+    };
+  }
+  return missions;
+}
+
 /**
  * 5분 주기 Cloud Scheduler 워커
  */
@@ -175,10 +271,20 @@ exports.syncPubgMatchesWorker = onSchedule(
 
         logger.info(`전적 파싱: ${user.pubgName} - 생존 ${timeSurvivedMin}분 (${timeSurvivedSec}초), 모드: ${gameMode}`);
 
-        // 6. DB 트랜잭션: 본인 인증 승격 및 상자 지급
+        // 6. DB 트랜잭션: 본인 인증 승격, 상자 지급 및 P1-08 미션 자동 판정
+        const now = new Date();
+        const dailyKey = getDailyPeriodKey(now);
+        const weeklyKey = getWeeklyPeriodKey(now);
+
+        const dailyRef = db.collection("users").doc(user.uid).collection("daily_missions").doc(dailyKey);
+        const weeklyRef = db.collection("users").doc(user.uid).collection("weekly_missions").doc(weeklyKey);
+
         await db.runTransaction(async (t) => {
-          const userRef = db.collection("users").doc(user.uid);
-          const userSnap = await t.get(userRef);
+          const [userSnap, dailySnap, weeklySnap] = await Promise.all([
+            t.get(userRef),
+            t.get(dailyRef),
+            t.get(weeklyRef),
+          ]);
           if (!userSnap.exists) return;
 
           const userData = userSnap.data();
@@ -216,6 +322,71 @@ exports.syncPubgMatchesWorker = onSchedule(
             }
           }
 
+          // P1-08: 일일 / 주간 미션 진행도 계산
+          const kills = stats.kills || 0;
+          const damage = Math.round(stats.damageDealt || 0);
+          const winPlace = stats.winPlace || 99;
+
+          let dailyData = dailySnap.exists ? dailySnap.data() : { cycleKey: dailyKey, missions: initDailyMissionsData(), allCleared: false };
+          let weeklyData = weeklySnap.exists ? weeklySnap.data() : { cycleKey: weeklyKey, missions: initWeeklyMissionsData(), playedDates: [], dailyClearDates: [] };
+
+          const dm = dailyData.missions || initDailyMissionsData();
+          function addDaily(id, amt) {
+            if (!dm[id]) return;
+            dm[id].progress = Math.min(dm[id].target, (dm[id].progress || 0) + amt);
+            if (dm[id].progress >= dm[id].target) {
+              dm[id].completed = true;
+            }
+          }
+
+          addDaily("first_match", 1);
+          addDaily("survive_60m", timeSurvivedMin);
+          addDaily("survive_120m", timeSurvivedMin);
+          addDaily("kills_5", kills);
+          addDaily("kills_12", kills);
+          addDaily("damage_1500", damage);
+          if (winPlace <= 10) addDaily("top10_3", 1);
+          if (winPlace === 1) addDaily("win_1", 1);
+
+          const allClearedNow = Object.keys(DAILY_MISSION_CONFIG).every((id) => dm[id] && dm[id].completed);
+          if (allClearedNow) {
+            dailyData.allCleared = true;
+          }
+          dailyData.missions = dm;
+
+          const wm = weeklyData.missions || initWeeklyMissionsData();
+          function addWeekly(id, amt) {
+            if (!wm[id]) return;
+            wm[id].progress = Math.min(wm[id].target, (wm[id].progress || 0) + amt);
+            if (wm[id].progress >= wm[id].target) {
+              wm[id].completed = true;
+            }
+          }
+
+          const playedDates = Array.isArray(weeklyData.playedDates) ? [...weeklyData.playedDates] : [];
+          if (!playedDates.includes(dailyKey)) {
+            playedDates.push(dailyKey);
+            weeklyData.playedDates = playedDates;
+            addWeekly("w_play_days_5", 1);
+          }
+
+          const dailyClearDates = Array.isArray(weeklyData.dailyClearDates) ? [...weeklyData.dailyClearDates] : [];
+          if (allClearedNow && !dailyClearDates.includes(dailyKey)) {
+            dailyClearDates.push(dailyKey);
+            weeklyData.dailyClearDates = dailyClearDates;
+            addWeekly("w_daily_clear_3", 1);
+          }
+
+          addWeekly("w_survive_600m", timeSurvivedMin);
+          addWeekly("w_kills_50", kills);
+          addWeekly("w_damage_10000", damage);
+          if (winPlace <= 10) addWeekly("w_top10_15", 1);
+          if (winPlace === 1) addWeekly("w_win_3", 1);
+
+          weeklyData.missions = wm;
+          dailyData.updatedAt = admin.firestore.FieldValue.serverTimestamp();
+          weeklyData.updatedAt = admin.firestore.FieldValue.serverTimestamp();
+
           // 매치 기록 저장 (멱등성 보장)
           t.set(matchDocRef, {
             uid: user.uid,
@@ -224,13 +395,17 @@ exports.syncPubgMatchesWorker = onSchedule(
             gameMode,
             timeSurvivedSec,
             timeSurvivedMin,
-            kills: stats.kills || 0,
-            damage: Math.round(stats.damageDealt || 0),
-            winPlace: stats.winPlace || 99,
+            kills,
+            damage,
+            winPlace,
             boxesGranted: boxesToGrant,
             verifiedPromoted,
             processedAt: admin.firestore.FieldValue.serverTimestamp(),
           });
+
+          // 미션 문서 저장
+          t.set(dailyRef, dailyData, { merge: true });
+          t.set(weeklyRef, weeklyData, { merge: true });
         });
       }
     } catch (err) {
@@ -444,5 +619,238 @@ exports.claimAdBonus = onCall(
         newPoints,
       };
     });
+  }
+);
+
+// ══════════════════════════════════════════════════════════════════
+// P1-08: 미션 보상 수령 및 원장(Ledger) 기록 서버 Callable Functions
+// ══════════════════════════════════════════════════════════════════
+
+/**
+ * 단건 미션 달성 보상 수령 (일일 8종 / 주간 7종)
+ */
+exports.claimMissionReward = onCall(
+  {
+    cors: true,
+    region: "us-central1",
+    memory: "256MiB",
+    timeoutSeconds: 30,
+  },
+  async (request) => {
+    const uid = request.auth?.uid;
+    if (!uid) {
+      throw new HttpsError("unauthenticated", "로그인이 필요합니다.");
+    }
+    const { missionId, period } = request.data || {};
+    if (!missionId || !period || !["daily", "weekly"].includes(period)) {
+      throw new HttpsError("invalid-argument", "유효하지 않은 요청 인자입니다.");
+    }
+
+    const now = new Date();
+    const cycleKey = period === "daily" ? getDailyPeriodKey(now) : getWeeklyPeriodKey(now);
+    const subCol = period === "daily" ? "daily_missions" : "weekly_missions";
+    const missionRef = db.collection("users").doc(uid).collection(subCol).doc(cycleKey);
+    const userRef = db.collection("users").doc(uid);
+
+    return await db.runTransaction(async (t) => {
+      const [mSnap, uSnap] = await Promise.all([t.get(missionRef), t.get(userRef)]);
+      if (!mSnap.exists) {
+        throw new HttpsError("not-found", "미션 데이터를 찾을 수 없습니다.");
+      }
+      if (!uSnap.exists) {
+        throw new HttpsError("not-found", "유저 프로필을 찾을 수 없습니다.");
+      }
+
+      const mData = mSnap.data();
+      const mission = mData.missions?.[missionId];
+      if (!mission) {
+        throw new HttpsError("not-found", "해당 미션을 찾을 수 없습니다.");
+      }
+      if (!mission.completed) {
+        throw new HttpsError("failed-precondition", "아직 달성되지 않은 미션입니다.");
+      }
+      if (mission.claimed) {
+        throw new HttpsError("already-exists", "이미 보상을 수령한 미션입니다.");
+      }
+
+      const rewardBoxes = mission.rewardBoxes || 1;
+      const uData = uSnap.data();
+      const currentBoxes = (uData.currentBoxes || 0) + rewardBoxes;
+
+      // 미션 상태 업데이트
+      t.update(missionRef, {
+        [`missions.${missionId}.claimed`]: true,
+        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+
+      // 유저 상자 추가
+      t.update(userRef, {
+        currentBoxes: admin.firestore.FieldValue.increment(rewardBoxes),
+        "dailyStats.boxesFromMissions": admin.firestore.FieldValue.increment(rewardBoxes),
+      });
+
+      // 원장(ledger) 기록
+      const ledgerRef = db.collection("ledger").doc();
+      t.set(ledgerRef, {
+        id: ledgerRef.id,
+        uid: uid,
+        type: "MISSION_REWARD",
+        period,
+        missionId,
+        rewardBoxes,
+        description: `[${period === "daily" ? "일일" : "주간"} 미션 달성] ${mission.name || missionId} (+${rewardBoxes}상자)`,
+        createdAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+
+      logger.info(`🎯 [미션 보상 수령] UID ${uid} → ${missionId} (+${rewardBoxes}상자, 총 상자: ${currentBoxes})`);
+
+      return {
+        success: true,
+        missionId,
+        period,
+        rewardBoxes,
+        newBoxes: currentBoxes,
+      };
+    });
+  }
+);
+
+/**
+ * 완료된 모든 미션 일괄 수령
+ */
+exports.claimAllMissions = onCall(
+  {
+    cors: true,
+    region: "us-central1",
+    memory: "256MiB",
+    timeoutSeconds: 30,
+  },
+  async (request) => {
+    const uid = request.auth?.uid;
+    if (!uid) {
+      throw new HttpsError("unauthenticated", "로그인이 필요합니다.");
+    }
+    const { period } = request.data || {};
+    const periodsToProcess = period ? [period] : ["daily", "weekly"];
+
+    const now = new Date();
+    const userRef = db.collection("users").doc(uid);
+
+    return await db.runTransaction(async (t) => {
+      const uSnap = await t.get(userRef);
+      if (!uSnap.exists) {
+        throw new HttpsError("not-found", "유저 프로필을 찾을 수 없습니다.");
+      }
+
+      let totalBoxes = 0;
+      const claimedList = [];
+      const updates = [];
+
+      for (const p of periodsToProcess) {
+        const cycleKey = p === "daily" ? getDailyPeriodKey(now) : getWeeklyPeriodKey(now);
+        const subCol = p === "daily" ? "daily_missions" : "weekly_missions";
+        const mRef = userRef.collection(subCol).doc(cycleKey);
+        const mSnap = await t.get(mRef);
+
+        if (mSnap.exists) {
+          const mData = mSnap.data();
+          const missions = mData.missions || {};
+          const fieldUpdates = {};
+
+          for (const [mId, mInfo] of Object.entries(missions)) {
+            if (mInfo.completed && !mInfo.claimed) {
+              const boxes = mInfo.rewardBoxes || 1;
+              totalBoxes += boxes;
+              claimedList.push({ missionId: mId, period: p, rewardBoxes: boxes });
+              fieldUpdates[`missions.${mId}.claimed`] = true;
+            }
+          }
+
+          if (Object.keys(fieldUpdates).length > 0) {
+            fieldUpdates.updatedAt = admin.firestore.FieldValue.serverTimestamp();
+            updates.push({ ref: mRef, data: fieldUpdates });
+          }
+        }
+      }
+
+      if (totalBoxes === 0) {
+        return {
+          success: true,
+          claimedCount: 0,
+          totalBoxes: 0,
+          claimedMissions: [],
+        };
+      }
+
+      for (const u of updates) {
+        t.update(u.ref, u.data);
+      }
+
+      const uData = uSnap.data();
+      const newBoxes = (uData.currentBoxes || 0) + totalBoxes;
+
+      t.update(userRef, {
+        currentBoxes: admin.firestore.FieldValue.increment(totalBoxes),
+        "dailyStats.boxesFromMissions": admin.firestore.FieldValue.increment(totalBoxes),
+      });
+
+      const ledgerRef = db.collection("ledger").doc();
+      t.set(ledgerRef, {
+        id: ledgerRef.id,
+        uid: uid,
+        type: "MISSION_ALL_REWARD",
+        totalBoxes,
+        claimedCount: claimedList.length,
+        description: `[미션 일괄 수령] ${claimedList.length}개 미션 완료 (+${totalBoxes}상자)`,
+        createdAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+
+      logger.info(`🎯 [미션 일괄 수령] UID ${uid} → ${claimedList.length}개 완료 (+${totalBoxes}상자, 총 상자: ${newBoxes})`);
+
+      return {
+        success: true,
+        claimedCount: claimedList.length,
+        totalBoxes,
+        newBoxes,
+        claimedMissions: claimedList,
+      };
+    });
+  }
+);
+
+/**
+ * 현재 주기 미션 상태 조회
+ */
+exports.getUserMissions = onCall(
+  {
+    cors: true,
+    region: "us-central1",
+    memory: "256MiB",
+    timeoutSeconds: 30,
+  },
+  async (request) => {
+    const uid = request.auth?.uid;
+    if (!uid) {
+      throw new HttpsError("unauthenticated", "로그인이 필요합니다.");
+    }
+
+    const now = new Date();
+    const dailyKey = getDailyPeriodKey(now);
+    const weeklyKey = getWeeklyPeriodKey(now);
+
+    const dailyRef = db.collection("users").doc(uid).collection("daily_missions").doc(dailyKey);
+    const weeklyRef = db.collection("users").doc(uid).collection("weekly_missions").doc(weeklyKey);
+
+    const [dailySnap, weeklySnap] = await Promise.all([dailyRef.get(), weeklyRef.get()]);
+
+    const dailyMissions = dailySnap.exists ? dailySnap.data().missions : initDailyMissionsData();
+    const weeklyMissions = weeklySnap.exists ? weeklySnap.data().missions : initWeeklyMissionsData();
+
+    return {
+      dailyKey,
+      weeklyKey,
+      dailyMissions,
+      weeklyMissions,
+    };
   }
 );

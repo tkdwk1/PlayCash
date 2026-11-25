@@ -708,6 +708,34 @@ class AppState extends ChangeNotifier {
     return mission.rewardBoxes;
   }
 
+  /// P1-08: 달성한 미션 보상(상자) 서버 수령 (미배포/오프라인 시 로컬 Fallback)
+  Future<int> claimMissionAsync(Mission mission) async {
+    if (_applyResetsIfNeeded()) {
+      notifyListeners();
+      return 0;
+    }
+    if (!mission.canClaim) return 0;
+
+    final periodStr = mission.period == MissionPeriod.daily ? 'daily' : 'weekly';
+    try {
+      final serverBoxes = await boxRewardService.claimMissionRewardOnServer(
+        mission.id,
+        periodStr,
+      );
+      if (serverBoxes != null && serverBoxes > 0) {
+        _grantMissionReward(mission);
+        notifyListeners();
+        return serverBoxes;
+      }
+    } catch (e) {
+      debugPrint('[AppState] claimMissionAsync server call error: $e');
+    }
+
+    _grantMissionReward(mission);
+    notifyListeners();
+    return mission.rewardBoxes;
+  }
+
   /// 수령 가능한 미션 전체를 한 번에 수령 ([period] 지정 시 해당 주기만). 받은 총 상자 수 반환
   int claimAllMissions({MissionPeriod? period}) {
     _applyResetsIfNeeded();
@@ -718,6 +746,42 @@ class AppState extends ChangeNotifier {
       notifyListeners();
       return 0;
     }
+    int total = 0;
+    for (final m in claimable) {
+      _grantMissionReward(m);
+      total += m.rewardBoxes;
+    }
+    notifyListeners();
+    return total;
+  }
+
+  /// P1-08: 수령 가능한 미션 전체 서버 일괄 수령 (미배포/오프라인 시 로컬 Fallback)
+  Future<int> claimAllMissionsAsync({MissionPeriod? period}) async {
+    _applyResetsIfNeeded();
+    final claimable = _allMissions
+        .where((m) => m.canClaim && (period == null || m.period == period))
+        .toList();
+    if (claimable.isEmpty) {
+      notifyListeners();
+      return 0;
+    }
+
+    final periodStr = period == null
+        ? null
+        : (period == MissionPeriod.daily ? 'daily' : 'weekly');
+    try {
+      final serverBoxes = await boxRewardService.claimAllMissionsOnServer(periodStr);
+      if (serverBoxes != null && serverBoxes > 0) {
+        for (final m in claimable) {
+          _grantMissionReward(m);
+        }
+        notifyListeners();
+        return serverBoxes;
+      }
+    } catch (e) {
+      debugPrint('[AppState] claimAllMissionsAsync server call error: $e');
+    }
+
     int total = 0;
     for (final m in claimable) {
       _grantMissionReward(m);
