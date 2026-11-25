@@ -15,8 +15,11 @@ import '../utils/format.dart';
 Future<void> showBoxOpenDialog(
   BuildContext context, {
   required bool golden,
+  DateTime? expiry,
 }) async {
   final s = AppScope.read(context);
+  // expiry 지정 = 상자 목록 시트에서 특정 상자 1개 개봉 (개봉 후 목록으로 복귀)
+  final single = expiry != null;
   if (golden) {
     final watched = await showRewardedAd(
       context,
@@ -24,7 +27,7 @@ Future<void> showBoxOpenDialog(
       title: '황금상자 개봉 광고',
     );
     if (!watched || !context.mounted) return;
-    final pts = await s.openGoldenBoxAsync();
+    final pts = await s.openGoldenBoxAsync(expiry: expiry);
     if (!context.mounted) return;
     await showDialog<void>(
       context: context,
@@ -34,7 +37,7 @@ Future<void> showBoxOpenDialog(
   }
 
   while (context.mounted && s.normalBoxes > 0) {
-    final r = await s.openNormalBoxAsync();
+    final r = await s.openNormalBoxAsync(expiry: expiry);
     // 일반 상자 개봉 시 확률적으로 팝업 광고 먼저 노출
     if (r.popupAd && context.mounted) {
       await _showPopupAdDialog(context);
@@ -50,6 +53,7 @@ Future<void> showBoxOpenDialog(
         golden: false,
         goldenDropped: r.goldenDropped,
         remainingBoxes: s.normalBoxes,
+        allowOpenMore: !single,
       ),
     );
 
@@ -57,7 +61,7 @@ Future<void> showBoxOpenDialog(
       await _showAdOffer(context);
     }
 
-    if (openMore != true) break;
+    if (single || openMore != true) break;
   }
 }
 
@@ -67,12 +71,14 @@ class _BoxRevealDialog extends StatefulWidget {
     required this.golden,
     this.goldenDropped = false,
     this.remainingBoxes = 0,
+    this.allowOpenMore = true,
   });
 
   final int points;
   final bool golden;
   final bool goldenDropped;
   final int remainingBoxes;
+  final bool allowOpenMore;
 
   @override
   State<_BoxRevealDialog> createState() => _BoxRevealDialogState();
@@ -194,14 +200,14 @@ class _BoxRevealDialogState extends State<_BoxRevealDialog>
                   ),
                 ],
                 const SizedBox(height: 18),
-                if (widget.golden)
+                if (widget.golden || !widget.allowOpenMore)
                   SizedBox(
                     width: double.infinity,
                     child: FilledButton(
                       onPressed: ready
                           ? () => Navigator.pop(context, false)
                           : null,
-                      child: const Text('닫기'),
+                      child: Text(widget.golden ? '닫기' : '확인'),
                     ),
                   )
                 else

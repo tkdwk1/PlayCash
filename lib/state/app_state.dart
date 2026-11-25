@@ -199,6 +199,29 @@ class AppState extends ChangeNotifier {
   /// 가장 먼저 소멸하는 상자까지 남은 시간
   Duration? get timeUntilNextBoxExpiry => nextBoxExpiry?.difference(_now());
 
+  /// 현재 시각 (디버그 시간 이동 반영) — UI에서 남은 유효기간 계산용
+  DateTime get now => _now();
+
+  /// 유효한 일반 상자별 소멸 시각 (빠른 순)
+  List<DateTime> get normalBoxExpiryList => _validSorted(_normalBoxExpiries);
+
+  /// 유효한 황금상자별 소멸 시각 (빠른 순)
+  List<DateTime> get goldenBoxExpiryList => _validSorted(_goldenBoxExpiries);
+
+  List<DateTime> _validSorted(List<DateTime> expiries) {
+    final now = _now();
+    return expiries.where((e) => e.isAfter(now)).toList()..sort();
+  }
+
+  /// 소멸 임박(남은 시간 ≤ [Economy.boxExpiryWarning]) 상자 수 (일반+황금)
+  int get boxesExpiringSoon {
+    final now = _now();
+    final limit = now.add(Economy.boxExpiryWarning);
+    return [..._normalBoxExpiries, ..._goldenBoxExpiries]
+        .where((e) => e.isAfter(now) && !e.isAfter(limit))
+        .length;
+  }
+
   /// 가장 먼저 소멸하는 시각에 함께 사라지는 상자 수 (같은 시점에 받은 상자 묶음)
   int get boxesExpiringNext {
     final next = nextBoxExpiry;
@@ -807,16 +830,21 @@ class AppState extends ChangeNotifier {
   /// (실서비스에서는 서버가 만료 판정)
   static const _openGrace = Duration(minutes: 1);
 
-  void _consumeBox(List<DateTime> expiries) {
+  /// [expiry] 지정 시 해당 소멸 시각의 상자를, 미지정 시 가장 먼저 소멸할 상자를 사용
+  void _consumeBox(List<DateTime> expiries, [DateTime? expiry]) {
     final cutoff = _now().subtract(_openGrace);
     expiries.removeWhere((e) => !e.isAfter(cutoff));
-    if (expiries.isNotEmpty) expiries.removeAt(0);
+    if (expiries.isNotEmpty) {
+      expiries.sort();
+      final idx = expiry == null ? -1 : expiries.indexOf(expiry);
+      expiries.removeAt(idx >= 0 ? idx : 0);
+    }
     _persistSession();
   }
 
-  BoxOpenResult openNormalBox() {
+  BoxOpenResult openNormalBox({DateTime? expiry}) {
     assert(_normalBoxExpiries.isNotEmpty);
-    _consumeBox(_normalBoxExpiries);
+    _consumeBox(_normalBoxExpiries, expiry);
     openedCount++;
     final raw = Economy.normalBoxMin +
         _rng.nextInt(Economy.normalBoxMax - Economy.normalBoxMin + 1);
@@ -845,13 +873,13 @@ class AppState extends ChangeNotifier {
   }
 
   /// P1-09: 서버 측 Callable Function (`openBox`)을 통한 상자 개봉 및 포인트 원장(Ledger) 기록
-  Future<BoxOpenResult> openNormalBoxAsync() async {
+  Future<BoxOpenResult> openNormalBoxAsync({DateTime? expiry}) async {
     assert(_normalBoxExpiries.isNotEmpty);
 
     try {
       final serverRes = await boxRewardService.openBoxOnServer();
       if (serverRes != null) {
-        _consumeBox(_normalBoxExpiries);
+        _consumeBox(_normalBoxExpiries, expiry);
         openedCount++;
         if (serverRes.goldenDropped) {
           _addBoxes(_goldenBoxExpiries, 1);
@@ -881,13 +909,13 @@ class AppState extends ChangeNotifier {
     }
 
     // 서버 미연결 또는 오프라인 Fallback
-    return openNormalBox();
+    return openNormalBox(expiry: expiry);
   }
 
   /// 광고 시청 완료 후 호출 (로컬)
-  int openGoldenBox() {
+  int openGoldenBox({DateTime? expiry}) {
     assert(_goldenBoxExpiries.isNotEmpty);
-    _consumeBox(_goldenBoxExpiries);
+    _consumeBox(_goldenBoxExpiries, expiry);
     final raw = Economy.goldenBoxMin +
         _rng.nextInt(Economy.goldenBoxMax - Economy.goldenBoxMin + 1);
     final pts = max(1, (raw * Economy.rewardRate).round());
@@ -897,13 +925,13 @@ class AppState extends ChangeNotifier {
   }
 
   /// P1-09: 서버 측 Callable Function (`openGoldenBox`)을 통한 황금상자 개봉 및 원장 기록
-  Future<int> openGoldenBoxAsync() async {
+  Future<int> openGoldenBoxAsync({DateTime? expiry}) async {
     assert(_goldenBoxExpiries.isNotEmpty);
 
     try {
       final serverPoints = await boxRewardService.openGoldenBoxOnServer();
       if (serverPoints != null) {
-        _consumeBox(_goldenBoxExpiries);
+        _consumeBox(_goldenBoxExpiries, expiry);
         _log('황금상자 개봉 (서버 원장)', serverPoints, RewardSource.golden);
         await _persistSession();
         notifyListeners();
@@ -913,7 +941,7 @@ class AppState extends ChangeNotifier {
       debugPrint('[AppState] openGoldenBoxAsync exception: $e -> Fallback to local');
     }
 
-    return openGoldenBox();
+    return openGoldenBox(expiry: expiry);
   }
 
   void claimAdOffer() {

@@ -33,6 +33,9 @@ class Economy {
   /// 상자 유효기간: 받은 시점부터 24시간 뒤 소멸 (상자 1개마다 개별 적용, 일반·황금 공통)
   static const Duration boxLifetime = Duration(hours: 24);
 
+  /// 소멸 임박 경고 기준: 남은 유효기간이 이 시간 이하인 상자가 있으면 홈에 "곧 소멸돼요" 표시
+  static const Duration boxExpiryWarning = Duration(hours: 3);
+
   /// 일일 초기화 시각(시). 이 시각에 일일 미션 진행도·일일 상자 한도·출석 룰렛이 초기화됩니다.
   static const int dailyResetHour = 6;
 

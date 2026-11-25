@@ -92,6 +92,31 @@ void main() {
       expect(s.normalBoxes, 1);
     });
 
+    test('상자 목록에서 특정 상자를 골라 열면 해당 소멸 시각의 상자만 소모된다', () {
+      s.debugAddBoxes(1); // 목 22:00 획득 (만료: 금 22:00)
+      now = kst(2026, 11, 27, 2, 0);
+      s.debugAddBoxes(1); // 금 02:00 획득 (만료: 토 02:00)
+
+      final list = s.normalBoxExpiryList;
+      expect(list.length, 2);
+      expect(list.first.isBefore(list.last), isTrue); // 소멸 빠른 순 정렬
+
+      // 나중에 소멸하는 상자를 골라서 개봉
+      s.openNormalBox(expiry: list.last);
+      expect(s.normalBoxExpiryList, [list.first]);
+    });
+
+    test('남은 유효기간이 3시간 이하인 상자만 "곧 소멸"로 집계된다', () {
+      s.debugAddBoxes(2); // 만료: 금 22:00
+      expect(s.boxesExpiringSoon, 0);
+
+      now = kst(2026, 11, 27, 18, 59); // 3시간 1분 남음
+      expect(s.boxesExpiringSoon, 0);
+
+      now = kst(2026, 11, 27, 19, 0); // 정확히 3시간 남음
+      expect(s.boxesExpiringSoon, 2);
+    });
+
     test('일일 미션은 매일 06:00 에 초기화되고 받지 않은 보상은 만료된다', () {
       s.debugCompleteAllMissions();
       final mission = s.dailyMissions.first;

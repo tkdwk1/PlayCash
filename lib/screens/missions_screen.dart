@@ -347,7 +347,7 @@ class _RewardGuideCard extends StatelessWidget {
           ),
           _GuideLine(
             icon: Icons.hourglass_bottom,
-            text: '보유 상자(일반·황금)는 받은 시점부터 ${Economy.boxLifetime.inHours}시간 뒤 1개씩 개별 소멸돼요. 오래된 상자부터 먼저 열려요.',
+            text: '보유 상자(일반·황금)는 받은 시점부터 ${Economy.boxLifetime.inHours}시간 뒤 1개씩 개별 소멸돼요. 홈의 상자를 탭하면 상자별 소멸 시각을 보고 골라서 열 수 있어요.',
           ),
           const _GuideLine(
             icon: Icons.sports_esports,
