@@ -1,0 +1,179 @@
+// ===============================================================
+// PlayCash Firestore Security Rules — Prototype (P1-12 단계에서 강화 예정)
+//
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: users
+// Document ID: {uid} (Firebase Auth UID)
+// Fields:
+//   - pubgName: string (optional) — PUBG 닉네임
+//   - steamId: string (optional) — Steam ID64
+//   - steamId64: string (optional) — Steam ID64 (별칭)
+//   - ownershipVerified: bool (required, server-managed) — 정식 인증 여부
+//   - casualVerificationStartedAt: timestamp (optional, client/server) — 캐주얼 인증 시작 시각
+//   - currentPoints: int (required, server-managed) — 보유 포인트
+//   - currentBoxes: int (required, server-managed) — 보유 일반 상자 수
+//   - currentGoldenBoxes: int (required, server-managed) — 보유 황금 상자 수
+//   - dailyStats: map (server-managed) — 일일 생존 상자 통계
+//   - updatedAt: timestamp (optional)
+//
+// Subcollection: users/{uid}/daily_missions
+// Document ID: {cycleKey} (날짜 문자열, e.g. "2026-11-25")
+// Fields:
+//   - cycleKey: string
+//   - missions: map (server-managed) — 미션 ID별 진행도 맵
+//   - allCleared: bool (server-managed)
+//   - updatedAt: timestamp
+//
+// Subcollection: users/{uid}/weekly_missions
+// Document ID: {weeklyKey} (날짜 문자열, 주간 시작일)
+// Fields:
+//   - cycleKey: string
+//   - missions: map (server-managed)
+//   - playedDates: list (server-managed)
+//   - dailyClearDates: list (server-managed)
+//   - updatedAt: timestamp
+//
+// Collection: matches
+// Document ID: {uid}_{matchId}
+// Fields:
+//   - uid: string (required)
+//   - matchId: string (required)
+//   - pubgName: string (required)
+//   - timeSurvivedSec: int
+//   - timeSurvivedMin: int
+//   - kills: int
+//   - damage: int
+//   - winPlace: int
+//   - boxesGranted: int
+//   - processedAt: timestamp
+//
+// Collection: ledger
+// Document ID: auto-generated
+// Fields:
+//   - uid: string (required)
+//   - type: string (required) — BOX_OPEN, GOLDEN_BOX_OPEN, AD_BONUS, MISSION_REWARD, MISSION_ALL_REWARD
+//   - amount: int (optional) — 포인트 변동량
+//   - rewardBoxes: int (optional) — 상자 지급 수
+//   - balanceAfter: int (optional)
+//   - description: string (required)
+//   - createdAt: timestamp (required)
+//
+// ===============================================================
+
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ──────────────────────────────────────────
+    // 기본: 모든 접근 거부
+    // ──────────────────────────────────────────
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ──────────────────────────────────────────
+    // users 컬렉션
+    // ──────────────────────────────────────────
+    match /users/{userId} {
+
+      // 본인만 읽기 허용 (실시간 리스너 포함)
+      allow read: if isSignedIn() && isOwner(userId);
+
+      // 클라이언트가 허용된 필드만 create/update 가능
+      // (currentPoints, currentBoxes, currentGoldenBoxes, ownershipVerified, dailyStats는 서버 전용)
+      allow create: if isSignedIn()
+                    && isOwner(userId)
+                    && isValidUserCreate();
+
+      allow update: if isSignedIn()
+                    && isOwner(userId)
+                    && isValidUserUpdate();
+
+      // 삭제는 허용하지 않음 (서버 Admin SDK 전용)
+      allow delete: if false;
+
+      // ──────────────────────────────────────────
+      // daily_missions 서브컬렉션 — 본인 읽기만 허용
+      // ──────────────────────────────────────────
+      match /daily_missions/{cycleKey} {
+        allow read: if isSignedIn() && isOwner(userId);
+        allow write: if false; // 서버 Cloud Functions Admin SDK 전용
+      }
+
+      // ──────────────────────────────────────────
+      // weekly_missions 서브컬렉션 — 본인 읽기만 허용
+      // ──────────────────────────────────────────
+      match /weekly_missions/{cycleKey} {
+        allow read: if isSignedIn() && isOwner(userId);
+        allow write: if false; // 서버 Cloud Functions Admin SDK 전용
+      }
+    }
+
+    // ──────────────────────────────────────────
+    // matches 컬렉션 — 본인 매치 읽기만 허용
+    // ──────────────────────────────────────────
+    match /matches/{matchDocId} {
+      allow read: if isSignedIn()
+                  && resource.data.uid == request.auth.uid;
+      allow write: if false; // 서버 syncPubgMatchesWorker Admin SDK 전용
+    }
+
+    // ──────────────────────────────────────────
+    // ledger 컬렉션 — 본인 원장 읽기만 허용
+    // ──────────────────────────────────────────
+    match /ledger/{ledgerId} {
+      allow read: if isSignedIn()
+                  && resource.data.uid == request.auth.uid;
+      allow write: if false; // 서버 Callable Functions Admin SDK 전용
+    }
+
+    // ──────────────────────────────────────────
+    // 공통 함수
+    // ──────────────────────────────────────────
+
+    /// 로그인 여부 확인
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    /// 문서 소유자 여부 확인
+    function isOwner(userId) {
+      return request.auth.uid == userId;
+    }
+
+    // 클라이언트가 허용된 필드만 포함하는지 확인 (서버 전용 필드 보호)
+    // 허용 필드: pubgName, steamId, steamId64, casualVerificationStartedAt, updatedAt
+    // 금지 필드: currentPoints, currentBoxes, currentGoldenBoxes, ownershipVerified, dailyStats
+    function hasNoServerOnlyFields(data) {
+      return !('currentPoints' in data)
+          && !('currentBoxes' in data)
+          && !('currentGoldenBoxes' in data)
+          && !('ownershipVerified' in data)
+          && !('dailyStats' in data);
+    }
+
+    /// users 문서 생성 유효성 검증
+    function isValidUserCreate() {
+      let data = request.resource.data;
+      return hasNoServerOnlyFields(data);
+    }
+
+    /// users 문서 업데이트 유효성 검증
+    /// (클라이언트가 허용된 필드만 변경 가능: casualVerificationStartedAt, updatedAt, pubgName, steamId, steamId64)
+    function isValidUserUpdate() {
+      let data = request.resource.data.diff(resource.data);
+      let changedKeys = data.affectedKeys();
+      let allowedKeys = [
+        'casualVerificationStartedAt',
+        'updatedAt',
+        'pubgName',
+        'steamId',
+        'steamId64',
+      ].toSet();
+      return changedKeys.hasOnly(allowedKeys);
+    }
+  }
+}
