@@ -12,6 +12,18 @@ import '../utils/format.dart';
 // 상자 개봉 연출
 // ════════════════════════════════════════
 
+class _BoxDialogDismissResult {
+  const _BoxDialogDismissResult({
+    required this.openMore,
+    this.popupAd = false,
+    this.adOffered = false,
+  });
+
+  final bool openMore;
+  final bool popupAd;
+  final bool adOffered;
+}
+
 Future<void> showBoxOpenDialog(
   BuildContext context, {
   required bool golden,
@@ -27,56 +39,65 @@ Future<void> showBoxOpenDialog(
       title: '황금상자 개봉 광고',
     );
     if (!watched || !context.mounted) return;
-    final pts = await s.openGoldenBoxAsync(expiry: expiry);
-    if (!context.mounted) return;
+
+    // 광고 시청 직후 딜레이 없이 0ms로 다이얼로그 즉시 오픈 + 병렬 비동기 서버 개봉
+    final goldenFuture = s.openGoldenBoxAsync(expiry: expiry);
     await showDialog<void>(
       context: context,
-      builder: (_) => _BoxRevealDialog(points: pts, golden: true),
+      barrierDismissible: false,
+      builder: (_) => _BoxRevealDialog(
+        golden: true,
+        goldenFuture: goldenFuture,
+      ),
     );
     return;
   }
 
   while (context.mounted && s.normalBoxes > 0) {
-    final r = await s.openNormalBoxAsync(expiry: expiry);
-    // 일반 상자 개봉 시 확률적으로 팝업 광고 먼저 노출
-    if (r.popupAd && context.mounted) {
-      await _showPopupAdDialog(context);
-      if (!context.mounted) return;
-    }
+    // 0ms 즉각 다이얼로그 오픈: 네트워크 호출 완료를 멍하니 기다리지 않고
+    // 애니메이션이 시작되는 동시에 병렬로 서버 비동기 개봉 실행!
+    final openFuture = s.openNormalBoxAsync(expiry: expiry);
+    final remainingAfterThis = max(0, s.normalBoxes - 1);
 
-    if (!context.mounted) return;
-    final openMore = await showDialog<bool>(
+    final res = await showDialog<_BoxDialogDismissResult>(
       context: context,
       barrierDismissible: false,
       builder: (_) => _BoxRevealDialog(
-        points: r.points,
         golden: false,
-        goldenDropped: r.goldenDropped,
-        remainingBoxes: s.normalBoxes,
+        openFuture: openFuture,
+        remainingBoxes: remainingAfterThis,
         allowOpenMore: !single,
       ),
     );
 
-    if (r.adOffered && context.mounted) {
-      await _showAdOffer(context);
+    if (!context.mounted) return;
+
+    if (res?.popupAd == true) {
+      await _showPopupAdDialog(context);
+      if (!context.mounted) return;
     }
 
-    if (single || openMore != true) break;
+    if (res?.adOffered == true) {
+      await _showAdOffer(context);
+      if (!context.mounted) return;
+    }
+
+    if (single || res?.openMore != true) break;
   }
 }
 
 class _BoxRevealDialog extends StatefulWidget {
   const _BoxRevealDialog({
-    required this.points,
     required this.golden,
-    this.goldenDropped = false,
+    this.openFuture,
+    this.goldenFuture,
     this.remainingBoxes = 0,
     this.allowOpenMore = true,
   });
 
-  final int points;
   final bool golden;
-  final bool goldenDropped;
+  final Future<BoxOpenResult>? openFuture;
+  final Future<int>? goldenFuture;
   final int remainingBoxes;
   final bool allowOpenMore;
 
@@ -86,13 +107,73 @@ class _BoxRevealDialog extends StatefulWidget {
 
 class _BoxRevealDialogState extends State<_BoxRevealDialog>
     with SingleTickerProviderStateMixin {
-  late final _c = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1400),
-  )..forward();
+  late final AnimationController _c;
+  int _points = 0;
+  bool _goldenDropped = false;
+  bool _popupAd = false;
+  bool _adOffered = false;
+  bool _loaded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // 애니메이션 800ms로 경쾌하고 빠르게 (이전 1400ms의 늘어짐 해소)
+    _c = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 800),
+    );
+
+    if (widget.openFuture != null) {
+      widget.openFuture!.then((r) {
+        if (!mounted) return;
+        setState(() {
+          _points = r.points;
+          _goldenDropped = r.goldenDropped;
+          _popupAd = r.popupAd;
+          _adOffered = r.adOffered;
+          _loaded = true;
+        });
+        if (_c.value >= 0.45 && !_c.isAnimating && !_c.isCompleted) {
+          _c.forward();
+        }
+      }).catchError((_) {
+        if (!mounted) return;
+        setState(() => _loaded = true);
+        if (!_c.isCompleted) _c.forward();
+      });
+    } else if (widget.goldenFuture != null) {
+      widget.goldenFuture!.then((pts) {
+        if (!mounted) return;
+        setState(() {
+          _points = pts;
+          _loaded = true;
+        });
+        if (_c.value >= 0.45 && !_c.isAnimating && !_c.isCompleted) {
+          _c.forward();
+        }
+      }).catchError((_) {
+        if (!mounted) return;
+        setState(() => _loaded = true);
+        if (!_c.isCompleted) _c.forward();
+      });
+    } else {
+      _loaded = true;
+    }
+
+    _c.addListener(_handleAnimationProgress);
+    _c.forward();
+  }
+
+  void _handleAnimationProgress() {
+    // 0.45(뚜껑 오픈 직전)에 도달했으나 네트워크 응답이 지연된 경우 잠시 멈춤
+    if (_c.value >= 0.45 && !_loaded && _c.isAnimating) {
+      _c.stop();
+    }
+  }
 
   @override
   void dispose() {
+    _c.removeListener(_handleAnimationProgress);
     _c.dispose();
     super.dispose();
   }
@@ -113,8 +194,8 @@ class _BoxRevealDialogState extends State<_BoxRevealDialog>
                 : 0.0;
             final opened = _c.value >= 0.5;
             final t = ((_c.value - 0.5) * 2).clamp(0.0, 1.0);
-            final count = (widget.points * Curves.easeOut.transform(t)).round();
-            final ready = _c.isCompleted;
+            final count = (_points * Curves.easeOut.transform(t)).round();
+            final ready = _c.isCompleted && _loaded;
             final canOpenMore = !widget.golden && widget.remainingBoxes > 0;
             return Column(
               mainAxisSize: MainAxisSize.min,
@@ -162,7 +243,7 @@ class _BoxRevealDialogState extends State<_BoxRevealDialog>
                     ),
                   ),
                 ),
-                if (widget.goldenDropped && ready) ...[
+                if (_goldenDropped && ready) ...[
                   const SizedBox(height: 12),
                   Container(
                     padding: const EdgeInsets.symmetric(
@@ -205,7 +286,14 @@ class _BoxRevealDialogState extends State<_BoxRevealDialog>
                     width: double.infinity,
                     child: FilledButton(
                       onPressed: ready
-                          ? () => Navigator.pop(context, false)
+                          ? () => Navigator.pop(
+                                context,
+                                _BoxDialogDismissResult(
+                                  openMore: false,
+                                  popupAd: _popupAd,
+                                  adOffered: _adOffered,
+                                ),
+                              )
                           : null,
                       child: Text(widget.golden ? '닫기' : '확인'),
                     ),
@@ -216,7 +304,14 @@ class _BoxRevealDialogState extends State<_BoxRevealDialog>
                       Expanded(
                         child: OutlinedButton(
                           onPressed: ready
-                              ? () => Navigator.pop(context, false)
+                              ? () => Navigator.pop(
+                                    context,
+                                    _BoxDialogDismissResult(
+                                      openMore: false,
+                                      popupAd: _popupAd,
+                                      adOffered: _adOffered,
+                                    ),
+                                  )
                               : null,
                           child: const Text('닫기'),
                         ),
@@ -226,7 +321,14 @@ class _BoxRevealDialogState extends State<_BoxRevealDialog>
                         flex: 2,
                         child: FilledButton.icon(
                           onPressed: ready && canOpenMore
-                              ? () => Navigator.pop(context, true)
+                              ? () => Navigator.pop(
+                                    context,
+                                    _BoxDialogDismissResult(
+                                      openMore: true,
+                                      popupAd: _popupAd,
+                                      adOffered: _adOffered,
+                                    ),
+                                  )
                               : null,
                           icon: const Icon(Icons.inventory_2, size: 18),
                           label: Text(

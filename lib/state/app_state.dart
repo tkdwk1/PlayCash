@@ -743,12 +743,17 @@ class AppState extends ChangeNotifier {
   }
 
   /// P1-08: 달성한 미션 보상(상자) 서버 수령 (미배포/오프라인 시 로컬 Fallback)
+  /// 낙관적 업데이트(Optimistic Update)로 버튼 터치 즉시(0ms) 화면에 반영 후 백그라운드 서버 기록
   Future<int> claimMissionAsync(Mission mission) async {
     if (_applyResetsIfNeeded()) {
       notifyListeners();
       return 0;
     }
     if (!mission.canClaim) return 0;
+
+    // 1. UI 딜레이 완전 제거: 로컬 즉각 지급 및 화면 갱신 (0ms 반응)
+    _grantMissionReward(mission);
+    notifyListeners();
 
     final periodStr = mission.period == MissionPeriod.daily ? 'daily' : 'weekly';
     try {
@@ -757,16 +762,12 @@ class AppState extends ChangeNotifier {
         periodStr,
       );
       if (serverBoxes != null && serverBoxes > 0) {
-        _grantMissionReward(mission);
-        notifyListeners();
         return serverBoxes;
       }
     } catch (e) {
       debugPrint('[AppState] claimMissionAsync server call error: $e');
     }
 
-    _grantMissionReward(mission);
-    notifyListeners();
     return mission.rewardBoxes;
   }
 
@@ -790,6 +791,7 @@ class AppState extends ChangeNotifier {
   }
 
   /// P1-08: 수령 가능한 미션 전체 서버 일괄 수령 (미배포/오프라인 시 로컬 Fallback)
+  /// 낙관적 업데이트(Optimistic Update)로 0ms 즉각 지급
   Future<int> claimAllMissionsAsync({MissionPeriod? period}) async {
     _applyResetsIfNeeded();
     final claimable = _allMissions
@@ -800,28 +802,26 @@ class AppState extends ChangeNotifier {
       return 0;
     }
 
-    final periodStr = period == null
-        ? null
-        : (period == MissionPeriod.daily ? 'daily' : 'weekly');
-    try {
-      final serverBoxes = await boxRewardService.claimAllMissionsOnServer(periodStr);
-      if (serverBoxes != null && serverBoxes > 0) {
-        for (final m in claimable) {
-          _grantMissionReward(m);
-        }
-        notifyListeners();
-        return serverBoxes;
-      }
-    } catch (e) {
-      debugPrint('[AppState] claimAllMissionsAsync server call error: $e');
-    }
-
+    // 1. UI 딜레이 완전 제거: 모든 미션 즉각 수령 처리 및 화면 갱신
     int total = 0;
     for (final m in claimable) {
       _grantMissionReward(m);
       total += m.rewardBoxes;
     }
     notifyListeners();
+
+    final periodStr = period == null
+        ? null
+        : (period == MissionPeriod.daily ? 'daily' : 'weekly');
+    try {
+      final serverBoxes = await boxRewardService.claimAllMissionsOnServer(periodStr);
+      if (serverBoxes != null && serverBoxes > 0) {
+        return serverBoxes;
+      }
+    } catch (e) {
+      debugPrint('[AppState] claimAllMissionsAsync server call error: $e');
+    }
+
     return total;
   }
 
