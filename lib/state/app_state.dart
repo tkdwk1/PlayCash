@@ -1333,6 +1333,62 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 데모: 온보딩 현재 단계 1칸만 스킵 (본인인증 → 스팀 → PUBG 연결 순)
+  void debugSkipCurrentOnboardingStep() {
+    if (!phoneVerified) {
+      userName ??= '데모테스터';
+      phone ??= '01000000000';
+      phoneVerified = true;
+      unawaited(_syncDemoAccountToCloud());
+    } else if (steamId == null) {
+      steamId = '76561198000000001';
+      steamName = 'Demo_Steam';
+      unawaited(_syncDemoAccountToCloud());
+    } else if (pubgNickname == null) {
+      pubgNickname = 'Demo_Hunter';
+      myStats ??= MockData.playerFor(pubgNickname!, _rng);
+      ownershipVerified = true;
+      playtimeCrossChecked = true;
+      firstMatchCrossChecked = true;
+      casualVerificationStartedAt = null;
+      unawaited(_syncDemoAccountToCloud(startListener: true));
+    }
+    _persistSession();
+    notifyListeners();
+  }
+
+  /// 데모: 온보딩 전체 스킵 후 즉시 홈 화면 진입 (이미 입력한 단계 정보는 보존)
+  void debugSkipOnboarding({bool verified = true}) {
+    userName ??= '데모테스터';
+    phone ??= '01000000000';
+    phoneVerified = true;
+    steamId ??= '76561198000000001';
+    steamName ??= 'Demo_Steam';
+    pubgNickname ??= 'Demo_Hunter';
+    myStats ??= MockData.playerFor(pubgNickname!, _rng);
+    ownershipVerified = verified;
+    playtimeCrossChecked = verified;
+    firstMatchCrossChecked = verified;
+    casualVerificationStartedAt = null;
+    _persistSession();
+    notifyListeners();
+    unawaited(_syncDemoAccountToCloud(startListener: true));
+  }
+
+  Future<void> _syncDemoAccountToCloud({bool startListener = false}) async {
+    try {
+      await authRepository.ensureUserDocExists(
+        pubgNickname: pubgNickname,
+        steamId: steamId,
+        steamName: steamName,
+        steamAvatarUrl: steamAvatarUrl,
+      );
+      if (startListener) {
+        _listenToUserDoc();
+      }
+    } catch (_) {}
+  }
+
   /// 온보딩(회원가입 첫 화면)으로 초기화 + Firebase 로그아웃 + 로컬 캐시 삭제
   Future<void> debugLogout() async {
     _userDocSub?.cancel();

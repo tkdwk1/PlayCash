@@ -88,6 +88,28 @@ void main() {
     expect(find.text('필수 입력입니다'), findsWidgets);
   });
 
+  testWidgets('온보딩 데모 도구로 단계별 스킵 및 전체 스킵하여 홈 진입이 가능하다', (tester) async {
+    final s = AppState();
+    await tester.pumpWidget(PlayCashApp(state: s));
+
+    // 시작하기 -> 본인인증 단계에서 '이 단계만 스킵' 시 스팀 로그인 단계로 이동
+    await tester.tap(find.text('시작하기'));
+    await tester.pumpAndSettle();
+    expect(s.phoneVerified, isFalse);
+
+    await tester.tap(find.text('이 단계만 스킵'));
+    await tester.pumpAndSettle();
+    expect(s.phoneVerified, isTrue);
+    expect(s.steamId, isNull);
+
+    // '전체 스킵' 시 즉시 온보딩 완료 및 정식 인증 상태로 홈 화면 진입
+    await tester.tap(find.text('전체 스킵'));
+    await tester.pumpAndSettle();
+    expect(s.onboarded, isTrue);
+    expect(s.ownershipVerified, isTrue);
+    expect(find.text('보유 포인트'), findsOneWidget);
+  });
+
   test('Steam OpenID URL 생성 및 리다이렉트 URL에서 SteamID64 추출 검증', () {
     final authUrl = SteamService.buildOpenIdUrl();
     expect(authUrl.host, 'steamcommunity.com');

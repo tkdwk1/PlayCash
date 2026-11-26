@@ -33,11 +33,25 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     return Scaffold(
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.fromLTRB(24, 14, 24, 24),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (step > 0) _StepIndicator(current: step),
+              _DemoOnboardingBar(
+                step: step,
+                onSkipStep: () {
+                  if (step == 0) {
+                    setState(() => _step = 1);
+                  } else {
+                    s.debugSkipCurrentOnboardingStep();
+                  }
+                },
+                onSkipAll: s.debugSkipOnboarding,
+              ),
+              if (step > 0) ...[
+                const SizedBox(height: 12),
+                _StepIndicator(current: step),
+              ],
               Expanded(
                 child: AnimatedSwitcher(
                   duration: const Duration(milliseconds: 300),
@@ -52,6 +66,80 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// 테스트 편의용 온보딩 데모 스킵 바 (모든 가입 단계 상단에 표시)
+class _DemoOnboardingBar extends StatelessWidget {
+  const _DemoOnboardingBar({
+    required this.step,
+    required this.onSkipStep,
+    required this.onSkipAll,
+  });
+
+  final int step;
+  final VoidCallback onSkipStep;
+  final VoidCallback onSkipAll;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceHigh,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.teal.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.bolt_rounded, size: 16, color: AppColors.teal),
+          const SizedBox(width: 4),
+          const Text(
+            '데모 도구',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+              color: AppColors.teal,
+            ),
+          ),
+          const Spacer(),
+          if (step > 0) ...[
+            TextButton(
+              style: TextButton.styleFrom(
+                minimumSize: const Size(0, 32),
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                foregroundColor: AppColors.textSecondary,
+              ),
+              onPressed: onSkipStep,
+              child: const Text(
+                '이 단계만 스킵',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+              ),
+            ),
+            const SizedBox(width: 4),
+          ],
+          FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.teal,
+              foregroundColor: Colors.black,
+              minimumSize: const Size(0, 32),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
+            onPressed: onSkipAll,
+            icon: const Icon(Icons.fast_forward_rounded, size: 15),
+            label: Text(
+              step == 0 ? '가입 전체 스킵' : '전체 스킵',
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -141,15 +229,15 @@ class _Intro extends StatelessWidget {
           ),
           child: const Icon(Icons.redeem, size: 42, color: Colors.white),
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 18),
         const Text('PlayCash',
             style: TextStyle(fontSize: 34, fontWeight: FontWeight.w900)),
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
         const Text(
           '보상을 위해 게임을 하는 게 아닌,\n게임을 즐기다 보니 보상이 얹힌다.',
           style: TextStyle(fontSize: 17, height: 1.5, color: AppColors.textSecondary),
         ),
-        const SizedBox(height: 32),
+        const SizedBox(height: 22),
         const _Feature(icon: Icons.sports_esports, color: AppColors.orange,
             text: '배틀그라운드 매치를 자동으로 감지해 상자 지급'),
         const _Feature(icon: Icons.inventory_2, color: AppColors.gold,
