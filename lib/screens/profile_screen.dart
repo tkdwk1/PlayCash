@@ -140,6 +140,14 @@ class ProfileScreen extends StatelessWidget {
                 label: const Text('캐주얼 5분 매치 감지 완료'),
               ),
               OutlinedButton(onPressed: () => s.debugAddBoxes(5), child: const Text('상자 +5')),
+              OutlinedButton.icon(
+                onPressed: () {
+                  s.debugAddGoldenBoxes(1);
+                  showSnack(context, '⭐ [데모] 황금상자 +1개가 지급되었어요.');
+                },
+                icon: const Icon(Icons.star, size: 16, color: AppColors.gold),
+                label: const Text('황금상자 +1'),
+              ),
               OutlinedButton(onPressed: s.debugCompleteAllMissions, child: const Text('일일 미션 전체 달성')),
               OutlinedButton(onPressed: s.debugCompleteWeeklyMissions, child: const Text('주간 미션 전체 달성')),
               OutlinedButton(onPressed: () => s.debugAddPoints(5000), child: const Text('포인트 +5,000')),

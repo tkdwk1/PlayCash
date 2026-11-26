@@ -30,20 +30,21 @@ void main() {
     });
 
     test('openGoldenBoxAsync() 호출 시 황금상자가 1개 소모되고 포인트가 오른다', () async {
-      // 황금상자 1개 강제 부여
-      state.debugAddBoxes(1);
-      final normalResult = state.openNormalBox();
-      if (!normalResult.goldenDropped) {
-        // 황금상자가 안 떴을 경우를 위해 상태 직접 추가 테스트
-      }
+      state.debugAddGoldenBoxes(1);
+      expect(state.goldenBoxes, 1);
+      final initialPoints = state.points;
 
-      // 황금상자 개봉 시점 테스트
-      expect(state.goldenBoxes, greaterThanOrEqualTo(0));
+      final pts = await state.openGoldenBoxAsync();
+
+      expect(state.goldenBoxes, 0);
+      expect(pts >= 8 && pts <= 22, isTrue);
+      expect(state.points, initialPoints + pts);
     });
 
-    test('claimAdOfferAsync() 호출 시 보너스 포인트(+8P)가 적립된다', () async {
+    test('claimAdOfferAsync() 호출 시 보너스 포인트(+8P)가 적립되고 포인트를 반환한다', () async {
       final initialPoints = state.points;
-      await state.claimAdOfferAsync();
+      final added = await state.claimAdOfferAsync();
+      expect(added, 8);
       expect(state.points, initialPoints + 8);
     });
   });

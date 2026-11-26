@@ -578,7 +578,106 @@ Future<void> _showAdOffer(BuildContext context) async {
     seconds: Economy.bonusAdSeconds,
     title: '보너스 광고',
   );
-  if (ok) await s.claimAdOfferAsync();
+  if (!ok || !context.mounted) return;
+
+  final bonusFuture = s.claimAdOfferAsync();
+  await showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => _AdBonusRewardDialog(bonusFuture: bonusFuture),
+  );
+}
+
+class _AdBonusRewardDialog extends StatefulWidget {
+  const _AdBonusRewardDialog({required this.bonusFuture});
+
+  final Future<int> bonusFuture;
+
+  @override
+  State<_AdBonusRewardDialog> createState() => _AdBonusRewardDialogState();
+}
+
+class _AdBonusRewardDialogState extends State<_AdBonusRewardDialog> {
+  int _points = Economy.adOfferReward;
+  bool _synced = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.bonusFuture.then((pts) {
+      if (!mounted) return;
+      setState(() {
+        _points = pts;
+        _synced = true;
+      });
+    }).catchError((_) {
+      if (!mounted) return;
+      setState(() => _synced = true);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      backgroundColor: AppColors.surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              '보너스 광고 적립 완료',
+              style: TextStyle(
+                color: AppColors.orange,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 18),
+            Container(
+              width: 88,
+              height: 88,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: AppColors.orange.withValues(alpha: 0.16),
+              ),
+              child: const Icon(
+                Icons.local_fire_department_rounded,
+                size: 48,
+                color: AppColors.orange,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              '+${fmtNum(_points)} P',
+              style: const TextStyle(
+                fontSize: 36,
+                fontWeight: FontWeight.w900,
+                color: AppColors.gold,
+              ),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              '선택형 보너스 광고 포인트를 획득했어요!',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 13,
+                color: AppColors.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 22),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: _synced ? () => Navigator.pop(context) : null,
+                child: Text(_synced ? '확인' : '적립 중...'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 // ════════════════════════════════════════

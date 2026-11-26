@@ -134,23 +134,41 @@ class BoxRewardService {
   }
 
   /// 황금 상자 서버 개봉 (8~22P 추첨 및 원장 기록)
-  Future<int?> openGoldenBoxOnServer() async {
+  Future<({int points, int? newPoints})?> openGoldenBoxResultOnServer() async {
     if (isMock) return null;
     final res = await _callFunction('openGoldenBox');
     if (res != null && res['success'] == true) {
-      return res['points'] as int?;
+      final pts = res['points'] as int?;
+      if (pts != null) {
+        return (points: pts, newPoints: res['newPoints'] as int?);
+      }
     }
     return null;
   }
 
+  /// 황금 상자 서버 개봉 (레거시 int 호환)
+  Future<int?> openGoldenBoxOnServer() async {
+    final res = await openGoldenBoxResultOnServer();
+    return res?.points;
+  }
+
   /// 선택형 보너스 광고 시청 보상 적립 (+8P 확정 및 원장 기록)
-  Future<int?> claimAdBonusOnServer() async {
+  Future<({int pointsAdded, int? newPoints})?> claimAdBonusResultOnServer() async {
     if (isMock) return null;
     final res = await _callFunction('claimAdBonus');
     if (res != null && res['success'] == true) {
-      return res['pointsAdded'] as int? ?? 8;
+      return (
+        pointsAdded: res['pointsAdded'] as int? ?? 8,
+        newPoints: res['newPoints'] as int?,
+      );
     }
     return null;
+  }
+
+  /// 선택형 보너스 광고 시청 보상 적립 (레거시 int 호환)
+  Future<int?> claimAdBonusOnServer() async {
+    final res = await claimAdBonusResultOnServer();
+    return res?.pointsAdded;
   }
 
   /// P1-08: 단건 미션 달성 보상 서버 수령 (상자 지급 및 ledger 기록)
@@ -186,6 +204,18 @@ class BoxRewardService {
     if (isMock) return null;
     final res = await _callFunction('getUserMissions');
     return res;
+  }
+
+  /// 데모 도구 / 데모 매치 상태를 서버 Firestore와 동기화
+  Future<Map<String, dynamic>?> syncDemoActionOnServer(
+    String action, [
+    Map<String, dynamic>? extra,
+  ]) async {
+    if (isMock) return null;
+    return await _callFunction('syncDemoState', {
+      'action': action,
+      if (extra != null) ...extra,
+    });
   }
 
   /// Firestore `ledger` 컬렉션에서 내 포인트 원장 실시간 이력 조회

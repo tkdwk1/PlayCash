@@ -569,6 +569,19 @@ class AppState extends ChangeNotifier {
   }
 
   StreamSubscription<dynamic>? _userDocSub;
+  Future<void> _serverSyncQueue = Future.value();
+  bool _didInitialInventorySync = false;
+  bool _isOpeningBox = false;
+
+  /// 데모 동기화 및 서버 개봉/미션 수령 요청 순서를 보장하기 위한 직렬 큐
+  Future<T> _runSerializedServerCall<T>(Future<T> Function() fn) {
+    final prev = _serverSyncQueue;
+    final completer = Completer<void>();
+    _serverSyncQueue = completer.future;
+    return prev.catchError((_) {}).then((_) => fn()).whenComplete(() {
+      if (!completer.isCompleted) completer.complete();
+    });
+  }
 
   /// Firestore `users/{uid}` 실시간 구독:
   /// 구글 클라우드 서버(5분 주기 워커)가 매치를 감지해 DB를 업데이트하면 앱에 즉시 자동 반영!
@@ -592,6 +605,25 @@ class AppState extends ChangeNotifier {
         final data = snap.data();
         if (data == null) return;
 
+        final serverBoxes = data['currentBoxes'] as int? ?? 0;
+        final serverGolden = data['currentGoldenBoxes'] as int? ?? 0;
+
+        // 최초 1회: 이전 로컬 데모 세션에 상자가 남아있으나 서버 잔액이 0인 경우 보정
+        if (!_didInitialInventorySync) {
+          _didInitialInventorySync = true;
+          if (normalBoxes > serverBoxes || goldenBoxes > serverGolden) {
+            unawaited(_runSerializedServerCall(
+              () => boxRewardService.syncDemoActionOnServer(
+                'ensure_min_inventory',
+                {
+                  'minBoxes': normalBoxes,
+                  'minGoldenBoxes': goldenBoxes,
+                },
+              ),
+            ));
+          }
+        }
+
         var changed = false;
 
         // 1. 서버에서 본인 인증(캐주얼 모드 5분 완료) 승격 시
@@ -603,13 +635,19 @@ class AppState extends ChangeNotifier {
           changed = true;
         }
 
-        // 2. 서버에서 시간 보상 상자 지급 시
-        final serverBoxes = data['currentBoxes'] as int? ?? 0;
-        if (serverBoxes > normalBoxes) {
-          final added = serverBoxes - normalBoxes;
-          _addBoxes(_normalBoxExpiries, added);
-          todayBoxesEarned += added;
-          changed = true;
+        // 2. 서버에서 시간 보상/미션/드롭 상자 지급 시 (개봉 트랜잭션 중 레이스 컨디션 방지)
+        if (!_isOpeningBox) {
+          if (serverBoxes > normalBoxes) {
+            final added = serverBoxes - normalBoxes;
+            _addBoxes(_normalBoxExpiries, added);
+            todayBoxesEarned += added;
+            changed = true;
+          }
+          if (serverGolden > goldenBoxes) {
+            final addedGolden = serverGolden - goldenBoxes;
+            _addBoxes(_goldenBoxExpiries, addedGolden);
+            changed = true;
+          }
         }
 
         // 3. 서버에서 포인트 업데이트 시
@@ -664,6 +702,9 @@ class AppState extends ChangeNotifier {
     _persistSession();
     _log('본인 계정 인증 완료 (가입 축하)', 30, RewardSource.system);
     notifyListeners();
+    unawaited(_runSerializedServerCall(
+      () => boxRewardService.syncDemoActionOnServer('complete_casual_verification'),
+    ));
   }
 
   // ════════════════════════════════════════
@@ -757,9 +798,11 @@ class AppState extends ChangeNotifier {
 
     final periodStr = mission.period == MissionPeriod.daily ? 'daily' : 'weekly';
     try {
-      final serverBoxes = await boxRewardService.claimMissionRewardOnServer(
-        mission.id,
-        periodStr,
+      final serverBoxes = await _runSerializedServerCall(
+        () => boxRewardService.claimMissionRewardOnServer(
+          mission.id,
+          periodStr,
+        ),
       );
       if (serverBoxes != null && serverBoxes > 0) {
         return serverBoxes;
@@ -814,7 +857,9 @@ class AppState extends ChangeNotifier {
         ? null
         : (period == MissionPeriod.daily ? 'daily' : 'weekly');
     try {
-      final serverBoxes = await boxRewardService.claimAllMissionsOnServer(periodStr);
+      final serverBoxes = await _runSerializedServerCall(
+        () => boxRewardService.claimAllMissionsOnServer(periodStr),
+      );
       if (serverBoxes != null && serverBoxes > 0) {
         return serverBoxes;
       }
@@ -875,25 +920,32 @@ class AppState extends ChangeNotifier {
   /// P1-09: 서버 측 Callable Function (`openBox`)을 통한 상자 개봉 및 포인트 원장(Ledger) 기록
   Future<BoxOpenResult> openNormalBoxAsync({DateTime? expiry}) async {
     assert(_normalBoxExpiries.isNotEmpty);
+    _isOpeningBox = true;
 
     try {
-      final serverRes = await boxRewardService.openBoxOnServer();
+      final serverRes = await _runSerializedServerCall(
+        () => boxRewardService.openBoxOnServer(),
+      );
       if (serverRes != null) {
         _consumeBox(_normalBoxExpiries, expiry);
         openedCount++;
-        if (serverRes.goldenDropped) {
+        if (serverRes.newGoldenBoxes != null) {
+          if (serverRes.newGoldenBoxes! > goldenBoxes) {
+            _addBoxes(_goldenBoxExpiries, serverRes.newGoldenBoxes! - goldenBoxes);
+          }
+        } else if (serverRes.goldenDropped) {
           _addBoxes(_goldenBoxExpiries, 1);
         }
         if (serverRes.popupAd) {
           popupAdsShown++;
         }
         if (serverRes.newPoints != null) {
-          points = serverRes.newPoints!;
+          points = max(points, serverRes.newPoints!);
         } else {
           points += serverRes.points;
         }
 
-        _log('리워드 상자 개봉 (서버 원장)', serverRes.points, RewardSource.box);
+        _logOnly('리워드 상자 개봉 (서버 원장)', serverRes.points, RewardSource.box);
         await _persistSession();
         notifyListeners();
 
@@ -906,6 +958,8 @@ class AppState extends ChangeNotifier {
       }
     } catch (e) {
       debugPrint('[AppState] openNormalBoxAsync exception: $e -> Fallback to local');
+    } finally {
+      _isOpeningBox = false;
     }
 
     // 서버 미연결 또는 오프라인 Fallback
@@ -927,18 +981,28 @@ class AppState extends ChangeNotifier {
   /// P1-09: 서버 측 Callable Function (`openGoldenBox`)을 통한 황금상자 개봉 및 원장 기록
   Future<int> openGoldenBoxAsync({DateTime? expiry}) async {
     assert(_goldenBoxExpiries.isNotEmpty);
+    _isOpeningBox = true;
 
     try {
-      final serverPoints = await boxRewardService.openGoldenBoxOnServer();
-      if (serverPoints != null) {
+      final serverRes = await _runSerializedServerCall(
+        () => boxRewardService.openGoldenBoxResultOnServer(),
+      );
+      if (serverRes != null) {
         _consumeBox(_goldenBoxExpiries, expiry);
-        _log('황금상자 개봉 (서버 원장)', serverPoints, RewardSource.golden);
+        if (serverRes.newPoints != null) {
+          points = max(points, serverRes.newPoints!);
+        } else {
+          points += serverRes.points;
+        }
+        _logOnly('황금상자 개봉 (서버 원장)', serverRes.points, RewardSource.golden);
         await _persistSession();
         notifyListeners();
-        return serverPoints;
+        return serverRes.points;
       }
     } catch (e) {
       debugPrint('[AppState] openGoldenBoxAsync exception: $e -> Fallback to local');
+    } finally {
+      _isOpeningBox = false;
     }
 
     return openGoldenBox(expiry: expiry);
@@ -950,20 +1014,28 @@ class AppState extends ChangeNotifier {
   }
 
   /// P1-09: 서버 측 Callable Function (`claimAdBonus`)을 통한 보너스 적립 및 원장 기록
-  Future<void> claimAdOfferAsync() async {
+  Future<int> claimAdOfferAsync() async {
     try {
-      final serverBonus = await boxRewardService.claimAdBonusOnServer();
-      if (serverBonus != null) {
-        _log('선택형 보너스 광고 (서버 원장)', serverBonus, RewardSource.ad);
+      final serverRes = await _runSerializedServerCall(
+        () => boxRewardService.claimAdBonusResultOnServer(),
+      );
+      if (serverRes != null) {
+        if (serverRes.newPoints != null) {
+          points = max(points, serverRes.newPoints!);
+        } else {
+          points += serverRes.pointsAdded;
+        }
+        _logOnly('선택형 보너스 광고 (서버 원장)', serverRes.pointsAdded, RewardSource.ad);
         await _persistSession();
         notifyListeners();
-        return;
+        return serverRes.pointsAdded;
       }
     } catch (e) {
       debugPrint('[AppState] claimAdOfferAsync exception: $e -> Fallback to local');
     }
 
     claimAdOffer();
+    return Economy.adOfferReward;
   }
 
   // ════════════════════════════════════════
@@ -1084,6 +1156,11 @@ class AppState extends ChangeNotifier {
     }
 
     notifyListeners();
+    if (timeBoxes > 0) {
+      unawaited(_runSerializedServerCall(
+        () => boxRewardService.syncDemoActionOnServer('add_boxes', {'count': timeBoxes}),
+      ));
+    }
     return Settlement(
       match: match,
       timeBoxes: timeBoxes,
@@ -1261,13 +1338,33 @@ class AppState extends ChangeNotifier {
   // ════════════════════════════════════════
 
   void debugAddBoxes(int n) {
-    _grantBoxes(n);
+    final granted = _grantBoxes(n);
     notifyListeners();
+    if (granted > 0) {
+      unawaited(_runSerializedServerCall(
+        () => boxRewardService.syncDemoActionOnServer('add_boxes', {'count': granted}),
+      ));
+    }
+  }
+
+  /// 데모: 황금상자 추가 (로컬 + 서버 Firestore 동기화)
+  void debugAddGoldenBoxes(int n) {
+    if (n <= 0) return;
+    _addBoxes(_goldenBoxExpiries, n);
+    notifyListeners();
+    unawaited(_runSerializedServerCall(
+      () => boxRewardService.syncDemoActionOnServer('add_golden_boxes', {'count': n}),
+    ));
   }
 
   void debugAddPoints(int n) {
     _log('[데모] 포인트 지급', n, RewardSource.system);
     notifyListeners();
+    if (n > 0) {
+      unawaited(_runSerializedServerCall(
+        () => boxRewardService.syncDemoActionOnServer('add_points', {'amount': n}),
+      ));
+    }
   }
 
   /// 데모: 가상 시간을 [d]만큼 앞당김 (상자 24시간 유효기간 확인용)
@@ -1297,6 +1394,9 @@ class AppState extends ChangeNotifier {
     }
     _checkDailyClear();
     notifyListeners();
+    unawaited(_runSerializedServerCall(
+      () => boxRewardService.syncDemoActionOnServer('complete_missions', {'period': 'daily'}),
+    ));
   }
 
   void debugCompleteWeeklyMissions() {
@@ -1304,6 +1404,9 @@ class AppState extends ChangeNotifier {
       wm.progress = wm.target;
     }
     notifyListeners();
+    unawaited(_runSerializedServerCall(
+      () => boxRewardService.syncDemoActionOnServer('complete_missions', {'period': 'weekly'}),
+    ));
   }
 
   void debugSetStreak3() {
@@ -1393,6 +1496,8 @@ class AppState extends ChangeNotifier {
   Future<void> debugLogout() async {
     _userDocSub?.cancel();
     _userDocSub = null;
+    _didInitialInventorySync = false;
+    _isOpeningBox = false;
     authRepository.signOut(); // Firebase Auth 세션 종료
     phoneVerified = false;
     steamId = null;
@@ -1419,6 +1524,11 @@ class AppState extends ChangeNotifier {
 
   void _log(String title, int pts, RewardSource src) {
     points += pts;
+    _logOnly(title, pts, src);
+  }
+
+  /// 서버에서 이미 newPoints를 반영한 경우 points 중복 가산 없이 로그만 기록
+  void _logOnly(String title, int pts, RewardSource src) {
     logs.insert(
         0, RewardLog(at: DateTime.now(), title: title, points: pts, source: src));
     _persistSession();

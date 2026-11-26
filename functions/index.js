@@ -910,3 +910,167 @@ exports.getUserMissions = onCall(
     };
   }
 );
+
+/**
+ * 프로토타입 데모 도구 / 로컬 데모 매치 상태 <-> 서버 Firestore 동기화
+ * (상용 전환 시 P1-12 단계에서 비활성화 또는 제거 예정)
+ */
+exports.syncDemoState = onCall(
+  {
+    cors: true,
+    region: "us-central1",
+    memory: "256MiB",
+    timeoutSeconds: 30,
+  },
+  async (request) => {
+    const uid = request.auth?.uid;
+    if (!uid) {
+      throw new HttpsError("unauthenticated", "로그인이 필요합니다.");
+    }
+
+    const { action, count, amount, period, minBoxes, minGoldenBoxes } = request.data || {};
+    if (!action) {
+      throw new HttpsError("invalid-argument", "action이 필요합니다.");
+    }
+
+    const userRef = db.collection("users").doc(uid);
+    const now = new Date();
+
+    return await db.runTransaction(async (t) => {
+      const uSnap = await t.get(userRef);
+      let uData = uSnap.exists ? uSnap.data() : null;
+      if (!uData) {
+        uData = {
+          uid,
+          currentPoints: 0,
+          currentBoxes: 0,
+          currentGoldenBoxes: 0,
+          ownershipVerified: false,
+          createdAt: admin.firestore.FieldValue.serverTimestamp(),
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          dailyStats: { boxesFromSurvival: 0, boxesFromMissions: 0 },
+        };
+        t.set(userRef, uData);
+      }
+
+      if (action === "add_boxes") {
+        const n = Math.max(1, Math.min(50, Number(count) || 1));
+        const newBoxes = (uData.currentBoxes || 0) + n;
+        t.update(userRef, {
+          currentBoxes: newBoxes,
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+        logger.info(`🧪 [데모 상자 추가] UID ${uid} +${n} (잔여: ${newBoxes})`);
+        return { success: true, currentBoxes: newBoxes };
+      }
+
+      if (action === "add_golden_boxes") {
+        const n = Math.max(1, Math.min(20, Number(count) || 1));
+        const newGolden = (uData.currentGoldenBoxes || 0) + n;
+        t.update(userRef, {
+          currentGoldenBoxes: newGolden,
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+        logger.info(`🧪 [데모 황금상자 추가] UID ${uid} +${n} (잔여: ${newGolden})`);
+        return { success: true, currentGoldenBoxes: newGolden };
+      }
+
+      if (action === "add_points") {
+        const pts = Math.max(1, Math.min(100000, Number(amount) || 0));
+        const newPoints = (uData.currentPoints || 0) + pts;
+        t.update(userRef, {
+          currentPoints: newPoints,
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+        const ledgerRef = db.collection("ledger").doc();
+        t.set(ledgerRef, {
+          id: ledgerRef.id,
+          uid,
+          type: "DEMO_POINTS",
+          amount: pts,
+          balanceAfter: newPoints,
+          description: `[데모] 포인트 지급 (+${pts}P)`,
+          createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+        return { success: true, currentPoints: newPoints };
+      }
+
+      if (action === "complete_missions") {
+        const targetPeriod = period === "weekly" ? "weekly" : "daily";
+        const cycleKey = targetPeriod === "daily" ? getDailyPeriodKey(now) : getWeeklyPeriodKey(now);
+        const subCol = targetPeriod === "daily" ? "daily_missions" : "weekly_missions";
+        const mRef = userRef.collection(subCol).doc(cycleKey);
+        const mSnap = await t.get(mRef);
+
+        const mData = mSnap.exists
+          ? mSnap.data()
+          : {
+              cycleKey,
+              missions: targetPeriod === "daily" ? initDailyMissionsData() : initWeeklyMissionsData(),
+            };
+        const missions = mData.missions || (targetPeriod === "daily" ? initDailyMissionsData() : initWeeklyMissionsData());
+
+        for (const key of Object.keys(missions)) {
+          missions[key].progress = missions[key].target;
+          missions[key].completed = true;
+        }
+
+        t.set(
+          mRef,
+          {
+            cycleKey,
+            missions,
+            ...(targetPeriod === "daily" ? { allCleared: true } : {}),
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          },
+          { merge: true }
+        );
+        logger.info(`🧪 [데모 미션 전체 완료] UID ${uid} (${targetPeriod})`);
+        return { success: true, period: targetPeriod };
+      }
+
+      if (action === "complete_casual_verification") {
+        if (uData.ownershipVerified) {
+          return { success: true, currentPoints: uData.currentPoints || 0 };
+        }
+        const newPoints = (uData.currentPoints || 0) + 30;
+        t.update(userRef, {
+          ownershipVerified: true,
+          verifiedAt: admin.firestore.FieldValue.serverTimestamp(),
+          currentPoints: newPoints,
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+        const ledgerRef = db.collection("ledger").doc();
+        t.set(ledgerRef, {
+          id: ledgerRef.id,
+          uid,
+          type: "SIGNUP_BONUS",
+          amount: 30,
+          balanceAfter: newPoints,
+          description: "본인 계정 인증 완료 (가입 축하 +30P)",
+          createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+        return { success: true, currentPoints: newPoints };
+      }
+
+      if (action === "ensure_min_inventory") {
+        const targetBoxes = Math.max(uData.currentBoxes || 0, Math.min(100, Number(minBoxes) || 0));
+        const targetGolden = Math.max(uData.currentGoldenBoxes || 0, Math.min(30, Number(minGoldenBoxes) || 0));
+        if (targetBoxes !== (uData.currentBoxes || 0) || targetGolden !== (uData.currentGoldenBoxes || 0)) {
+          t.update(userRef, {
+            currentBoxes: targetBoxes,
+            currentGoldenBoxes: targetGolden,
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          });
+        }
+        return {
+          success: true,
+          currentBoxes: targetBoxes,
+          currentGoldenBoxes: targetGolden,
+        };
+      }
+
+      throw new HttpsError("invalid-argument", `알 수 없는 action: ${action}`);
+    });
+  }
+);
