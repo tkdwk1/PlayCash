@@ -936,7 +936,7 @@ exports.syncDemoState = onCall(
       throw new HttpsError("unauthenticated", "로그인이 필요합니다.");
     }
 
-    const { action, count, amount, period, minBoxes, minGoldenBoxes, description } = request.data || {};
+    const { action, count, amount, points, goldenDropped, period, minBoxes, minGoldenBoxes, description } = request.data || {};
     if (!action) {
       throw new HttpsError("invalid-argument", "action이 필요합니다.");
     }
@@ -1017,6 +1017,77 @@ exports.syncDemoState = onCall(
         });
         logger.info(`🧪 [데모 황금상자 추가] UID ${uid} +${n} (잔여: ${newGolden})`);
         return { success: true, currentGoldenBoxes: newGolden };
+      }
+
+      if (action === "sync_box_opened") {
+        const pts = Math.max(1, Math.min(10, Number(points) || 1));
+        const hasGolden = Boolean(goldenDropped);
+        const newBoxes = Math.max(0, (uData.currentBoxes || 0) - 1);
+        const newPoints = (uData.currentPoints || 0) + pts;
+        const newGolden = (uData.currentGoldenBoxes || 0) + (hasGolden ? 1 : 0);
+
+        t.update(userRef, {
+          currentBoxes: newBoxes,
+          currentPoints: newPoints,
+          currentGoldenBoxes: newGolden,
+          openedCount: admin.firestore.FieldValue.increment(1),
+          lastBoxOpenedAt: admin.firestore.FieldValue.serverTimestamp(),
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+
+        const ledgerRef = userRef.collection("ledger").doc();
+        t.set(ledgerRef, {
+          id: ledgerRef.id,
+          uid,
+          type: "BOX_OPEN",
+          amount: pts,
+          balanceAfter: newPoints,
+          goldenDropped: hasGolden,
+          description: `일반 상자 개봉 (+${pts}P${hasGolden ? ", 황금상자 드롭!" : ""})`,
+          createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+
+        logger.info(`🎁 [서버 상자 개봉 동기화] UID ${uid} → +${pts}P (잔여 상자: ${newBoxes}, 황금상자: ${newGolden})`);
+        return {
+          success: true,
+          points: pts,
+          goldenDropped: hasGolden,
+          newPoints,
+          newBoxes,
+          newGoldenBoxes: newGolden,
+        };
+      }
+
+      if (action === "sync_golden_box_opened") {
+        const pts = Math.max(1, Math.min(100, Number(points) || 10));
+        const newGolden = Math.max(0, (uData.currentGoldenBoxes || 0) - 1);
+        const newPoints = (uData.currentPoints || 0) + pts;
+
+        t.update(userRef, {
+          currentGoldenBoxes: newGolden,
+          currentPoints: newPoints,
+          lastBoxOpenedAt: admin.firestore.FieldValue.serverTimestamp(),
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+
+        const ledgerRef = userRef.collection("ledger").doc();
+        t.set(ledgerRef, {
+          id: ledgerRef.id,
+          uid,
+          type: "GOLDEN_BOX_OPEN",
+          amount: pts,
+          balanceAfter: newPoints,
+          description: `황금상자 개봉 (+${pts}P)`,
+          createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+
+        logger.info(`⭐ [서버 황금상자 개봉 동기화] UID ${uid} → +${pts}P (잔여 황금상자: ${newGolden})`);
+        return {
+          success: true,
+          points: pts,
+          newPoints,
+          newGoldenBoxes: newGolden,
+        };
       }
 
       if (action === "add_points") {

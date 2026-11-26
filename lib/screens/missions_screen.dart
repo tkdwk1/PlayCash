@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../config/economy.dart';
@@ -53,11 +55,12 @@ class _MissionsScreenState extends State<MissionsScreen> {
                 foregroundColor: Colors.black,
               ),
               onPressed: claimableBoxes > 0
-                  ? () async {
+                  ? () {
                       final count = s.claimableMissionCount;
-                      final granted = await s.claimAllMissionsAsync();
-                      if (!context.mounted) return;
+                      final granted = claimableBoxes;
+                      // 0ms 즉각 반응: 서버 비동기 대기 없이 즉시 스낵바 피드백
                       showSnack(context, '미션 $count건 보상으로 상자 +$granted개를 받았어요!');
+                      unawaited(s.claimAllMissionsAsync());
                     }
                   : null,
               icon: const Icon(Icons.inventory_2),
@@ -476,10 +479,11 @@ class MissionRow extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 10),
             ),
             onPressed: mission.canClaim
-                ? () async {
-                    final granted = await s.claimMissionAsync(mission);
-                    if (!context.mounted) return;
+                ? () {
+                    final granted = mission.rewardBoxes;
+                    // 0ms 즉각 반응: 서버 비동기 대기 없이 즉시 스낵바 피드백
                     showSnack(context, '${mission.title} 보상으로 상자 +$granted개를 받았어요!');
+                    unawaited(s.claimMissionAsync(mission));
                   }
                 : null,
             child: Text(

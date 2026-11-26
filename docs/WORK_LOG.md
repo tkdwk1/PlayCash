@@ -195,3 +195,22 @@ powershell -NoProfile -File tool/roadmap.ps1 -Done P0-03       # 특정 작업 �
 powershell -NoProfile -File tool/roadmap.ps1 -Undo P0-03       # 완료 체크 해제
 powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 docs/roadmap.html 재계산
 ```
+
+---
+
+## 6. 최근 주요 변경 이력
+
+### 2026-11-26: 미션 수령 스낵바 즉시 표시 & 상자 개봉 0ms 반응 및 애니메이션 개선 (UX 극대화)
+1. **미션 수령 팝업(스낵바) 딜레이 해소 (`missions_screen.dart`)**:
+   - `claimAllMissionsAsync()` 및 `claimMissionAsync(mission)`의 서버 통신 완료를 기다리지 않고, 클릭 즉시 `showSnack` 알림을 0ms로 즉각 노출한 뒤 백그라운드로 비동기 처리(`unawaited`).
+   - 사용자가 '모두 받기'나 '받기'를 누르는 즉시 시원하게 상자 획득 메시지 피드백 제공.
+2. **상자 개봉 지연 및 애니메이션 멈춤 문제 완전 해결 (`app_state.dart`, `reward_dialogs.dart`, `functions/index.js`)**:
+   - 기존 원인: 미국 리전 Cloud Functions RTT 지연 동안 `_BoxRevealDialog` 내부의 `_handleAnimationProgress`가 `_c.stop()`을 호출하여 상자가 떨리다 멈추는 현상 및 서버 호출 대기 발생.
+   - 해결:
+     - `openNormalBoxAsync()` 및 `openGoldenBoxAsync()`를 낙관적 로컬 즉시 개봉(Optimistic Local-First)으로 변경하여 결과 반환 딜레이를 0ms로 단축.
+     - `_BoxRevealDialog`의 애니메이션 정지(`_c.stop()`)를 제거하여, 버튼을 누르는 즉시 상자가 경쾌하게 덜컹거리다 펑! 하고 열리는 자연스러운 연출 복원.
+     - Cloud Functions `syncDemoState`에 `sync_box_opened`, `sync_golden_box_opened` 액션을 추가 및 배포 완료하여, 백그라운드에서 Firestore `users/{uid}` 잔액 차감과 `users/{uid}/ledger` 원장 불변 기록을 안전하게 저장.
+3. **검증**:
+   - `flutter analyze`: 경고/오류 0건 (`No issues found!`)
+   - `flutter test`: 31개 단위 테스트 전체 통과 (`All tests passed!`)
+   - Firebase Cloud Functions: `syncDemoState` (Node.js 22, us-central1) 배포 완료.

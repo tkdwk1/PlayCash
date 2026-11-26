@@ -160,20 +160,11 @@ class _BoxRevealDialogState extends State<_BoxRevealDialog>
       _loaded = true;
     }
 
-    _c.addListener(_handleAnimationProgress);
     _c.forward();
-  }
-
-  void _handleAnimationProgress() {
-    // 0.45(뚜껑 오픈 직전)에 도달했으나 네트워크 응답이 지연된 경우 잠시 멈춤
-    if (_c.value >= 0.45 && !_loaded && _c.isAnimating) {
-      _c.stop();
-    }
   }
 
   @override
   void dispose() {
-    _c.removeListener(_handleAnimationProgress);
     _c.dispose();
     super.dispose();
   }

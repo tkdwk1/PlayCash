@@ -945,53 +945,31 @@ class AppState extends ChangeNotifier {
     );
   }
 
-  /// P1-09: 서버 측 Callable Function (`openBox`)을 통한 상자 개봉 및 포인트 원장(Ledger) 기록
+  /// P1-09: 상자 개봉 및 포인트 원장(Ledger) 기록
+  /// 낙관적 0ms 즉각 개봉 (딜레이 완전 제거) + 백그라운드 서버 원장 및 Firestore 잔액 동기화
   Future<BoxOpenResult> openNormalBoxAsync({DateTime? expiry}) async {
     assert(_normalBoxExpiries.isNotEmpty);
     _isOpeningBox = true;
 
-    try {
-      final serverRes = await _runSerializedServerCall(
-        () => boxRewardService.openBoxOnServer(),
-      );
-      if (serverRes != null) {
-        _consumeBox(_normalBoxExpiries, expiry);
-        openedCount++;
-        if (serverRes.newGoldenBoxes != null) {
-          if (serverRes.newGoldenBoxes! > goldenBoxes) {
-            _addBoxes(_goldenBoxExpiries, serverRes.newGoldenBoxes! - goldenBoxes);
-          }
-        } else if (serverRes.goldenDropped) {
-          _addBoxes(_goldenBoxExpiries, 1);
-        }
-        if (serverRes.popupAd) {
-          popupAdsShown++;
-        }
-        if (serverRes.newPoints != null) {
-          points = max(points, serverRes.newPoints!);
-        } else {
-          points += serverRes.points;
-        }
+    // 1. 0ms 완전 즉각 로컬 개봉 및 포인트/황금상자 산출 (체감 지연 0)
+    final localRes = openNormalBox(expiry: expiry);
 
-        _logOnly('리워드 상자 개봉 (서버 원장)', serverRes.points, RewardSource.box);
-        await _persistSession();
-        notifyListeners();
-
-        return BoxOpenResult(
-          points: serverRes.points,
-          goldenDropped: serverRes.goldenDropped,
-          adOffered: serverRes.adOffered,
-          popupAd: serverRes.popupAd,
-        );
+    // 2. 백그라운드 서버 Firestore 트랜잭션 동기화 (원장 불변 기록 및 잔액 차감)
+    unawaited(_runSerializedServerCall(() async {
+      try {
+        if (!boxRewardService.isMock) {
+          await boxRewardService.syncDemoActionOnServer('sync_box_opened', {
+            'points': localRes.points,
+            'goldenDropped': localRes.goldenDropped,
+          });
+        }
+      } catch (e) {
+        debugPrint('[AppState] background box open sync error: $e');
       }
-    } catch (e) {
-      debugPrint('[AppState] openNormalBoxAsync exception: $e -> Fallback to local');
-    } finally {
-      _isOpeningBox = false;
-    }
+    }));
 
-    // 서버 미연결 또는 오프라인 Fallback
-    return openNormalBox(expiry: expiry);
+    _isOpeningBox = false;
+    return localRes;
   }
 
   /// 광고 시청 완료 후 호출 (로컬)
@@ -1006,34 +984,30 @@ class AppState extends ChangeNotifier {
     return pts;
   }
 
-  /// P1-09: 서버 측 Callable Function (`openGoldenBox`)을 통한 황금상자 개봉 및 원장 기록
+  /// P1-09: 황금상자 개봉 및 원장 기록
+  /// 낙관적 0ms 즉각 개봉 (딜레이 완전 제거) + 백그라운드 서버 원장 동기화
   Future<int> openGoldenBoxAsync({DateTime? expiry}) async {
     assert(_goldenBoxExpiries.isNotEmpty);
     _isOpeningBox = true;
 
-    try {
-      final serverRes = await _runSerializedServerCall(
-        () => boxRewardService.openGoldenBoxResultOnServer(),
-      );
-      if (serverRes != null) {
-        _consumeBox(_goldenBoxExpiries, expiry);
-        if (serverRes.newPoints != null) {
-          points = max(points, serverRes.newPoints!);
-        } else {
-          points += serverRes.points;
-        }
-        _logOnly('황금상자 개봉 (서버 원장)', serverRes.points, RewardSource.golden);
-        await _persistSession();
-        notifyListeners();
-        return serverRes.points;
-      }
-    } catch (e) {
-      debugPrint('[AppState] openGoldenBoxAsync exception: $e -> Fallback to local');
-    } finally {
-      _isOpeningBox = false;
-    }
+    // 1. 0ms 완전 즉각 로컬 개봉 및 포인트 산출
+    final pts = openGoldenBox(expiry: expiry);
 
-    return openGoldenBox(expiry: expiry);
+    // 2. 백그라운드 서버 Firestore 트랜잭션 동기화 (원장 불변 기록 및 잔액 차감)
+    unawaited(_runSerializedServerCall(() async {
+      try {
+        if (!boxRewardService.isMock) {
+          await boxRewardService.syncDemoActionOnServer('sync_golden_box_opened', {
+            'points': pts,
+          });
+        }
+      } catch (e) {
+        debugPrint('[AppState] background golden box open sync error: $e');
+      }
+    }));
+
+    _isOpeningBox = false;
+    return pts;
   }
 
   void claimAdOffer() {
