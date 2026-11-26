@@ -484,8 +484,8 @@ exports.openBox = onCall(
         lastBoxOpenedAt: admin.firestore.FieldValue.serverTimestamp(),
       });
 
-      // 포인트 원장 (ledger) 불변 기록 추가
-      const ledgerRef = db.collection("ledger").doc();
+      // 포인트 원장 (users/{uid}/ledger) 불변 기록 추가
+      const ledgerRef = userRef.collection("ledger").doc();
       t.set(ledgerRef, {
         id: ledgerRef.id,
         uid: uid,
@@ -565,7 +565,7 @@ exports.openGoldenBox = onCall(
         lastGoldenOpenedAt: admin.firestore.FieldValue.serverTimestamp(),
       });
 
-      const ledgerRef = db.collection("ledger").doc();
+      const ledgerRef = userRef.collection("ledger").doc();
       t.set(ledgerRef, {
         id: ledgerRef.id,
         uid: uid,
@@ -630,7 +630,7 @@ exports.claimAdBonus = onCall(
         currentPoints: newPoints,
       });
 
-      const ledgerRef = db.collection("ledger").doc();
+      const ledgerRef = userRef.collection("ledger").doc();
       t.set(ledgerRef, {
         id: ledgerRef.id,
         uid: uid,
@@ -732,8 +732,8 @@ exports.claimMissionReward = onCall(
         "dailyStats.boxesFromMissions": admin.firestore.FieldValue.increment(rewardBoxes),
       });
 
-      // 원장(ledger) 기록
-      const ledgerRef = db.collection("ledger").doc();
+      // 원장(users/{uid}/ledger) 기록
+      const ledgerRef = userRef.collection("ledger").doc();
       t.set(ledgerRef, {
         id: ledgerRef.id,
         uid: uid,
@@ -780,7 +780,17 @@ exports.claimAllMissions = onCall(
     const userRef = db.collection("users").doc(uid);
 
     return await db.runTransaction(async (t) => {
-      const uSnap = await t.get(userRef);
+      // 모든 Read를 먼저 실행한 뒤 Write 수행 (Firestore 트랜잭션 규칙 준수)
+      const missionRefs = periodsToProcess.map((p) => {
+        const cycleKey = p === "daily" ? getDailyPeriodKey(now) : getWeeklyPeriodKey(now);
+        const subCol = p === "daily" ? "daily_missions" : "weekly_missions";
+        return { p, ref: userRef.collection(subCol).doc(cycleKey) };
+      });
+      const [uSnap, ...mSnaps] = await Promise.all([
+        t.get(userRef),
+        ...missionRefs.map((item) => t.get(item.ref)),
+      ]);
+
       let uData = uSnap.exists ? uSnap.data() : null;
       if (!uData) {
         uData = {
@@ -803,11 +813,9 @@ exports.claimAllMissions = onCall(
       const claimedList = [];
       const updates = [];
 
-      for (const p of periodsToProcess) {
-        const cycleKey = p === "daily" ? getDailyPeriodKey(now) : getWeeklyPeriodKey(now);
-        const subCol = p === "daily" ? "daily_missions" : "weekly_missions";
-        const mRef = userRef.collection(subCol).doc(cycleKey);
-        const mSnap = await t.get(mRef);
+      for (let i = 0; i < missionRefs.length; i++) {
+        const { p, ref: mRef } = missionRefs[i];
+        const mSnap = mSnaps[i];
 
         if (mSnap.exists) {
           const mData = mSnap.data();
@@ -850,7 +858,7 @@ exports.claimAllMissions = onCall(
         "dailyStats.boxesFromMissions": admin.firestore.FieldValue.increment(totalBoxes),
       });
 
-      const ledgerRef = db.collection("ledger").doc();
+      const ledgerRef = userRef.collection("ledger").doc();
       t.set(ledgerRef, {
         id: ledgerRef.id,
         uid: uid,
@@ -928,7 +936,7 @@ exports.syncDemoState = onCall(
       throw new HttpsError("unauthenticated", "로그인이 필요합니다.");
     }
 
-    const { action, count, amount, period, minBoxes, minGoldenBoxes } = request.data || {};
+    const { action, count, amount, period, minBoxes, minGoldenBoxes, description } = request.data || {};
     if (!action) {
       throw new HttpsError("invalid-argument", "action이 필요합니다.");
     }
@@ -937,7 +945,22 @@ exports.syncDemoState = onCall(
     const now = new Date();
 
     return await db.runTransaction(async (t) => {
-      const uSnap = await t.get(userRef);
+      // complete_missions인 경우 미션 문서도 Write 전에 먼저 Read
+      let mRef = null;
+      let mSnap = null;
+      const targetPeriod = period === "weekly" ? "weekly" : "daily";
+      if (action === "complete_missions") {
+        const cycleKey = targetPeriod === "daily" ? getDailyPeriodKey(now) : getWeeklyPeriodKey(now);
+        const subCol = targetPeriod === "daily" ? "daily_missions" : "weekly_missions";
+        mRef = userRef.collection(subCol).doc(cycleKey);
+      }
+
+      const [uSnap, fetchedMSnap] = await Promise.all([
+        t.get(userRef),
+        mRef ? t.get(mRef) : Promise.resolve(null),
+      ]);
+      mSnap = fetchedMSnap;
+
       let uData = uSnap.exists ? uSnap.data() : null;
       if (!uData) {
         uData = {
@@ -964,6 +987,27 @@ exports.syncDemoState = onCall(
         return { success: true, currentBoxes: newBoxes };
       }
 
+      if (action === "claim_demo_mission_boxes") {
+        const n = Math.max(1, Math.min(50, Number(count) || 1));
+        const newBoxes = (uData.currentBoxes || 0) + n;
+        t.update(userRef, {
+          currentBoxes: newBoxes,
+          "dailyStats.boxesFromMissions": admin.firestore.FieldValue.increment(n),
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+        const ledgerRef = userRef.collection("ledger").doc();
+        t.set(ledgerRef, {
+          id: ledgerRef.id,
+          uid,
+          type: "MISSION_REWARD",
+          rewardBoxes: n,
+          description: description || `[데모 미션 보상] 상자 +${n}개 수령`,
+          createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+        logger.info(`🎯 [데모 미션 상자 동기화] UID ${uid} +${n} (잔여: ${newBoxes})`);
+        return { success: true, currentBoxes: newBoxes };
+      }
+
       if (action === "add_golden_boxes") {
         const n = Math.max(1, Math.min(20, Number(count) || 1));
         const newGolden = (uData.currentGoldenBoxes || 0) + n;
@@ -982,7 +1026,7 @@ exports.syncDemoState = onCall(
           currentPoints: newPoints,
           updatedAt: admin.firestore.FieldValue.serverTimestamp(),
         });
-        const ledgerRef = db.collection("ledger").doc();
+        const ledgerRef = userRef.collection("ledger").doc();
         t.set(ledgerRef, {
           id: ledgerRef.id,
           uid,
@@ -996,13 +1040,8 @@ exports.syncDemoState = onCall(
       }
 
       if (action === "complete_missions") {
-        const targetPeriod = period === "weekly" ? "weekly" : "daily";
         const cycleKey = targetPeriod === "daily" ? getDailyPeriodKey(now) : getWeeklyPeriodKey(now);
-        const subCol = targetPeriod === "daily" ? "daily_missions" : "weekly_missions";
-        const mRef = userRef.collection(subCol).doc(cycleKey);
-        const mSnap = await t.get(mRef);
-
-        const mData = mSnap.exists
+        const mData = mSnap && mSnap.exists
           ? mSnap.data()
           : {
               cycleKey,
@@ -1013,6 +1052,7 @@ exports.syncDemoState = onCall(
         for (const key of Object.keys(missions)) {
           missions[key].progress = missions[key].target;
           missions[key].completed = true;
+          missions[key].claimed = false; // 데모 재테스트 시에도 수령 가능하도록 초기화
         }
 
         t.set(
@@ -1040,7 +1080,7 @@ exports.syncDemoState = onCall(
           currentPoints: newPoints,
           updatedAt: admin.firestore.FieldValue.serverTimestamp(),
         });
-        const ledgerRef = db.collection("ledger").doc();
+        const ledgerRef = userRef.collection("ledger").doc();
         t.set(ledgerRef, {
           id: ledgerRef.id,
           uid,

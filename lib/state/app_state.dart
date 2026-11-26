@@ -798,12 +798,26 @@ class AppState extends ChangeNotifier {
 
     final periodStr = mission.period == MissionPeriod.daily ? 'daily' : 'weekly';
     try {
-      final serverBoxes = await _runSerializedServerCall(
-        () => boxRewardService.claimMissionRewardOnServer(
+      final serverBoxes = await _runSerializedServerCall(() async {
+        final claimed = await boxRewardService.claimMissionRewardOnServer(
           mission.id,
           periodStr,
-        ),
-      );
+        );
+        if (claimed != null && claimed > 0) return claimed;
+
+        // 데모 매치 완주나 시간 스킵 등으로 서버 미션 문서가 미완료 상태인 경우에도
+        // 서버 상자 잔액 및 원장(users/{uid}/ledger)을 즉시 동기화해 이후 상자 개봉 시 HTTP 400 방지
+        if (!boxRewardService.isMock && mission.rewardBoxes > 0) {
+          await boxRewardService.syncDemoActionOnServer(
+            'claim_demo_mission_boxes',
+            {
+              'count': mission.rewardBoxes,
+              'description': '[미션 보상] ${mission.title} (+${mission.rewardBoxes}상자)',
+            },
+          );
+        }
+        return null;
+      });
       if (serverBoxes != null && serverBoxes > 0) {
         return serverBoxes;
       }
@@ -857,9 +871,23 @@ class AppState extends ChangeNotifier {
         ? null
         : (period == MissionPeriod.daily ? 'daily' : 'weekly');
     try {
-      final serverBoxes = await _runSerializedServerCall(
-        () => boxRewardService.claimAllMissionsOnServer(periodStr),
-      );
+      final serverBoxes = await _runSerializedServerCall(() async {
+        final claimed = await boxRewardService.claimAllMissionsOnServer(periodStr);
+        if (claimed != null && claimed > 0) return claimed;
+
+        // 데모 매치 완주 등으로 서버 미션 문서가 미완료여서 0이 반환된 경우에도
+        // 서버 상자 잔액 및 원장(users/{uid}/ledger)을 즉시 동기화
+        if (!boxRewardService.isMock && total > 0) {
+          await boxRewardService.syncDemoActionOnServer(
+            'claim_demo_mission_boxes',
+            {
+              'count': total,
+              'description': '[미션 일괄 수령] ${claimable.length}개 미션 완료 (+$total상자)',
+            },
+          );
+        }
+        return null;
+      });
       if (serverBoxes != null && serverBoxes > 0) {
         return serverBoxes;
       }

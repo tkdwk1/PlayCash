@@ -110,6 +110,14 @@ service cloud.firestore {
         allow read: if isSignedIn() && isOwner(userId);
         allow write: if false; // 서버 Cloud Functions Admin SDK 전용
       }
+
+      // ──────────────────────────────────────────
+      // ledger 서브컬렉션 — 본인 포인트/상자 원장 읽기만 허용
+      // ──────────────────────────────────────────
+      match /ledger/{ledgerId} {
+        allow read: if isSignedIn() && isOwner(userId);
+        allow write: if false; // 서버 Callable Functions Admin SDK 전용
+      }
     }
 
     // ──────────────────────────────────────────

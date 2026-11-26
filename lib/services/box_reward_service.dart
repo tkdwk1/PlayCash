@@ -218,7 +218,7 @@ class BoxRewardService {
     });
   }
 
-  /// Firestore `ledger` 컬렉션에서 내 포인트 원장 실시간 이력 조회
+  /// Firestore `users/{uid}/ledger` 서브컬렉션에서 내 포인트/상자 원장 실시간 이력 조회
   Stream<List<Map<String, dynamic>>> streamUserLedger() {
     if (isMock) return const Stream.empty();
 
@@ -229,8 +229,9 @@ class BoxRewardService {
     }
 
     return firestore
+        .collection('users')
+        .doc(uid)
         .collection('ledger')
-        .where('uid', isEqualTo: uid)
         .orderBy('createdAt', descending: true)
         .limit(30)
         .snapshots()
