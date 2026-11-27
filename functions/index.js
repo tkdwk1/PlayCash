@@ -18,8 +18,12 @@ admin.initializeApp();
 const db = admin.firestore();
 
 const STEAM_BASE_URL = "https://api.steampowered.com";
-const PUBG_BASE_URL = "https://api.pubg.com/shards/steam";
 const PUBG_APP_ID = 578080;
+
+function getPubgBaseUrl(platform) {
+  const shard = platform === "kakao" ? "kakao" : "steam";
+  return `https://api.pubg.com/shards/${shard}`;
+}
 
 // API 키 로드 (환경변수 또는 Secret)
 function getApiKeys() {
@@ -182,18 +186,21 @@ exports.syncPubgMatchesWorker = onSchedule(
 
       logger.info(`감시 대상 유저: ${users.length}명`);
 
-      // 2. Steam 1차 필터링: 지금 배그 켜고 있는 유저만 선별 (Tier 1)
-      const steamIds = users.map((u) => u.steamId64 || u.steamId).filter(Boolean);
+      // 2. 플랫폼 분리 & Steam 1차 필터링: Steam 유저만 배그 실행 여부 확인 (Tier 1)
+      const steamUsers = users.filter((u) => (u.pubgPlatform || "steam") !== "kakao");
+      const kakaoUsers = users.filter((u) => u.pubgPlatform === "kakao");
+
+      const steamIds = steamUsers.map((u) => u.steamId64 || u.steamId).filter(Boolean);
       let activeSteamIds = new Set(steamIds); // 스팀 프로필이 비공개인 경우 기본 감시
 
       if (steamKey && steamIds.length > 0) {
         try {
           const steamUrl = `${STEAM_BASE_URL}/ISteamUser/GetPlayerSummaries/v0002/?key=${steamKey}&steamids=${steamIds.join(",")}`;
           const steamData = await fetchJson(steamUrl);
-          const players = steamData?.response?.players || [];
+          const steamPlayers = steamData?.response?.players || [];
           
           const playingSet = new Set();
-          for (const p of players) {
+          for (const p of steamPlayers) {
             if (p.gameid === String(PUBG_APP_ID) || p.communityvisibilitystate !== 3) {
               playingSet.add(p.steamid);
             }
@@ -204,32 +211,51 @@ exports.syncPubgMatchesWorker = onSchedule(
         }
       }
 
-      const activeUsers = users.filter((u) => {
+      const activeSteamUsers = steamUsers.filter((u) => {
         const sid = u.steamId64 || u.steamId;
         return !sid || activeSteamIds.has(sid);
       });
+      const activeUsers = [...activeSteamUsers, ...kakaoUsers];
 
-      logger.info(`활성 플레이어: ${activeUsers.length}명`);
+      logger.info(`활성 플레이어: ${activeUsers.length}명 (Steam ${activeSteamUsers.length}명, Kakao ${kakaoUsers.length}명)`);
       if (activeUsers.length === 0) return;
 
-      // 3. PUBG API 묶음 조회 (최대 10명씩)
-      const pubgNames = activeUsers.map((u) => u.pubgName);
-      const pubgKey = getNextPubgKey(pubgKeys);
-      const pubgUrl = `${PUBG_BASE_URL}/players?filter[playerNames]=${encodeURIComponent(pubgNames.join(","))}`;
-
-      const pubgData = await fetchJson(pubgUrl, {
-        headers: {
-          Authorization: `Bearer ${pubgKey}`,
-          Accept: "application/vnd.api+json",
-        },
-      });
-
-      const players = pubgData?.data || [];
+      // 3. PUBG API 샤드별 묶음 조회 (최대 10명씩: steam / kakao)
+      const shardGroups = [
+        { shard: "steam", list: activeSteamUsers },
+        { shard: "kakao", list: kakaoUsers },
+      ];
+      const players = [];
+      for (const group of shardGroups) {
+        if (group.list.length === 0) continue;
+        const baseUrl = getPubgBaseUrl(group.shard);
+        for (let i = 0; i < group.list.length; i += 10) {
+          const chunk = group.list.slice(i, i + 10);
+          const pubgNames = chunk.map((u) => u.pubgName);
+          const pubgKey = getNextPubgKey(pubgKeys);
+          const pubgUrl = `${baseUrl}/players?filter[playerNames]=${encodeURIComponent(pubgNames.join(","))}`;
+          try {
+            const pubgData = await fetchJson(pubgUrl, {
+              headers: {
+                Authorization: `Bearer ${pubgKey}`,
+                Accept: "application/vnd.api+json",
+              },
+            });
+            for (const p of pubgData?.data || []) {
+              players.push({ ...p, _shard: group.shard });
+            }
+          } catch (e) {
+            logger.warn(`PUBG API 조회 실패 (${group.shard}):`, e.message);
+          }
+        }
+      }
 
       // 4. 각 플레이어별 신규 매치 확인
       for (const p of players) {
         const user = activeUsers.find(
-          (u) => u.pubgName.toLowerCase() === p.attributes.name.toLowerCase()
+          (u) =>
+            (u.pubgPlatform || "steam") === p._shard &&
+            u.pubgName.toLowerCase() === p.attributes.name.toLowerCase()
         );
         if (!user) continue;
 
@@ -245,9 +271,9 @@ exports.syncPubgMatchesWorker = onSchedule(
         }
 
         // 5. 신규 매치 상세 조회
-        logger.info(`신규 매치 감지: ${user.pubgName} (${latestMatchId})`);
+        logger.info(`신규 매치 감지 [${p._shard}]: ${user.pubgName} (${latestMatchId})`);
         const detailKey = getNextPubgKey(pubgKeys);
-        const matchDetailUrl = `${PUBG_BASE_URL}/matches/${latestMatchId}`;
+        const matchDetailUrl = `${getPubgBaseUrl(p._shard)}/matches/${latestMatchId}`;
         const matchDetail = await fetchJson(matchDetailUrl, {
           headers: {
             Authorization: `Bearer ${detailKey}`,

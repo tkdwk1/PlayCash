@@ -7,9 +7,12 @@
 // Collection: users
 // Document ID: {uid} (Firebase Auth UID)
 // Fields:
+//   - pubgPlatform: string (optional) — 'steam' | 'kakao' (기본값 'steam')
 //   - pubgName: string (optional) — PUBG 닉네임
 //   - steamId: string (optional) — Steam ID64
 //   - steamId64: string (optional) — Steam ID64 (별칭)
+//   - kakaoId: string (optional) — 카카오 계정 식별자
+//   - kakaoNickname: string (optional) — 카카오 닉네임
 //   - ownershipVerified: bool (required, server-managed) — 정식 인증 여부
 //   - casualVerificationStartedAt: timestamp (optional, client/server) — 캐주얼 인증 시작 시각
 //   - currentPoints: int (required, server-managed) — 보유 포인트

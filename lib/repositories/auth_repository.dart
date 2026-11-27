@@ -32,10 +32,18 @@ abstract class AuthRepository {
   /// Steam OpenID 2.0 웹뷰 로그인 및 고유 SteamID64 연동 (P1-05)
   Future<String> linkSteamAccount({SteamProfile? profile});
 
+  /// 카카오 배틀그라운드 계정 연동
+  Future<String> linkKakaoAccount({
+    String? kakaoId,
+    String? kakaoNickname,
+  });
+
   /// PUBG 닉네임 입력 및 1단계 즉시 소유 검증 (P1-06)
   Future<bool> linkPubgAccount({
     required String steamId,
     required String pubgNickname,
+    String pubgPlatform = 'steam',
+    String? kakaoId,
   });
 
   /// 로그아웃 (온보딩 재실행)
@@ -46,10 +54,13 @@ abstract class AuthRepository {
 
   /// Firestore `users/{uid}` 문서 존재 보장 (미생성 시 자동 생성)
   Future<void> ensureUserDocExists({
+    String pubgPlatform = 'steam',
     String? pubgNickname,
     String? steamId,
     String? steamName,
     String? steamAvatarUrl,
+    String? kakaoId,
+    String? kakaoName,
   });
 }
 
@@ -264,10 +275,13 @@ class FirebaseAuthRepository implements AuthRepository {
 
   @override
   Future<void> ensureUserDocExists({
+    String pubgPlatform = 'steam',
     String? pubgNickname,
     String? steamId,
     String? steamName,
     String? steamAvatarUrl,
+    String? kakaoId,
+    String? kakaoName,
   }) async {
     User? u = _auth.currentUser;
     if (u == null) {
@@ -282,11 +296,14 @@ class FirebaseAuthRepository implements AuthRepository {
       final ref = _firestore.collection('users').doc(u.uid);
       await ref.set({
         'uid': u.uid,
+        'pubgPlatform': pubgPlatform,
         if (pubgNickname != null) 'pubgName': pubgNickname,
         if (steamId != null) 'steamId': steamId,
         if (steamId != null) 'steamId64': steamId,
         if (steamName != null) 'steamPersonaName': steamName,
         if (steamAvatarUrl != null) 'steamAvatarUrl': steamAvatarUrl,
+        if (kakaoId != null) 'kakaoId': kakaoId,
+        if (kakaoName != null) 'kakaoNickname': kakaoName,
         'lastLoginAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true)).timeout(const Duration(seconds: 3));
     } catch (e) {
@@ -295,7 +312,7 @@ class FirebaseAuthRepository implements AuthRepository {
     }
   }
 
-  // ─── Steam / PUBG ────────────────────────────────────────
+  // ─── Steam / Kakao / PUBG ────────────────────────────────
 
   @override
   Future<String> linkSteamAccount({SteamProfile? profile}) async {
@@ -310,6 +327,7 @@ class FirebaseAuthRepository implements AuthRepository {
     if (u != null) {
       unawaited(_firestore.collection('users').doc(u.uid).set({
         'uid': u.uid,
+        'pubgPlatform': 'steam',
         'steamId': targetSteamId,
         'steamId64': targetSteamId,
         'steamPersonaName': profile?.personaName,
@@ -325,9 +343,39 @@ class FirebaseAuthRepository implements AuthRepository {
   }
 
   @override
+  Future<String> linkKakaoAccount({
+    String? kakaoId,
+    String? kakaoNickname,
+  }) async {
+    final targetKakaoId = kakaoId ?? 'kakao_${DateTime.now().millisecondsSinceEpoch}';
+    User? u = _auth.currentUser;
+    if (u == null) {
+      try {
+        final uc = await _auth.signInAnonymously().timeout(const Duration(seconds: 3));
+        u = uc.user;
+      } catch (_) {}
+    }
+    if (u != null) {
+      unawaited(_firestore.collection('users').doc(u.uid).set({
+        'uid': u.uid,
+        'pubgPlatform': 'kakao',
+        'kakaoId': targetKakaoId,
+        if (kakaoNickname != null) 'kakaoNickname': kakaoNickname,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true)).timeout(const Duration(seconds: 3)).catchError((e) {
+        // ignore: avoid_print
+        print('[Auth] linkKakaoAccount notice: $e');
+      }));
+    }
+    return targetKakaoId;
+  }
+
+  @override
   Future<bool> linkPubgAccount({
     required String steamId,
     required String pubgNickname,
+    String pubgPlatform = 'steam',
+    String? kakaoId,
   }) async {
     await Future<void>.delayed(const Duration(milliseconds: 300));
     User? u = _auth.currentUser;
@@ -341,9 +389,11 @@ class FirebaseAuthRepository implements AuthRepository {
       try {
         await _firestore.collection('users').doc(u.uid).set({
           'uid': u.uid,
+          'pubgPlatform': pubgPlatform,
           'pubgName': pubgNickname,
-          'steamId': steamId,
-          'steamId64': steamId,
+          if (steamId.isNotEmpty) 'steamId': steamId,
+          if (steamId.isNotEmpty) 'steamId64': steamId,
+          if (kakaoId != null && kakaoId.isNotEmpty) 'kakaoId': kakaoId,
           'verificationStatus': 'provisional',
           'updatedAt': FieldValue.serverTimestamp(),
         }, SetOptions(merge: true)).timeout(const Duration(seconds: 3));
@@ -423,9 +473,20 @@ class MockAuthRepository implements AuthRepository {
   }
 
   @override
+  Future<String> linkKakaoAccount({
+    String? kakaoId,
+    String? kakaoNickname,
+  }) async {
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    return kakaoId ?? 'kakao_mock_001';
+  }
+
+  @override
   Future<bool> linkPubgAccount({
     required String steamId,
     required String pubgNickname,
+    String pubgPlatform = 'steam',
+    String? kakaoId,
   }) async {
     await Future<void>.delayed(const Duration(milliseconds: 1000));
     return true;
@@ -443,9 +504,12 @@ class MockAuthRepository implements AuthRepository {
 
   @override
   Future<void> ensureUserDocExists({
+    String pubgPlatform = 'steam',
     String? pubgNickname,
     String? steamId,
     String? steamName,
     String? steamAvatarUrl,
+    String? kakaoId,
+    String? kakaoName,
   }) async {}
 }

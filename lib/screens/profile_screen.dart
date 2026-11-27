@@ -3,6 +3,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 
 import '../config/economy.dart';
+import '../models/models.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../utils/format.dart';
@@ -49,10 +50,18 @@ class ProfileScreen extends StatelessWidget {
           ),
           const SectionTitle('연결된 계정 (배틀그라운드 집중)'),
           _LinkedTile(
-            icon: Icons.videogame_asset,
-            color: AppColors.blue,
-            title: 'Steam (OpenID 2.0)',
-            subtitle: '${s.steamName} · ${s.steamId}',
+            icon: s.pubgPlatform == PubgPlatform.kakao
+                ? Icons.chat_bubble_rounded
+                : Icons.videogame_asset,
+            color: s.pubgPlatform == PubgPlatform.kakao
+                ? const Color(0xFFFEE500)
+                : AppColors.blue,
+            title: s.pubgPlatform == PubgPlatform.kakao
+                ? '카카오 배틀그라운드'
+                : 'Steam (OpenID 2.0)',
+            subtitle: s.pubgPlatform == PubgPlatform.kakao
+                ? '${s.kakaoName ?? "카카오 플레이어"} · 카카오 샤드(kakao)'
+                : '${s.steamName} · ${s.steamId}',
             badgeText: '연동됨',
             badgeColor: AppColors.teal,
           ),

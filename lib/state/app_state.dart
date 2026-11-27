@@ -127,10 +127,13 @@ class AppState extends ChangeNotifier {
   bool phoneVerified = false;
   String? userName;
   String? phone;
+  PubgPlatform pubgPlatform = PubgPlatform.steam;
   String? steamId;
   String? steamName;
   String? steamAvatarUrl;
   SteamProfile? steamProfile;
+  String? kakaoId;
+  String? kakaoName;
   String? pubgNickname;
 
   /// 정식 본인 소유 인증 완료 여부 (캐주얼 모드 5분 생존 매치 완료 시 true)
@@ -162,8 +165,13 @@ class AppState extends ChangeNotifier {
   bool firstMatchCrossChecked = false;
   PlayerStats? myStats;
 
-  /// 가입(전화인증 + 스팀연동 + 닉네임 입력) 완료 시 홈 화면 진입 가능 (인증 전에는 기능 제한)
-  bool get onboarded => phoneVerified && steamId != null && pubgNickname != null;
+  /// 플랫폼(스팀 또는 카카오) 연동 완료 여부
+  bool get isPlatformLinked => pubgPlatform == PubgPlatform.kakao
+      ? kakaoId != null
+      : steamId != null;
+
+  /// 가입(전화인증 + 플랫폼연동 + 닉네임 입력) 완료 시 홈 화면 진입 가능 (인증 전에는 기능 제한)
+  bool get onboarded => phoneVerified && isPlatformLinked && pubgNickname != null;
 
   // ── 포인트/상자 ──
   int points = 0;
@@ -339,9 +347,12 @@ class AppState extends ChangeNotifier {
   static const _prefPhoneVerified = 'playcash_phone_verified';
   static const _prefUserName = 'playcash_user_name';
   static const _prefPhone = 'playcash_phone';
+  static const _prefPubgPlatform = 'playcash_pubg_platform';
   static const _prefSteamId = 'playcash_steam_id';
   static const _prefSteamName = 'playcash_steam_name';
   static const _prefSteamAvatar = 'playcash_steam_avatar';
+  static const _prefKakaoId = 'playcash_kakao_id';
+  static const _prefKakaoName = 'playcash_kakao_name';
   static const _prefPubgNickname = 'playcash_pubg_nickname';
   static const _prefOwnershipVerified = 'playcash_ownership_verified';
   static const _prefCasualVerifyingStartedAt = 'playcash_casual_started_at';
@@ -359,17 +370,24 @@ class AppState extends ChangeNotifier {
   Future<void> initSession() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      final savedPlatform = PubgPlatform.fromShard(prefs.getString(_prefPubgPlatform));
       final savedSteamId = prefs.getString(_prefSteamId);
+      final savedKakaoId = prefs.getString(_prefKakaoId);
       final savedPubgNick = prefs.getString(_prefPubgNickname);
 
-      if (savedSteamId != null && savedPubgNick != null) {
+      final hasLinkedAccount = savedPlatform == PubgPlatform.kakao
+          ? savedKakaoId != null
+          : savedSteamId != null;
+
+      if (hasLinkedAccount && savedPubgNick != null) {
         phoneVerified = prefs.getBool(_prefPhoneVerified) ?? true;
         userName = prefs.getString(_prefUserName) ?? '플레이어';
         phone = prefs.getString(_prefPhone) ?? '';
+        pubgPlatform = savedPlatform;
         steamId = savedSteamId;
         steamName = prefs.getString(_prefSteamName) ?? 'Steam User';
         steamAvatarUrl = prefs.getString(_prefSteamAvatar);
-        if (steamAvatarUrl != null) {
+        if (steamId != null && steamAvatarUrl != null) {
           steamProfile = SteamProfile(
             steamId: steamId!,
             personaName: steamName ?? '',
@@ -378,6 +396,8 @@ class AppState extends ChangeNotifier {
             isPublic: true,
           );
         }
+        kakaoId = savedKakaoId;
+        kakaoName = prefs.getString(_prefKakaoName);
         pubgNickname = savedPubgNick;
         ownershipVerified = prefs.getBool(_prefOwnershipVerified) ?? false;
         playtimeCrossChecked = ownershipVerified;
@@ -421,10 +441,13 @@ class AppState extends ChangeNotifier {
 
         // Firestore users/{uid} 문서 존재 보장 (서버 미션/상자 통신 404 원천 방지)
         authRepository.ensureUserDocExists(
+          pubgPlatform: pubgPlatform.shard,
           pubgNickname: pubgNickname,
           steamId: steamId,
           steamName: steamName,
           steamAvatarUrl: steamAvatarUrl,
+          kakaoId: kakaoId,
+          kakaoName: kakaoName,
         );
       }
     } catch (e) {
@@ -440,11 +463,14 @@ class AppState extends ChangeNotifier {
       await prefs.setBool(_prefPhoneVerified, phoneVerified);
       if (userName != null) await prefs.setString(_prefUserName, userName!);
       if (phone != null) await prefs.setString(_prefPhone, phone!);
+      await prefs.setString(_prefPubgPlatform, pubgPlatform.shard);
       if (steamId != null) await prefs.setString(_prefSteamId, steamId!);
       if (steamName != null) await prefs.setString(_prefSteamName, steamName!);
       if (steamAvatarUrl != null) {
         await prefs.setString(_prefSteamAvatar, steamAvatarUrl!);
       }
+      if (kakaoId != null) await prefs.setString(_prefKakaoId, kakaoId!);
+      if (kakaoName != null) await prefs.setString(_prefKakaoName, kakaoName!);
       if (pubgNickname != null) {
         await prefs.setString(_prefPubgNickname, pubgNickname!);
       }
@@ -526,6 +552,9 @@ class AppState extends ChangeNotifier {
 
   /// Steam OpenID 연동
   Future<void> linkSteam({SteamProfile? profile}) async {
+    pubgPlatform = PubgPlatform.steam;
+    kakaoId = null;
+    kakaoName = null;
     if (profile != null) {
       steamId = profile.steamId;
       steamName = profile.personaName;
@@ -545,6 +574,40 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 카카오 배틀그라운드 계정 연동
+  Future<void> linkKakaoAccount({String? nickname}) async {
+    pubgPlatform = PubgPlatform.kakao;
+    steamId = null;
+    steamName = null;
+    steamAvatarUrl = null;
+    steamProfile = null;
+    kakaoId = 'kakao_${100000 + _rng.nextInt(899999)}';
+    kakaoName = (nickname != null && nickname.trim().isNotEmpty)
+        ? nickname.trim()
+        : (userName?.isNotEmpty == true ? userName! : '카카오 플레이어');
+
+    try {
+      kakaoId = await authRepository.linkKakaoAccount(
+        kakaoId: kakaoId,
+        kakaoNickname: kakaoName,
+      );
+    } catch (_) {}
+
+    await _persistSession();
+    notifyListeners();
+  }
+
+  /// 플랫폼 다시 선택 (온보딩 3단계 → 2단계 복귀용)
+  void resetPlatformSelection() {
+    steamId = null;
+    steamName = null;
+    steamAvatarUrl = null;
+    steamProfile = null;
+    kakaoId = null;
+    kakaoName = null;
+    notifyListeners();
+  }
+
   /// PUBG 닉네임 연결 (1단계 온보딩 완료 -> 홈 화면 진입)
   /// 정식 인증은 캐주얼 모드 5분 플레이 시 완료됨 (미인증 시 적립·파티 제한)
   Future<bool> verifyPubgNickname(String nickname) async {
@@ -559,6 +622,8 @@ class AppState extends ChangeNotifier {
       await authRepository.linkPubgAccount(
         steamId: steamId ?? '',
         pubgNickname: pubgNickname!,
+        pubgPlatform: pubgPlatform.shard,
+        kakaoId: kakaoId,
       );
       _listenToUserDoc(); // Firestore 실시간 동기화 시작 (서버 매치 감지 반영)
     } catch (_) {}
@@ -1438,14 +1503,15 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 데모: 온보딩 현재 단계 1칸만 스킵 (본인인증 → 스팀 → PUBG 연결 순)
+  /// 데모: 온보딩 현재 단계 1칸만 스킵 (본인인증 → 플랫폼 → PUBG 연결 순)
   void debugSkipCurrentOnboardingStep() {
     if (!phoneVerified) {
       userName ??= '데모테스터';
       phone ??= '01000000000';
       phoneVerified = true;
       unawaited(_syncDemoAccountToCloud());
-    } else if (steamId == null) {
+    } else if (!isPlatformLinked) {
+      pubgPlatform = PubgPlatform.steam;
       steamId = '76561198000000001';
       steamName = 'Demo_Steam';
       unawaited(_syncDemoAccountToCloud());
@@ -1467,8 +1533,11 @@ class AppState extends ChangeNotifier {
     userName ??= '데모테스터';
     phone ??= '01000000000';
     phoneVerified = true;
-    steamId ??= '76561198000000001';
-    steamName ??= 'Demo_Steam';
+    if (!isPlatformLinked) {
+      pubgPlatform = PubgPlatform.steam;
+      steamId ??= '76561198000000001';
+      steamName ??= 'Demo_Steam';
+    }
     pubgNickname ??= 'Demo_Hunter';
     myStats ??= MockData.playerFor(pubgNickname!, _rng);
     ownershipVerified = verified;
@@ -1483,10 +1552,13 @@ class AppState extends ChangeNotifier {
   Future<void> _syncDemoAccountToCloud({bool startListener = false}) async {
     try {
       await authRepository.ensureUserDocExists(
+        pubgPlatform: pubgPlatform.shard,
         pubgNickname: pubgNickname,
         steamId: steamId,
         steamName: steamName,
         steamAvatarUrl: steamAvatarUrl,
+        kakaoId: kakaoId,
+        kakaoName: kakaoName,
       );
       if (startListener) {
         _listenToUserDoc();
@@ -1502,10 +1574,13 @@ class AppState extends ChangeNotifier {
     _isOpeningBox = false;
     authRepository.signOut(); // Firebase Auth 세션 종료
     phoneVerified = false;
+    pubgPlatform = PubgPlatform.steam;
     steamId = null;
     steamName = null;
     steamAvatarUrl = null;
     steamProfile = null;
+    kakaoId = null;
+    kakaoName = null;
     ownershipVerified = false;
     playtimeCrossChecked = false;
     firstMatchCrossChecked = false;

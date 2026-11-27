@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../models/models.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
@@ -26,7 +27,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         ? 0
         : !s.phoneVerified
             ? 1
-            : s.steamId == null
+            : !s.isPlatformLinked
                 ? 2
                 : 3;
 
@@ -58,7 +59,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   child: switch (step) {
                     0 => _Intro(onStart: () => setState(() => _step = 1)),
                     1 => const _PhoneStep(),
-                    2 => const _SteamStep(),
+                    2 => const _PlatformAuthStep(),
                     _ => const _PubgStep(),
                   },
                 ),
@@ -152,7 +153,7 @@ class _StepIndicator extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const labels = ['본인인증', '스팀 로그인', 'PUBG 연결'];
+    const labels = ['본인인증', '플랫폼 연결', 'PUBG 연결'];
     const colors = [AppColors.coral, AppColors.blue, AppColors.orange];
     return Row(
       children: List.generate(3, (i) {
@@ -497,15 +498,16 @@ class _PhoneStepState extends State<_PhoneStep> {
   }
 }
 
-// ── 2. 스팀 로그인 ──
-class _SteamStep extends StatefulWidget {
-  const _SteamStep();
+// ── 2. 플랫폼 선택 & 계정 연결 (Steam / 카카오 배틀그라운드) ──
+class _PlatformAuthStep extends StatefulWidget {
+  const _PlatformAuthStep();
 
   @override
-  State<_SteamStep> createState() => _SteamStepState();
+  State<_PlatformAuthStep> createState() => _PlatformAuthStepState();
 }
 
-class _SteamStepState extends State<_SteamStep> {
+class _PlatformAuthStepState extends State<_PlatformAuthStep> {
+  PubgPlatform _selected = PubgPlatform.steam;
   bool _loading = false;
 
   @override
@@ -514,7 +516,7 @@ class _SteamStepState extends State<_SteamStep> {
     super.dispose();
   }
 
-  Future<void> _login() async {
+  Future<void> _loginSteam() async {
     setState(() => _loading = true);
     try {
       final profile = await SteamAuthHelper.startLogin(context);
@@ -532,6 +534,21 @@ class _SteamStepState extends State<_SteamStep> {
     }
   }
 
+  Future<void> _loginKakao() async {
+    setState(() => _loading = true);
+    try {
+      await AppScope.read(context).linkKakaoAccount();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('카카오 계정 연결 오류: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
   void _cancel() {
     SteamAuthHelper.cancelLogin();
     if (mounted) setState(() => _loading = false);
@@ -539,80 +556,221 @@ class _SteamStepState extends State<_SteamStep> {
 
   @override
   Widget build(BuildContext context) {
+    final isKakao = _selected == PubgPlatform.kakao;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SizedBox(height: 32),
-        const Text('스팀 계정 연결',
+        const SizedBox(height: 24),
+        const Text('배그 플랫폼 선택',
             style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900)),
         const SizedBox(height: 8),
         const Text(
-          '하나의 스팀 계정은 하나의 PlayCash ID에만 연결할 수 있어요.\n비밀번호는 PlayCash에 저장되지 않습니다.',
-          style: TextStyle(color: AppColors.textSecondary, height: 1.5),
+          '플레이하시는 배틀그라운드 플랫폼을 선택해 계정을 연결해주세요.\n전적 서버(Steam / Kakao)가 분리되어 있어 정확한 선택이 필요합니다.',
+          style: TextStyle(color: AppColors.textSecondary, height: 1.5, fontSize: 13),
+        ),
+        const SizedBox(height: 20),
+        Row(
+          children: [
+            Expanded(
+              child: _PlatformOptionCard(
+                title: 'Steam',
+                subtitle: '스팀 배틀그라운드',
+                icon: Icons.videogame_asset,
+                accentColor: AppColors.blue,
+                selected: !isKakao,
+                onTap: _loading ? null : () => setState(() => _selected = PubgPlatform.steam),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _PlatformOptionCard(
+                title: 'Kakao',
+                subtitle: '카카오 배틀그라운드',
+                icon: Icons.chat_bubble_rounded,
+                accentColor: const Color(0xFFFEE500),
+                selected: isKakao,
+                onTap: _loading ? null : () => setState(() => _selected = PubgPlatform.kakao),
+              ),
+            ),
+          ],
         ),
         const Spacer(),
         Center(
           child: Container(
-            width: 120,
-            height: 120,
+            width: 104,
+            height: 104,
             decoration: BoxDecoration(
-              color: const Color(0xFF1B2838),
+              color: isKakao ? const Color(0xFFFEE500) : const Color(0xFF1B2838),
               shape: BoxShape.circle,
               boxShadow: [
                 BoxShadow(
-                  color: AppColors.blue.withValues(alpha: 0.25),
+                  color: (isKakao ? const Color(0xFFFEE500) : AppColors.blue)
+                      .withValues(alpha: 0.25),
                   blurRadius: 20,
                   spreadRadius: 4,
                 ),
               ],
-              border: Border.all(color: const Color(0xFF2A475E), width: 2),
+              border: Border.all(
+                color: isKakao ? const Color(0xFFE5CC00) : const Color(0xFF2A475E),
+                width: 2,
+              ),
             ),
-            child: const Icon(Icons.videogame_asset, size: 60, color: AppColors.blue),
+            child: Icon(
+              isKakao ? Icons.chat_bubble_rounded : Icons.videogame_asset,
+              size: 50,
+              color: isKakao ? const Color(0xFF191919) : AppColors.blue,
+            ),
           ),
         ),
-        const SizedBox(height: 16),
-        const Center(
+        const SizedBox(height: 14),
+        Center(
           child: Text(
-            'Steam OpenID 2.0 공식 보안 인증',
-            style: TextStyle(fontSize: 13, color: AppColors.textSecondary, fontWeight: FontWeight.w600),
+            isKakao
+                ? '카카오 계정은 다음 단계에서 캐주얼 모드 매치로 소유권을 인증합니다'
+                : 'Steam OpenID 2.0 공식 보안 인증',
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 12.5,
+              color: AppColors.textSecondary,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
         const Spacer(),
-        FilledButton.icon(
-          style: FilledButton.styleFrom(
-            backgroundColor: const Color(0xFF1B2838),
-            padding: const EdgeInsets.symmetric(vertical: 16),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-              side: const BorderSide(color: Color(0xFF2A475E), width: 1.5),
+        if (!isKakao) ...[
+          FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFF1B2838),
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+                side: const BorderSide(color: Color(0xFF2A475E), width: 1.5),
+              ),
+            ),
+            onPressed: _loginSteam,
+            icon: _loading
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                  )
+                : const Icon(Icons.login, color: Colors.white),
+            label: Text(
+              _loading ? '스팀 로그인 진행 중... (다시 열기)' : 'Steam으로 로그인',
+              style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700),
             ),
           ),
-          onPressed: _login,
-          icon: _loading
-              ? const SizedBox(
-                  width: 18, height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-              : const Icon(Icons.login, color: Colors.white),
-          label: Text(
-              _loading ? '스팀 로그인 진행 중... (다시 열기)' : 'Steam으로 로그인',
-              style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700)),
-        ),
-        if (_loading)
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: TextButton(
-              onPressed: _cancel,
-              child: const Text('로그인 대기 취소',
-                  style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+          if (_loading)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: TextButton(
+                onPressed: _cancel,
+                child: const Text('로그인 대기 취소',
+                    style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+              ),
+            )
+          else ...[
+            const SizedBox(height: 8),
+            const Text('버튼을 누르면 스팀 공식 로그인 화면으로 바로 이동합니다.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 11, color: AppColors.textSecondary)),
+          ],
+        ] else ...[
+          FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFFEE500),
+              foregroundColor: const Color(0xFF191919),
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
             ),
-          )
-        else ...[
+            onPressed: _loading ? null : _loginKakao,
+            icon: _loading
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Color(0xFF191919),
+                    ),
+                  )
+                : const Icon(Icons.chat_bubble_rounded, color: Color(0xFF191919)),
+            label: Text(
+              _loading ? '카카오 계정 연결 중...' : '카카오 계정으로 계속하기',
+              style: const TextStyle(
+                color: Color(0xFF191919),
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
           const SizedBox(height: 8),
-          const Text('버튼을 누르면 스팀 공식 로그인 화면으로 바로 이동합니다.',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 11, color: AppColors.textSecondary)),
+          const Text(
+            '카카오 배그 서버(kakao) 전적 기준으로 보상이 적립됩니다.',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+          ),
         ],
       ],
+    );
+  }
+}
+
+class _PlatformOptionCard extends StatelessWidget {
+  const _PlatformOptionCard({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.accentColor,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final Color accentColor;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+        decoration: BoxDecoration(
+          color: selected ? accentColor.withValues(alpha: 0.14) : AppColors.surfaceHigh,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: selected ? accentColor : AppColors.border,
+            width: selected ? 1.8 : 1,
+          ),
+        ),
+        child: Column(
+          children: [
+            Icon(icon, color: selected ? accentColor : AppColors.textSecondary, size: 26),
+            const SizedBox(height: 6),
+            Text(
+              title,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+                color: selected ? AppColors.textPrimary : AppColors.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              subtitle,
+              style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -669,10 +827,12 @@ class _PubgStepState extends State<_PubgStep> {
             style: TextStyle(color: AppColors.textSecondary)),
         const SizedBox(height: 20),
         AccentCard(
-          color: AppColors.blue,
+          color: s.pubgPlatform == PubgPlatform.kakao
+              ? const Color(0xFFFEE500)
+              : AppColors.blue,
           child: Row(
             children: [
-              if (s.steamAvatarUrl != null)
+              if (s.pubgPlatform == PubgPlatform.steam && s.steamAvatarUrl != null)
                 Padding(
                   padding: const EdgeInsets.only(right: 10),
                   child: ClipRRect(
@@ -686,20 +846,39 @@ class _PubgStepState extends State<_PubgStep> {
                   ),
                 )
               else
-                const Padding(
-                  padding: EdgeInsets.only(right: 10),
-                  child: Icon(Icons.check_circle, color: AppColors.teal),
+                Padding(
+                  padding: const EdgeInsets.only(right: 10),
+                  child: Icon(
+                    s.pubgPlatform == PubgPlatform.kakao
+                        ? Icons.chat_bubble_rounded
+                        : Icons.check_circle,
+                    color: s.pubgPlatform == PubgPlatform.kakao
+                        ? const Color(0xFFFEE500)
+                        : AppColors.teal,
+                  ),
                 ),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Steam 연결됨 · ${s.steamName ?? "Steam User"}',
-                        style: const TextStyle(fontWeight: FontWeight.w700)),
-                    Text('SteamID ${s.steamId}',
-                        style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                    Text(
+                      s.pubgPlatform == PubgPlatform.kakao
+                          ? '카카오 배그 연결됨 · ${s.kakaoName ?? "카카오 플레이어"}'
+                          : 'Steam 연결됨 · ${s.steamName ?? "Steam User"}',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    Text(
+                      s.pubgPlatform == PubgPlatform.kakao
+                          ? 'Kakao 서버 · ${s.kakaoId}'
+                          : 'SteamID ${s.steamId}',
+                      style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                    ),
                   ],
                 ),
+              ),
+              TextButton(
+                onPressed: _loading ? null : () => s.resetPlatformSelection(),
+                child: const Text('변경', style: TextStyle(fontSize: 12)),
               ),
             ],
           ),

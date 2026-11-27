@@ -2,6 +2,18 @@ import 'package:flutter/material.dart';
 
 import '../utils/format.dart';
 
+enum PubgPlatform {
+  steam('steam', 'Steam'),
+  kakao('kakao', '카카오 배틀그라운드');
+
+  const PubgPlatform(this.shard, this.label);
+  final String shard;
+  final String label;
+
+  static PubgPlatform fromShard(String? value) =>
+      value == 'kakao' ? PubgPlatform.kakao : PubgPlatform.steam;
+}
+
 enum RewardSource { box, golden, ad, attendance, roulette, exchange, party, system }
 
 class RewardLog {
