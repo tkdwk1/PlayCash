@@ -5,6 +5,9 @@ import 'firebase_options.dart';
 import 'repositories/repositories.dart';
 import 'screens/main_shell.dart';
 import 'screens/onboarding_screen.dart';
+import 'services/app_check_service.dart';
+import 'services/fcm_service.dart';
+import 'services/remote_config_service.dart';
 import 'state/app_state.dart';
 import 'theme/app_theme.dart';
 
@@ -14,6 +17,11 @@ void main() async {
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,
     );
+    await Future.wait([
+      AppCheckService.init(),     // P1-12: App Check 무결성 검증
+      RemoteConfigService.init(), // P1-10: 이코노미 파라미터 원격 동기화
+      FcmService.init(),          // P1-11: FCM 푸시 토큰 & 알림 수신
+    ]);
   } catch (e) {
     debugPrint('Firebase initialization: $e');
   }

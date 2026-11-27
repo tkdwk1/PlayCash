@@ -1,5 +1,5 @@
 // ===============================================================
-// PlayCash Firestore Security Rules — Prototype (P1-12 단계에서 강화 예정)
+// PlayCash Firestore Security Rules (P1-12 Hardened)
 //
 // Assumed Data Model
 // ===============================================================
@@ -165,14 +165,25 @@ service cloud.firestore {
       return pointsOk && boxesOk && goldenOk && ownershipOk && statsOk;
     }
 
+    // 클라이언트가 허용된 타입/범위의 필드만 작성하도록 검증 (P1-12)
+    function hasValidClientFields(data) {
+      let platformOk = !('pubgPlatform' in data)
+          || data.pubgPlatform in ['steam', 'kakao'];
+      let pubgNameOk = !('pubgName' in data)
+          || (data.pubgName is string && data.pubgName.size() >= 2 && data.pubgName.size() <= 32);
+      let fcmOk = !('fcmToken' in data)
+          || (data.fcmToken is string && data.fcmToken.size() <= 512);
+      return platformOk && pubgNameOk && fcmOk;
+    }
+
     /// users 문서 생성 유효성 검증 (초기 등록 시 서버 전용 필드는 없거나 0/false여야 함)
     function isValidUserCreate() {
       let data = request.resource.data;
-      return hasNoIllegalServerFields(data);
+      return hasNoIllegalServerFields(data) && hasValidClientFields(data);
     }
 
     /// users 문서 업데이트 유효성 검증
-    /// (클라이언트가 서버 전용 보상/인증 필드를 임의 조작하지 못하도록 차단)
+    /// (클라이언트가 서버 전용 보상/인증 필드를 임의 조작하지 못하도록 차단 + 필드 스키마 검증)
     function isValidUserUpdate() {
       let data = request.resource.data.diff(resource.data);
       let changedKeys = data.affectedKeys();
@@ -181,9 +192,11 @@ service cloud.firestore {
         'currentBoxes',
         'currentGoldenBoxes',
         'ownershipVerified',
+        'verifiedAt',
         'dailyStats',
       ].toSet();
-      return !changedKeys.hasAny(forbiddenKeys);
+      return !changedKeys.hasAny(forbiddenKeys)
+          && hasValidClientFields(request.resource.data);
     }
   }
 }

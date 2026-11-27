@@ -11,6 +11,7 @@ import '../models/models.dart';
 import '../models/steam_profile.dart';
 import '../repositories/repositories.dart';
 import '../services/box_reward_service.dart';
+import '../services/fcm_service.dart';
 import '../utils/party_match.dart';
 import '../utils/reset_cycle.dart';
 
@@ -659,6 +660,7 @@ class AppState extends ChangeNotifier {
       } catch (_) {}
     }
     if (uid == null) return;
+    unawaited(FcmService.syncToken());
     try {
       _userDocSub?.cancel();
       _userDocSub = FirebaseFirestore.instance

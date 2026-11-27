@@ -25,6 +25,35 @@ function getPubgBaseUrl(platform) {
   return `https://api.pubg.com/shards/${shard}`;
 }
 
+/**
+ * P1-11: 안전한 FCM 푸시 발송 (유효하지 않은 토큰이면 user 문서에서 정리)
+ */
+async function sendPushSafe(userRef, token, { title, body, data = {} }) {
+  if (!token) return;
+  try {
+    await admin.messaging().send({
+      token,
+      notification: { title, body },
+      data,
+      android: {
+        priority: "high",
+        notification: { channelId: "playcash_rewards" },
+      },
+    });
+  } catch (err) {
+    const code = err?.errorInfo?.code || err?.code || "";
+    logger.warn(`FCM 발송 실패 (${code}):`, err.message);
+    if (
+      code === "messaging/registration-token-not-registered" ||
+      code === "messaging/invalid-registration-token"
+    ) {
+      await userRef.update({
+        fcmToken: admin.firestore.FieldValue.delete(),
+      }).catch(() => {});
+    }
+  }
+}
+
 // API 키 로드 (환경변수 또는 Secret)
 function getApiKeys() {
   const steamKey = process.env.STEAM_API_KEY || "C05F92A438938A9C4BAD302127319A0A";
@@ -305,13 +334,13 @@ exports.syncPubgMatchesWorker = onSchedule(
         const dailyRef = db.collection("users").doc(user.uid).collection("daily_missions").doc(dailyKey);
         const weeklyRef = db.collection("users").doc(user.uid).collection("weekly_missions").doc(weeklyKey);
 
-        await db.runTransaction(async (t) => {
+        const txResult = await db.runTransaction(async (t) => {
           const [userSnap, dailySnap, weeklySnap] = await Promise.all([
             t.get(userRef),
             t.get(dailyRef),
             t.get(weeklyRef),
           ]);
-          if (!userSnap.exists) return;
+          if (!userSnap.exists) return null;
 
           const userData = userSnap.data();
           let verifiedPromoted = false;
@@ -417,6 +446,7 @@ exports.syncPubgMatchesWorker = onSchedule(
           t.set(matchDocRef, {
             uid: user.uid,
             matchId: latestMatchId,
+            pubgPlatform: p._shard,
             pubgName: user.pubgName,
             gameMode,
             timeSurvivedSec,
@@ -432,7 +462,35 @@ exports.syncPubgMatchesWorker = onSchedule(
           // 미션 문서 저장
           t.set(dailyRef, dailyData, { merge: true });
           t.set(weeklyRef, weeklyData, { merge: true });
+
+          return {
+            verifiedPromoted,
+            boxesToGrant,
+            fcmToken: userData.fcmToken || null,
+          };
         });
+
+        // 7. P1-11: FCM 푸시 알림 발송 (트랜잭션 커밋 이후)
+        if (txResult && txResult.fcmToken) {
+          if (txResult.verifiedPromoted) {
+            await sendPushSafe(userRef, txResult.fcmToken, {
+              title: "본인 계정 인증 완료!",
+              body: "캐주얼 5분 인증이 완료되어 가입 축하 +30P가 지급되었습니다.",
+              data: { type: "VERIFIED_PROMOTED", matchId: latestMatchId },
+            });
+          }
+          if (txResult.boxesToGrant > 0) {
+            await sendPushSafe(userRef, txResult.fcmToken, {
+              title: "생존 보상 상자 도착!",
+              body: `${timeSurvivedMin}분 생존 매치로 상자 +${txResult.boxesToGrant}개를 받았어요.`,
+              data: {
+                type: "MATCH_REWARD",
+                matchId: latestMatchId,
+                boxes: String(txResult.boxesToGrant),
+              },
+            });
+          }
+        }
       }
     } catch (err) {
       logger.error("동기화 워커 에러:", err.message, err.stack);

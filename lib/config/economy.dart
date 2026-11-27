@@ -19,6 +19,58 @@
 class Economy {
   Economy._();
 
+  // ── P1-10: Remote Config 런타임 오버라이드 값 (초기값 = 아래 기본 상수) ──
+  static int runtimeDailyBoxCap = dailyBoxCap;
+  static int runtimeMinutesPerBox = minutesPerBox;
+  static int runtimeNormalBoxMin = normalBoxMin;
+  static int runtimeNormalBoxMax = normalBoxMax;
+  static double runtimeGoldenDropRate = goldenDropRate;
+  static int runtimeGoldenBoxMin = goldenBoxMin;
+  static int runtimeGoldenBoxMax = goldenBoxMax;
+  static double runtimePopupAdChance = popupAdChance;
+  static double runtimeAdOfferChance = adOfferChance;
+  static int runtimeAdOfferReward = adOfferReward;
+  static int runtimePartyBoosterMultiplier = partyBoosterMultiplier;
+
+  /// Firebase Remote Config에서 받아온 유효한 이코노미 파라미터를 반영
+  static void applyRemoteOverrides({
+    int? dailyBoxCap,
+    int? minutesPerBox,
+    int? normalBoxMin,
+    int? normalBoxMax,
+    double? goldenDropRate,
+    int? goldenBoxMin,
+    int? goldenBoxMax,
+    double? popupAdChance,
+    double? adOfferChance,
+    int? adOfferReward,
+    int? partyBoosterMultiplier,
+  }) {
+    if (dailyBoxCap != null && dailyBoxCap > 0) runtimeDailyBoxCap = dailyBoxCap;
+    if (minutesPerBox != null && minutesPerBox > 0) runtimeMinutesPerBox = minutesPerBox;
+    if (normalBoxMin != null && normalBoxMin > 0) runtimeNormalBoxMin = normalBoxMin;
+    if (normalBoxMax != null && normalBoxMax >= runtimeNormalBoxMin) {
+      runtimeNormalBoxMax = normalBoxMax;
+    }
+    if (goldenDropRate != null && goldenDropRate >= 0 && goldenDropRate <= 1) {
+      runtimeGoldenDropRate = goldenDropRate;
+    }
+    if (goldenBoxMin != null && goldenBoxMin > 0) runtimeGoldenBoxMin = goldenBoxMin;
+    if (goldenBoxMax != null && goldenBoxMax >= runtimeGoldenBoxMin) {
+      runtimeGoldenBoxMax = goldenBoxMax;
+    }
+    if (popupAdChance != null && popupAdChance >= 0 && popupAdChance <= 1) {
+      runtimePopupAdChance = popupAdChance;
+    }
+    if (adOfferChance != null && adOfferChance >= 0 && adOfferChance <= 1) {
+      runtimeAdOfferChance = adOfferChance;
+    }
+    if (adOfferReward != null && adOfferReward >= 0) runtimeAdOfferReward = adOfferReward;
+    if (partyBoosterMultiplier != null && partyBoosterMultiplier >= 1) {
+      runtimePartyBoosterMultiplier = partyBoosterMultiplier;
+    }
+  }
+
   // ── 3.1 일일 획득 리워드 ──
   /// 매치 생존 5분당 받는 시간 보상 상자의 일일 최대 한도
   static const int dailyBoxCap = 20;
