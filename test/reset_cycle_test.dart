@@ -243,6 +243,32 @@ void main() {
       expect(s.isPlaying, isTrue);
     });
 
+    test('스팀과 카카오 파티 모집은 플랫폼별로 완전히 분리된다', () {
+      s.debugSkipOnboarding(verified: true);
+      expect(s.pubgPlatform, PubgPlatform.steam);
+
+      // 스팀 유저는 카카오 파티에 참가 요청 불가
+      final kakaoParty =
+          s.parties.firstWhere((p) => p.platform == PubgPlatform.kakao);
+      s.requestJoin(kakaoParty);
+      expect(kakaoParty.requested, isFalse);
+
+      // 스팀 유저가 만든 파티는 steam 플랫폼으로 생성됨
+      s.createParty(mode: '듀오', tags: ['#즐겜'], memo: '스팀 전용');
+      expect(s.joinedParty?.platform, PubgPlatform.steam);
+      s.leaveParty();
+
+      // 카카오 유저로 전환 시 스팀 파티에 참가 요청 불가 & 카카오 파티 생성
+      s.pubgPlatform = PubgPlatform.kakao;
+      final steamParty =
+          s.parties.firstWhere((p) => p.platform == PubgPlatform.steam);
+      s.requestJoin(steamParty);
+      expect(steamParty.requested, isFalse);
+
+      s.createParty(mode: '스쿼드', tags: ['#빡겜'], memo: '카카오 전용');
+      expect(s.joinedParty?.platform, PubgPlatform.kakao);
+    });
+
     test('데모 토글 도구로 인증/미인증 상태를 즉시 상호 전환할 수 있다', () {
       expect(s.ownershipVerified, isFalse);
       s.debugToggleOwnership();

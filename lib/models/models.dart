@@ -132,6 +132,7 @@ class PartyPost {
     required this.tags,
     required this.memo,
     required this.createdAt,
+    this.platform = PubgPlatform.steam,
     this.isMine = false,
     List<PlayerStats>? members,
   }) : members = members != null
@@ -146,6 +147,7 @@ class PartyPost {
   final List<String> tags;
   final String memo;
   final DateTime createdAt;
+  final PubgPlatform platform;
   final bool isMine;
   bool requested = false;
   final List<PlayerStats> members;

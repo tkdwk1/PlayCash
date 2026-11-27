@@ -25,7 +25,10 @@ class _PartyScreenState extends State<PartyScreen> {
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
+    final isKakao = s.pubgPlatform == PubgPlatform.kakao;
     final list = s.parties.where((p) {
+      // 0. 스팀/카카오 서버 완전 분리 (서로 다른 플랫폼 파티는 아예 미노출)
+      if (p.platform != s.pubgPlatform) return false;
       // 8. 파티 모집 마감(인원 충원 완료) 시 목록에서 제거하여 숨김 처리
       if (p.isFull) return false;
       if (_mode != '전체' && p.mode != _mode) return false;
@@ -40,7 +43,18 @@ class _PartyScreenState extends State<PartyScreen> {
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('파티 찾기')),
+      appBar: AppBar(
+        title: const Text('파티 찾기'),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: TagChip(
+              isKakao ? '카카오 서버' : 'Steam 서버',
+              color: isKakao ? const Color(0xFFFEE500) : AppColors.blue,
+            ),
+          ),
+        ],
+      ),
       floatingActionButton: s.joinedParty == null
           ? FloatingActionButton.extended(
               onPressed: () => _openCreate(context),

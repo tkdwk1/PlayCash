@@ -1302,7 +1302,7 @@ class AppState extends ChangeNotifier {
   // ════════════════════════════════════════
 
   void requestJoin(PartyPost post) {
-    if (!ownershipVerified) return; // 본인 계정 인증 전에는 파티 참여 불가
+    if (!ownershipVerified || post.platform != pubgPlatform) return; // 본인 인증 전 / 타 플랫폼 참가 불가
     post.requested = true;
     notifyListeners();
     // 모집자가 수락했다고 가정 (데모)
@@ -1336,6 +1336,7 @@ class AppState extends ChangeNotifier {
       tags: tags,
       memo: memo,
       createdAt: DateTime.now(),
+      platform: pubgPlatform,
       isMine: true,
       members: myStats != null ? [myStats!] : null,
     );

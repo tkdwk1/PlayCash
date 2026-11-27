@@ -4,7 +4,11 @@ import '../models/models.dart';
 /// P1-03 / P4-07 실시간 파티 매칭 레포지토리 인터페이스
 abstract class PartyRepository {
   /// 모집 중인 파티 목록 조회
-  Future<List<PartyPost>> getParties({String mode = '전체', Set<String>? tags});
+  Future<List<PartyPost>> getParties({
+    PubgPlatform platform = PubgPlatform.steam,
+    String mode = '전체',
+    Set<String>? tags,
+  });
 
   /// 새 파티 모집 등록
   Future<PartyPost> createParty({
@@ -12,6 +16,7 @@ abstract class PartyRepository {
     required String mode,
     required List<String> tags,
     required String memo,
+    PubgPlatform platform = PubgPlatform.steam,
   });
 
   /// 파티 참가 요청 전송
@@ -34,11 +39,13 @@ class MockPartyRepository implements PartyRepository {
 
   @override
   Future<List<PartyPost>> getParties({
+    PubgPlatform platform = PubgPlatform.steam,
     String mode = '전체',
     Set<String>? tags,
   }) async {
     await Future<void>.delayed(const Duration(milliseconds: 300));
     return _parties.where((p) {
+      if (p.platform != platform) return false;
       if (p.isFull) return false;
       if (mode != '전체' && p.mode != mode) return false;
       if (tags != null && tags.isNotEmpty && !p.tags.any(tags.contains)) {
@@ -54,6 +61,7 @@ class MockPartyRepository implements PartyRepository {
     required String mode,
     required List<String> tags,
     required String memo,
+    PubgPlatform platform = PubgPlatform.steam,
   }) async {
     await Future<void>.delayed(const Duration(milliseconds: 400));
     final post = PartyPost(
@@ -65,6 +73,7 @@ class MockPartyRepository implements PartyRepository {
       tags: tags,
       memo: memo,
       createdAt: DateTime.now(),
+      platform: platform,
       isMine: true,
       members: [leader],
     );

@@ -244,6 +244,7 @@ class MockData {
       ),
       PartyPost(
         id: 'p2',
+        platform: PubgPlatform.kakao,
         leader: const PlayerStats(
           nickname: '존버장인',
           tier: '골드 2',
@@ -309,6 +310,7 @@ class MockData {
       ),
       PartyPost(
         id: 'p4',
+        platform: PubgPlatform.kakao,
         leader: const PlayerStats(
           nickname: 'Miramar_Bus',
           tier: '마스터 1',
@@ -385,6 +387,7 @@ class MockData {
       ),
       PartyPost(
         id: 'p6',
+        platform: PubgPlatform.kakao,
         leader: const PlayerStats(
           nickname: 'Kar98_OneShot',
           tier: '다이아몬드 4',
@@ -421,6 +424,7 @@ class MockData {
       ),
       PartyPost(
         id: 'p8',
+        platform: PubgPlatform.kakao,
         leader: const PlayerStats(
           nickname: '퇴근후한판',
           tier: '골드 1',
@@ -486,6 +490,7 @@ class MockData {
       ),
       PartyPost(
         id: 'p10',
+        platform: PubgPlatform.kakao,
         leader: const PlayerStats(
           nickname: '배린이구출대',
           tier: '다이아몬드 2',
@@ -542,6 +547,7 @@ class MockData {
       ),
       PartyPost(
         id: 'p12',
+        platform: PubgPlatform.kakao,
         leader: const PlayerStats(
           nickname: 'M416_FullParts',
           tier: '플래티넘 1',
