@@ -1269,3 +1269,63 @@ exports.syncDemoState = onCall(
     });
   }
 );
+
+/**
+ * P2-12: 회원 탈퇴 (스토어 필수 정책) Callable Cloud Function
+ * - 유저 Firestore 문서 및 서브컬렉션(ledger, daily_missions) 영구 삭제
+ * - user_missions/{uid} 삭제
+ * - Firebase Auth 계정 삭제
+ */
+exports.deleteAccount = onCall(
+  {
+    region: "us-central1",
+    cors: true,
+  },
+  async (request) => {
+    const uid = request.auth?.uid;
+    if (!uid) {
+      throw new HttpsError("unauthenticated", "인증되지 않은 유저입니다.");
+    }
+    logger.info(`[deleteAccount] 유저 탈퇴 처리 시작: ${uid}`);
+
+    try {
+      // 1. 유저 서브컬렉션(ledger, daily_missions) 문서 삭제
+      const subcollections = ["ledger", "daily_missions"];
+      for (const sub of subcollections) {
+        const snap = await db.collection("users").doc(uid).collection(sub).get();
+        if (!snap.empty) {
+          const batch = db.batch();
+          snap.docs.forEach((doc) => batch.delete(doc.ref));
+          await batch.commit();
+        }
+      }
+
+      // 2. user_missions/{uid} 컬렉션 삭제
+      const dailySnap = await db.collection("user_missions").doc(uid).collection("daily").get();
+      const weeklySnap = await db.collection("user_missions").doc(uid).collection("weekly").get();
+      if (!dailySnap.empty || !weeklySnap.empty) {
+        const batchMissions = db.batch();
+        dailySnap.docs.forEach((doc) => batchMissions.delete(doc.ref));
+        weeklySnap.docs.forEach((doc) => batchMissions.delete(doc.ref));
+        batchMissions.delete(db.collection("user_missions").doc(uid));
+        await batchMissions.commit();
+      }
+
+      // 3. users/{uid} 메인 문서 삭제
+      await db.collection("users").doc(uid).delete();
+
+      // 4. Firebase Auth 유저 삭제
+      try {
+        await admin.auth().deleteUser(uid);
+      } catch (authErr) {
+        logger.warn(`[deleteAccount] Auth 유저 삭제 경고 (${uid}):`, authErr.message);
+      }
+
+      logger.info(`[deleteAccount] 유저 탈퇴 처리 완료: ${uid}`);
+      return { success: true, message: "회원 탈퇴 및 모든 데이터가 안전하게 삭제되었습니다." };
+    } catch (err) {
+      logger.error(`[deleteAccount] 탈퇴 처리 실패 (${uid}):`, err);
+      throw new HttpsError("internal", "회원 탈퇴 처리 중 오류가 발생했습니다: " + err.message);
+    }
+  }
+);

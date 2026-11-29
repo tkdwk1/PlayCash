@@ -1602,6 +1602,65 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 회원 탈퇴 (스토어 필수 정책 P2-12)
+  /// - Firebase Auth 및 Firestore 유저 데이터/서브컬렉션 영구 삭제
+  /// - 보유 포인트, 상자, 전적 데이터 및 로컬 영구 세션 완전 파기
+  /// - 온보딩 화면으로 즉시 전환
+  Future<void> deleteAccount() async {
+    _userDocSub?.cancel();
+    _userDocSub = null;
+    _didInitialInventorySync = false;
+    _isOpeningBox = false;
+
+    // 1. Firebase Auth 및 Firestore 데이터 삭제
+    try {
+      await authRepository.deleteAccount();
+    } catch (_) {}
+
+    // 2. 인메모리 유저 계정 및 플랫폼 식별값 초기화
+    phoneVerified = false;
+    pubgPlatform = PubgPlatform.steam;
+    steamId = null;
+    steamName = null;
+    steamAvatarUrl = null;
+    steamProfile = null;
+    kakaoId = null;
+    kakaoName = null;
+    ownershipVerified = false;
+    playtimeCrossChecked = false;
+    firstMatchCrossChecked = false;
+    userName = null;
+    phone = null;
+    pubgNickname = null;
+    myStats = null;
+    casualVerificationStartedAt = null;
+    partyPreferences = const PartyPreferences();
+
+    // 3. 재화·상자·룰렛·만료 큐 완전 파기
+    points = 0;
+    todayBoxesEarned = 0;
+    todayMissionBoxesEarned = 0;
+    weekMissionBoxesEarned = 0;
+    openedCount = 0;
+    popupAdsShown = 0;
+    attendanceStreak = 0;
+    rouletteTickets = 0;
+    lastAttendance = null;
+    _normalBoxExpiries.clear();
+    _goldenBoxExpiries.clear();
+    logs.clear();
+    dailyMissions = MockData.dailyMissions();
+    weeklyMissions = MockData.weeklyMissions();
+
+    // 4. 로컬 영구 저장소 SharedPreferences 완전 파기
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.clear();
+    } catch (_) {}
+
+    notifyListeners();
+  }
+
   void _log(String title, int pts, RewardSource src) {
     points += pts;
     _logOnly(title, pts, src);

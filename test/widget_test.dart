@@ -189,4 +189,63 @@ void main() {
 
     expect(find.text('확인 완료'), findsNothing);
   });
+
+  testWidgets('P2-12 회원 탈퇴 팝업이 뜨고 탈퇴 시 모든 데이터와 세션이 초기화된다', (tester) async {
+    final state = AppState();
+    state.debugSkipOnboarding();
+    state.debugAddBoxes(5);
+    state.debugAddPoints(1000);
+    expect(state.onboarded, isTrue);
+    expect(state.points, 1000);
+    expect(state.normalBoxes, 5);
+
+    await tester.pumpWidget(
+      AppScope(
+        state: state,
+        child: const MaterialApp(
+          home: ProfileScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 아래로 스크롤하여 계정 관리 섹션 노출
+    await tester.scrollUntilVisible(
+      find.text('계정 관리 (P2-12)'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('회원 탈퇴'), findsOneWidget);
+
+    // 회원 탈퇴 버튼 클릭
+    await tester.tap(find.text('회원 탈퇴'));
+    await tester.pumpAndSettle();
+
+    // 탈퇴 경고 다이얼로그 확인
+    expect(find.text('정말 탈퇴하시겠습니까?'), findsOneWidget);
+    expect(find.textContaining('보유 포인트: 1,000 P'), findsOneWidget);
+    expect(find.text('영구 탈퇴하기'), findsOneWidget);
+
+    // 취소 클릭 테스트
+    await tester.tap(find.text('취소'));
+    await tester.pumpAndSettle();
+    expect(find.text('정말 탈퇴하시겠습니까?'), findsNothing);
+    expect(state.onboarded, isTrue);
+
+    // 다시 열어서 영구 탈퇴 실행
+    await tester.tap(find.text('회원 탈퇴'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('영구 탈퇴하기'));
+    await tester.pumpAndSettle();
+
+    // 상태 완전 초기화 검증
+    expect(state.onboarded, isFalse);
+    expect(state.phoneVerified, isFalse);
+    expect(state.pubgNickname, isNull);
+    expect(state.points, 0);
+    expect(state.normalBoxes, 0);
+    expect(state.goldenBoxes, 0);
+  });
 }

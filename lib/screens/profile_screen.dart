@@ -160,6 +160,29 @@ class ProfileScreen extends StatelessWidget {
               ],
             ),
           ),
+          const SectionTitle('계정 관리 (P2-12)'),
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.logout, color: AppColors.textSecondary),
+                  title: const Text('로그아웃', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+                  subtitle: const Text('현재 기기에서 세션을 종료하고 가입 화면으로 이동', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                  trailing: const Icon(Icons.chevron_right, color: AppColors.textSecondary),
+                  onTap: () => _confirmLogout(context, s),
+                ),
+                const Divider(height: 1, indent: 16, endIndent: 16, color: Colors.white10),
+                ListTile(
+                  leading: const Icon(Icons.person_remove_outlined, color: Colors.redAccent),
+                  title: const Text('회원 탈퇴', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: Colors.redAccent)),
+                  subtitle: const Text('계정 및 모든 적립 포인트·상자·전적 영구 삭제 (복구 불가)', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                  trailing: const Icon(Icons.chevron_right, color: Colors.redAccent),
+                  onTap: () => _confirmDeleteAccount(context, s),
+                ),
+              ],
+            ),
+          ),
           const SectionTitle('데모 도구'),
           Wrap(
             spacing: 8,
@@ -304,6 +327,108 @@ class ProfileScreen extends StatelessWidget {
           ],
         ),
       );
+    }
+  }
+
+  /// 로그아웃 확인 팝업
+  static Future<void> _confirmLogout(BuildContext context, AppState s) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: const Text('로그아웃'),
+        content: const Text(
+          '현재 기기에서 로그아웃하시겠습니까?\n온보딩 첫 화면으로 이동합니다.',
+          style: TextStyle(height: 1.5, fontSize: 13.5),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('취소', style: TextStyle(color: AppColors.textSecondary)),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('로그아웃'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true && context.mounted) {
+      showSnack(context, '로그아웃되었습니다.');
+      await s.debugLogout();
+    }
+  }
+
+  /// 회원 탈퇴 확인 다이얼로그 (P2-12 스토어 필수 요건)
+  static Future<void> _confirmDeleteAccount(BuildContext context, AppState s) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: const Row(
+          children: [
+            Icon(Icons.warning_amber_rounded, color: Colors.redAccent),
+            SizedBox(width: 8),
+            Text('정말 탈퇴하시겠습니까?'),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.redAccent.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: Colors.redAccent.withValues(alpha: 0.3)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '• 보유 포인트: ${fmtNum(s.points)} P',
+                    style: const TextStyle(fontWeight: FontWeight.w700, color: Colors.white, fontSize: 13),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '• 보유 상자: 일반 ${s.normalBoxes}개 / 황금 ${s.goldenBoxes}개',
+                    style: const TextStyle(fontWeight: FontWeight.w700, color: Colors.white, fontSize: 13),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            const Text(
+              '⚠️ 탈퇴 시 유의사항:\n'
+              '1. 적립된 모든 포인트와 상자는 즉시 소멸되며 복구할 수 없습니다.\n'
+              '2. 배틀그라운드 연동 정보 및 전적 기록이 영구히 삭제됩니다.\n'
+              '3. 구글 플레이/앱스토어 정책에 따라 계정 정보가 즉시 완전 파기됩니다.',
+              style: TextStyle(fontSize: 12, height: 1.5, color: Color(0xFFD6DBE5)),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('취소', style: TextStyle(color: AppColors.textSecondary)),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Colors.redAccent,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('영구 탈퇴하기'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true && context.mounted) {
+      showSnack(context, '회원 탈퇴가 완료되었습니다. 이용해 주셔서 감사합니다.');
+      await s.deleteAccount();
     }
   }
 

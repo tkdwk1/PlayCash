@@ -421,9 +421,32 @@ class FirebaseAuthRepository implements AuthRepository {
     final u = _auth.currentUser;
     if (u != null) {
       try {
+        // 서브컬렉션(ledger, daily_missions) 정리
+        final ledgerDocs = await _firestore
+            .collection('users')
+            .doc(u.uid)
+            .collection('ledger')
+            .get();
+        for (final doc in ledgerDocs.docs) {
+          await doc.reference.delete();
+        }
+        final missionDocs = await _firestore
+            .collection('users')
+            .doc(u.uid)
+            .collection('daily_missions')
+            .get();
+        for (final doc in missionDocs.docs) {
+          await doc.reference.delete();
+        }
+      } catch (_) {}
+
+      try {
         await _firestore.collection('users').doc(u.uid).delete();
       } catch (_) {}
-      try { await u.delete(); } catch (_) {}
+
+      try {
+        await u.delete();
+      } catch (_) {}
     }
     _cachedUser = null;
   }
