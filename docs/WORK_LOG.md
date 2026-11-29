@@ -1,6 +1,6 @@
 # PlayCash(플레이캐시) 개발 및 기획 고도화 작업 기록 (WORK_LOG.md)
 
-> **최종 갱신일**: 2026-11-23
+> **최종 갱신일**: 2026-11-28
 > **개발 체제**: 2인 공동 개발 (**김태환 @tkdwk1** · **이동혁 @leedonghyeok**)
 > **목적**: 본 문서는 PlayCash(구 스팀캐시) 초기 기획서 검토부터 Flutter 모바일 프로토타입 구현, 로드맵 및 자동화 스크립트 구축, Steam 연동 기반 2단계 닉네임 검증 PoC, 목표 마진율(~15.8%) 기반 이코노미·미션·룰렛 밸런스 확정, UI/UX 고도화, 백엔드·법무 검토까지의 전 과정을 작업 시마다 누적 기록하는 문서입니다.
 
@@ -40,6 +40,10 @@
 | **Step 28**<br>*(2026-11-26)* | **상자 개봉 & 미션 보상 수령 딜레이 완전 제거 (0ms 낙관적 업데이트 & 병렬 비동기 개봉 연출)** | • **원인 분석**: ① 미션 수령 시 미국 중부(us-central1) Firebase Cloud Function 응답을 await할 때까지 화면이 멈춰있어 1~2초간 버튼 딜레이 발생 ② 상자 개봉 시 `openNormalBoxAsync()`의 서버 RTT/콜드스타트 대기가 끝난 뒤에야 개봉 팝업을 띄우고, 1400ms의 긴 애니메이션으로 체감 지연 누적<br>• **미션 보상 수령 즉각 반응 (Optimistic Update, `lib/state/app_state.dart`)**: `claimMissionAsync` 및 `claimAllMissionsAsync`에서 버튼 터치 즉시 `_grantMissionReward` 및 `notifyListeners()`를 실행하여 0.00ms만에 버튼이 \`수령완료\`로 바뀌고 상자 수가 올라가도록 개편. 서버 통신은 백그라운드에서 안전하게 진행되어 체감 딜레이 0초 달성<br>• **상자 개봉 0ms 즉시 다이얼로그 & 병렬 비동기 연출 (`lib/widgets/reward_dialogs.dart`)**: 버튼 클릭 시 서버 대기 없이 개봉 다이얼로그(`_BoxRevealDialog`)가 즉시 화면에 뜨며 상자 흔들림 애니메이션 시작. 애니메이션이 진행되는 350ms 동안 백그라운드에서 서버 통신이 병렬 완료되어 뚜껑이 열리는 타이밍에 자연스럽게 포인트가 연출되도록 개선. 애니메이션 속도도 1400ms → 800ms로 경쾌하게 단축<br>• **검증 및 동기화**: `flutter analyze` 0 issues, `flutter test` **31/31 통과**, `update` 및 `main` 브랜치 푸시 완료 |
 | **Step 29**<br>*(2026-11-26)* | **상자/황금상자 HTTP 400 및 Firestore 포인트 미적립 해결 · 선택형 광고 획득 팝업 추가 · 황금상자 데모 버튼 추가** | • **원인 규명 (HTTP 400 & `currentPoints` 불일치)**: ① 데모 도구(`상자 +5`, `미션 달성`, `게임 종료 감지`)는 클라이언트 메모리에만 상자를 추가하고 Firestore `users/{uid}`의 `currentBoxes`/`currentGoldenBoxes`는 `0`으로 유지됨 ② 따라서 `openBox`/`openGoldenBox` 호출 시 서버에서 `HTTP 400 (개봉 가능한 상자/황금상자가 없습니다)`를 반환하고, 클라이언트가 로컬 Fallback으로 빠지면서 Firestore `currentPoints`가 오르지 않음 ③ 반면 `claimAdBonus`는 선행 상자 수량 검증이 없어 단독 200 OK로 통과되어 선택형 광고 시청 시에만 `currentPoints`가 오르는 현상 발생<br>• **데모 서버 동기화 Callable (`syncDemoState`) 신설 및 클라우드 배포 (`functions/index.js`)**: `add_boxes`, `add_golden_boxes`, `add_points`, `complete_missions`, `complete_casual_verification`, `ensure_min_inventory` 액션을 지원하는 `syncDemoState`를 작성해 `playcash-app` (us-central1)에 정식 배포 완료(총 8개 Cloud Functions 가동)<br>• **클라이언트 직렬화 동기화 & 중복 방지 (`lib/state/app_state.dart`, `lib/services/box_reward_service.dart`)**: 직렬 큐(`_runSerializedServerCall`)로 데모 상자 추가 직후 즉시 개봉해도 순서 보장, 기존 로컬 미동기화 잔여 상자 최초 1회 자동 보정(`ensure_min_inventory`), `_listenToUserDoc()`의 `currentGoldenBoxes` 실시간 반영 및 서버 응답 `newPoints`와 `_logOnly()` 분리로 포인트·황금상자 2배 가산 잠재 버그까지 일괄 해결<br>• **선택형 보너스 광고 포인트 획득 팝업 (`lib/widgets/reward_dialogs.dart`)**: 광고 시청 완료 후 `+8 P` 획득 팝업(`_AdBonusRewardDialog`) 표시<br>• **데모 도구 황금상자 추가 버튼 (`lib/screens/profile_screen.dart`)**: `debugAddGoldenBoxes(1)` 및 `황금상자 +1` 버튼 추가<br>• **검증 및 동기화**: `test/box_reward_test.dart` 황금상자/광고 단위 테스트 보강 → `flutter analyze` 0 issues, `flutter test` **31/31 통과** |
 | **Step 30**<br>*(2026-11-26)* | **미션 리워드 상자 개봉 시 서버 원장 미기록 해결 및 `ledger`를 `users/{uid}/ledger` 유저별 서브컬렉션으로 구조 개편** | • **미션 리워드 상자 개봉 시 서버 원장 누락 원인 규명 및 해결 (`functions/index.js`, `lib/state/app_state.dart`)**: ① 데모 매치 완주(`endGame`)나 날짜 스킵 후 재달성 시 서버 미션 문서가 미완료/`claimed: true` 상태여서 `claimAllMissions`가 `totalBoxes: 0` 또는 404를 반환해 서버 `currentBoxes`가 오르지 않던 문제 해결 ② `syncDemoState`(`complete_missions`) 시 `claimed: false` 동시 초기화 및 `claim_demo_mission_boxes` 액션 신설 ③ `claimMissionAsync`/`claimAllMissionsAsync`에서 서버 미션 수령이 `null`/`0`일 경우 즉시 동일 직렬 큐 내에서 `claim_demo_mission_boxes`로 서버 상자 잔액과 원장을 강제 동기화해 데드락·누락 없이 후속 상자 개봉 시 100% 서버 원장 기록 보장 ④ `claimAllMissions` 및 `syncDemoState`의 Firestore 트랜잭션 Read-before-Write 순서 교정<br>• **`ledger` 컬렉션 구조 개선 (`users/{uid}/ledger/{ledgerId}`)**: 기존 루트 `/ledger` 컬렉션에 유저 구분 없이 평면 저장(복합 인덱스 미존재로 조회 실패 위험)하던 구조를 `users/{uid}/daily_missions`와 동일하게 **유저별 서브컬렉션 `/users/{uid}/ledger/{autoId}`** 로 일괄 이전(`functions/index.js`, `firestore.rules`, `lib/services/box_reward_service.dart`). 콘솔에서 유저별 거래·포인트 내역을 즉시 확인 가능하며 복합 인덱스 없이 실시간 정렬 조회 가능 (전체 집계 필요 시 `collectionGroup` 지원)<br>• **클라우드 재배포 및 검증**: `firestore.rules` 배포 완료, 8개 Cloud Functions 전체 업데이트 배포 완료, `flutter analyze` 0 issues, `flutter test` **31/31 통과** |
+| **Step 31**<br>*(2026-11-26)* | **미션 수령 스낵바 0ms 즉시 표시 & 상자 개봉 반응성 극대화** | • **미션 수령 피드백 0ms 즉시 노출 (`lib/screens/missions_screen.dart`)**: 서버 통신 응답 대기 없이 클릭 즉시 스낵바 알림을 즉각 노출하고 백그라운드로 처리(`unawaited`)하여 딜레이 제거<br>• **상자 개봉 연출 자연화 (`lib/state/app_state.dart`, `lib/widgets/reward_dialogs.dart`)**: Optimistic Local-First 적용 및 애니메이션 도중 멈춤 현상 제거, `syncDemoState`에 `sync_box_opened`/`sync_golden_box_opened` 추가 |
+| **Step 32**<br>*(2026-11-27)* | **스팀(Steam) / 카카오 배틀그라운드(Kakao) 플랫폼 선택 로그인 및 서버 샤드 분기 지원 (`005f2b9`)** | • **온보딩 플랫폼 선택 UI (`lib/screens/onboarding_screen.dart`)**: 가입 시 스팀 배틀그라운드 또는 카카오 배틀그라운드 선택 지원<br>• **PUBG API 서버 샤드 분기**: 스팀 계정(`steam`) 및 카카오 계정(`kakao`) 분기에 따라 매치 조회 샤드 구분 처리<br>• **상태 관리 및 Firestore 연동 (`lib/state/app_state.dart`, `lib/repositories/auth_repository.dart`)**: `platform` 필드 및 카카오 전용 식별 체계 추가 |
+| **Step 33**<br>*(2026-11-27)* | **스팀/카카오 플랫폼별 파티 모집 창 및 참가 완전 분리 (`81639ed`)** | • **플랫폼별 파티 분리 (`lib/screens/party_screen.dart`)**: 스팀 유저는 스팀 파티만, 카카오 유저는 카카오 파티만 조회/참가하도록 완전 분리하여 플랫폼 간 매칭 혼선 방지<br>• **단위 테스트 보강 (`test/reset_cycle_test.dart`)**: 스팀과 카카오 파티 모집 격리 검증 테스트 추가 |
+| **Step 34**<br>*(2026-11-28)* | **FCM 푸시 알림(`P1-11`), Remote Config(`P1-10`), App Check & 보안 규칙 강화(`P1-12`) 구현 및 배포 (`fabdbcd`)** | • **FCM 푸시 알림 서비스 (`lib/services/fcm_service.dart`)**: 신규 매치 보상 및 2단계 정식 인증 완료 푸시 알림 수신 및 토큰 등록 파이프라인 구축 (`P1-11`)<br>• **Remote Config 서비스 (`lib/config/economy.dart`, `lib/services/remote_config_service.dart`)**: 앱 재배포 없이 서버에서 실시간 이코노미 n값(상자 한도, 룰렛 가중치, 광고 보너스 등) 원격 조정 지원 (`P1-10`)<br>• **App Check & Firestore 보안 규칙 강화 (`lib/services/app_check_service.dart`, `firestore.rules`)**: 비인가 클라이언트의 비정상 접근 차단 및 위변조 방지 강화 (`P1-12`)<br>• **단위 테스트 추가 및 통과 (`test/remote_config_test.dart`)**: Remote Config 파라미터 로딩 및 이코노미 적용 테스트 추가 |
 
 ---
 
@@ -214,3 +218,21 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
    - `flutter analyze`: 경고/오류 0건 (`No issues found!`)
    - `flutter test`: 31개 단위 테스트 전체 통과 (`All tests passed!`)
    - Firebase Cloud Functions: `syncDemoState` (Node.js 22, us-central1) 배포 완료.
+
+### 2026-11-27: 스팀 & 카카오 배틀그라운드 멀티 플랫폼 지원 및 파티 분리
+1. **플랫폼 선택 및 서버 샤드 분기 (`onboarding_screen.dart`, `app_state.dart`, `auth_repository.dart`)**:
+   - 온보딩 가입 단계에서 스팀(Steam) 배그와 카카오(Kakao) 배그 중 유저가 사용하는 플랫폼을 직접 선택할 수 있도록 개편.
+   - PUBG API 호출 시 스팀 유저는 `steam` 샤드, 카카오 유저는 `kakao` 샤드로 분기하여 각 플랫폼의 전적 및 매치를 정확히 추적.
+2. **플랫폼별 파티 분리 (`party_screen.dart`)**:
+   - 스팀 유저와 카카오 유저는 인게임 매칭이 불가능하므로, 파티 모집 및 참가 시 본인의 플랫폼에 해당하는 파티만 조회/참가할 수 있도록 엄격히 격리.
+
+### 2026-11-28: FCM 푸시 알림(P1-11), Remote Config(P1-10), App Check·보안 규칙 강화(P1-12) 구현 및 배포
+1. **FCM 푸시 알림 연동 (`fcm_service.dart`, `functions/index.js`)**:
+   - 신규 매치 보상 지급 알림 및 2단계 캐주얼 모드 정식 인증 완료 시 유저 디바이스로 실시간 FCM 푸시 발송.
+2. **Firebase Remote Config 연동 (`remote_config_service.dart`, `economy.dart`)**:
+   - 앱 재배포 없이 클라우드에서 실시간으로 상자 일일 한도, 룰렛 보상 및 가중치, 광고 보너스 등 이코노미 n값을 동적으로 조정 가능하도록 구성.
+3. **App Check & Firestore 보안 규칙 강화 (`app_check_service.dart`, `firestore.rules`)**:
+   - App Check 활성화를 통한 비인가 클라이언트의 API 호출 차단 및 악의적 데이터 위변조 방지.
+4. **검증**:
+   - `flutter analyze`: 0 issues
+   - `flutter test`: 34개 단위 테스트 전체 통과 (Remote Config 및 분리 테스트 포함)
