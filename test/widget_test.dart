@@ -1,9 +1,11 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:playcash/config/economy.dart';
 import 'package:playcash/data/mock_data.dart';
 import 'package:playcash/main.dart';
 import 'package:playcash/models/models.dart';
 import 'package:playcash/models/steam_profile.dart';
+import 'package:playcash/screens/profile_screen.dart';
 import 'package:playcash/services/steam_service.dart';
 import 'package:playcash/state/app_state.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -138,5 +140,53 @@ void main() {
     expect(s.steamId, '76561198034201089');
     expect(s.steamName, 'ProPlayer_KR');
     expect(s.steamAvatarUrl, 'https://avatars.steamstatic.com/test.jpg');
+  });
+
+  testWidgets('P1-14 내 정보 화면에서 서비스 이용약관 및 개인정보 처리방침 바텀시트가 열린다', (tester) async {
+    final state = AppState();
+    state.debugSkipOnboarding();
+
+    await tester.pumpWidget(
+      AppScope(
+        state: state,
+        child: const MaterialApp(
+          home: ProfileScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 아래로 스크롤하여 약관 및 정책 섹션 노출
+    await tester.scrollUntilVisible(
+      find.text('약관 및 정책 (P1-14)'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+
+    // 약관 및 정책 섹션 확인
+    expect(find.text('약관 및 정책 (P1-14)'), findsOneWidget);
+    expect(find.text('서비스 이용약관'), findsOneWidget);
+    expect(find.text('개인정보 처리방침'), findsOneWidget);
+
+    // 서비스 이용약관 탭 클릭
+    await tester.tap(find.text('서비스 이용약관'));
+    await tester.pumpAndSettle();
+
+    // 약관 바텀시트 열림 확인
+    expect(find.text('확인 완료'), findsOneWidget);
+    expect(find.textContaining('제1조 (목적)'), findsOneWidget);
+
+    // 개인정보 처리방침 탭 전환 클릭
+    await tester.tap(find.widgetWithText(GestureDetector, '개인정보 처리방침').last);
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('1. 수집하는 개인정보 항목'), findsOneWidget);
+
+    // 바텀시트 닫기
+    await tester.tap(find.text('확인 완료'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('확인 완료'), findsNothing);
   });
 }

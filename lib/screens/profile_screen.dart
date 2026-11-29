@@ -3,12 +3,14 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 
 import '../config/economy.dart';
+import '../data/legal_content.dart';
 import '../models/models.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../utils/format.dart';
 import '../utils/reset_cycle.dart';
 import '../widgets/common.dart';
+import '../widgets/legal_sheet.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -106,6 +108,57 @@ class ProfileScreen extends StatelessWidget {
             padding: EdgeInsets.fromLTRB(4, 6, 4, 0),
             child: Text('lib/config/economy.dart 에서 수정할 수 있어요.',
                 style: TextStyle(fontSize: 11, color: AppColors.textSecondary)),
+          ),
+          const SectionTitle('약관 및 정책 (P1-14)'),
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.description_outlined, color: AppColors.blue),
+                  title: const Text('서비스 이용약관', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                  subtitle: const Text('제정일자: 2026년 11월 30일 · 보상 적립 및 교환 정책', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                  trailing: const Icon(Icons.chevron_right, color: AppColors.textSecondary),
+                  onTap: () => showLegalSheet(context, initialIsPrivacy: false),
+                ),
+                const Divider(height: 1, indent: 16, endIndent: 16, color: Colors.white10),
+                ListTile(
+                  leading: const Icon(Icons.privacy_tip_outlined, color: AppColors.teal),
+                  title: const Text('개인정보 처리방침', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                  subtitle: const Text('수집 항목, 보유 기간, 파기 절차 및 권리 안내', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                  trailing: const Icon(Icons.chevron_right, color: AppColors.textSecondary),
+                  onTap: () => showLegalSheet(context, initialIsPrivacy: true),
+                ),
+                const Divider(height: 1, indent: 16, endIndent: 16, color: Colors.white10),
+                Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(Icons.info_outline, size: 16, color: AppColors.textSecondary),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          LegalContent.disclaimer,
+                          style: const TextStyle(fontSize: 11, height: 1.45, color: AppColors.textSecondary),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1, color: Colors.white10),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text('앱 버전', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                      Text(LegalContent.appVersion, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white70)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
           const SectionTitle('데모 도구'),
           Wrap(

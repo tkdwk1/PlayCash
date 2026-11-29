@@ -44,6 +44,7 @@
 | **Step 32**<br>*(2026-11-27)* | **스팀(Steam) / 카카오 배틀그라운드(Kakao) 플랫폼 선택 로그인 및 서버 샤드 분기 지원 (`005f2b9`)** | • **온보딩 플랫폼 선택 UI (`lib/screens/onboarding_screen.dart`)**: 가입 시 스팀 배틀그라운드 또는 카카오 배틀그라운드 선택 지원<br>• **PUBG API 서버 샤드 분기**: 스팀 계정(`steam`) 및 카카오 계정(`kakao`) 분기에 따라 매치 조회 샤드 구분 처리<br>• **상태 관리 및 Firestore 연동 (`lib/state/app_state.dart`, `lib/repositories/auth_repository.dart`)**: `platform` 필드 및 카카오 전용 식별 체계 추가 |
 | **Step 33**<br>*(2026-11-27)* | **스팀/카카오 플랫폼별 파티 모집 창 및 참가 완전 분리 (`81639ed`)** | • **플랫폼별 파티 분리 (`lib/screens/party_screen.dart`)**: 스팀 유저는 스팀 파티만, 카카오 유저는 카카오 파티만 조회/참가하도록 완전 분리하여 플랫폼 간 매칭 혼선 방지<br>• **단위 테스트 보강 (`test/reset_cycle_test.dart`)**: 스팀과 카카오 파티 모집 격리 검증 테스트 추가 |
 | **Step 34**<br>*(2026-11-28)* | **FCM 푸시 알림(`P1-11`), Remote Config(`P1-10`), App Check & 보안 규칙 강화(`P1-12`) 구현 및 배포 (`fabdbcd`)** | • **FCM 푸시 알림 서비스 (`lib/services/fcm_service.dart`)**: 신규 매치 보상 및 2단계 정식 인증 완료 푸시 알림 수신 및 토큰 등록 파이프라인 구축 (`P1-11`)<br>• **Remote Config 서비스 (`lib/config/economy.dart`, `lib/services/remote_config_service.dart`)**: 앱 재배포 없이 서버에서 실시간 이코노미 n값(상자 한도, 룰렛 가중치, 광고 보너스 등) 원격 조정 지원 (`P1-10`)<br>• **App Check & Firestore 보안 규칙 강화 (`lib/services/app_check_service.dart`, `firestore.rules`)**: 비인가 클라이언트의 비정상 접근 차단 및 위변조 방지 강화 (`P1-12`)<br>• **단위 테스트 추가 및 통과 (`test/remote_config_test.dart`)**: Remote Config 파라미터 로딩 및 이코노미 적용 테스트 추가 |
+| **Step 35**<br>*(2026-11-30)* | **앱 내 정보 탭에 이용약관·개인정보 처리방침 연동 및 웹 호스팅 구축 (`P1-14`)** | • **약관 및 정책 섹션 추가 (`lib/screens/profile_screen.dart`)**: 내 정보 탭에 서비스 이용약관, 개인정보 처리방침, 크래프톤/PUBG 공식 제휴 면책 고지, 앱 버전(v1.0.0 Alpha) 타일 배치<br>• **모달 열람 바텀시트 (`lib/widgets/legal_sheet.dart`)**: 탭 전환([서비스 이용약관] \| [개인정보 처리방침])으로 앱 내에서 전문을 깔끔하게 스크롤 열람 가능한 바텀시트 구현<br>• **법률 및 정책 텍스트 분리 (`lib/data/legal_content.dart`)**: 8개 조항 이용약관, 7개 조항 개인정보처리방침, 제휴 면책 고지 텍스트 상수화<br>• **Firebase Hosting 웹페이지 구축 (`public/terms.html`, `public/privacy.html`, `firebase.json`)**: 외부 스토어 심사 및 브라우저 열람용 웹페이지 작성 및 라우팅 추가 (`/terms`, `/privacy`)<br>• **검증 및 진행률 반영**: 단위/위젯 테스트 35/35 통과, `flutter analyze` 0 issues, 로드맵 진행률 39% (25/64) 갱신 |
 
 ---
 
@@ -236,3 +237,16 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
 4. **검증**:
    - `flutter analyze`: 0 issues
    - `flutter test`: 34개 단위 테스트 전체 통과 (Remote Config 및 분리 테스트 포함)
+
+### 2026-11-30: 이용약관 및 개인정보 처리방침 앱 내 정보 탭 연동 및 웹 호스팅 구축 (`P1-14`)
+1. **앱 내 정보 탭에 약관 및 정책 섹션 추가 (`profile_screen.dart`, `legal_sheet.dart`)**:
+   - '내 정보' 화면에 '약관 및 정책' 카드 배치: 서비스 이용약관, 개인정보 처리방침, 공식 제휴 면책 고지, 앱 버전(v1.0.0 Alpha).
+   - 탭 터치 시 앱 내에서 부드럽게 스크롤하며 전문을 읽을 수 있는 반응형 바텀시트(`showLegalSheet`) 구현.
+2. **법률 및 정책 텍스트 분리 (`legal_content.dart`)**:
+   - 배틀그라운드 API 정책 및 2단계 소유 인증, 24시간 상자 유효기간, 5만 원 이하 비과세 소득세법 조항 등을 반영한 공식 약관 및 방침 텍스트 상수화.
+3. **Firebase Hosting 웹페이지 구축 (`public/terms.html`, `public/privacy.html`, `firebase.json`)**:
+   - 외부 웹 브라우저 및 구글 플레이 스토어 약관 URL 제출용 반응형 다크 네이비 테마 웹페이지 작성 및 라우팅 연결 (`playcash-app.web.app/terms`, `/privacy`).
+4. **검증**:
+   - `flutter analyze`: 0 issues 통과
+   - `flutter test`: 35개 테스트 전체 통과 (P1-14 약관 열람 및 전환 위젯 테스트 포함)
+   - 로드맵 진행률: **39% (25/64)** 달성 (`node tool/roadmap.mjs --done P1-14`)
