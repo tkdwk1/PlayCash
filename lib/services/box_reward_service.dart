@@ -218,6 +218,13 @@ class BoxRewardService {
     });
   }
 
+  /// P2-12: 서버 Cloud Functions를 통한 유저 계정 및 모든 Firestore 데이터 영구 삭제
+  Future<bool> deleteAccountOnServer() async {
+    if (isMock) return true;
+    final res = await _callFunction('deleteAccount', {});
+    return res != null && res['success'] == true;
+  }
+
   /// Firestore `users/{uid}/ledger` 서브컬렉션에서 내 포인트/상자 원장 실시간 이력 조회
   Stream<List<Map<String, dynamic>>> streamUserLedger() {
     if (isMock) return const Stream.empty();

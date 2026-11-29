@@ -1612,7 +1612,10 @@ class AppState extends ChangeNotifier {
     _didInitialInventorySync = false;
     _isOpeningBox = false;
 
-    // 1. Firebase Auth 및 Firestore 데이터 삭제
+    // 1. Firebase Auth 및 Firestore 데이터 영구 삭제 (서버 Admin SDK + 클라이언트 이중 삭제)
+    try {
+      await boxRewardService.deleteAccountOnServer();
+    } catch (_) {}
     try {
       await authRepository.deleteAccount();
     } catch (_) {}

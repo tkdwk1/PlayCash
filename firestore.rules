@@ -95,31 +95,34 @@ service cloud.firestore {
                     && isOwner(userId)
                     && isValidUserUpdate();
 
-      // 삭제는 허용하지 않음 (서버 Admin SDK 전용)
-      allow delete: if false;
+      // 회원 탈퇴 시 본인 문서 삭제 허용 (P2-12)
+      allow delete: if isSignedIn() && isOwner(userId);
 
       // ──────────────────────────────────────────
-      // daily_missions 서브컬렉션 — 본인 읽기만 허용
+      // daily_missions 서브컬렉션 — 본인 읽기 및 탈퇴 시 삭제 허용
       // ──────────────────────────────────────────
       match /daily_missions/{cycleKey} {
         allow read: if isSignedIn() && isOwner(userId);
-        allow write: if false; // 서버 Cloud Functions Admin SDK 전용
+        allow create, update: if false; // 서버 Cloud Functions Admin SDK 전용
+        allow delete: if isSignedIn() && isOwner(userId);
       }
 
       // ──────────────────────────────────────────
-      // weekly_missions 서브컬렉션 — 본인 읽기만 허용
+      // weekly_missions 서브컬렉션 — 본인 읽기 및 탈퇴 시 삭제 허용
       // ──────────────────────────────────────────
       match /weekly_missions/{cycleKey} {
         allow read: if isSignedIn() && isOwner(userId);
-        allow write: if false; // 서버 Cloud Functions Admin SDK 전용
+        allow create, update: if false; // 서버 Cloud Functions Admin SDK 전용
+        allow delete: if isSignedIn() && isOwner(userId);
       }
 
       // ──────────────────────────────────────────
-      // ledger 서브컬렉션 — 본인 포인트/상자 원장 읽기만 허용
+      // ledger 서브컬렉션 — 본인 포인트/상자 원장 읽기 및 탈퇴 시 삭제 허용
       // ──────────────────────────────────────────
       match /ledger/{ledgerId} {
         allow read: if isSignedIn() && isOwner(userId);
-        allow write: if false; // 서버 Callable Functions Admin SDK 전용
+        allow create, update: if false; // 서버 Callable Functions Admin SDK 전용
+        allow delete: if isSignedIn() && isOwner(userId);
       }
     }
 
