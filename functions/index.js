@@ -331,8 +331,9 @@ exports.syncPubgMatchesWorker = onSchedule(
         const dailyKey = getDailyPeriodKey(now);
         const weeklyKey = getWeeklyPeriodKey(now);
 
-        const dailyRef = db.collection("users").doc(user.uid).collection("daily_missions").doc(dailyKey);
-        const weeklyRef = db.collection("users").doc(user.uid).collection("weekly_missions").doc(weeklyKey);
+        const userRef = db.collection("users").doc(user.uid);
+        const dailyRef = userRef.collection("daily_missions").doc(dailyKey);
+        const weeklyRef = userRef.collection("weekly_missions").doc(weeklyKey);
 
         const txResult = await db.runTransaction(async (t) => {
           const [userSnap, dailySnap, weeklySnap] = await Promise.all([
@@ -1326,6 +1327,89 @@ exports.deleteAccount = onCall(
     } catch (err) {
       logger.error(`[deleteAccount] 탈퇴 처리 실패 (${uid}):`, err);
       throw new HttpsError("internal", "회원 탈퇴 처리 중 오류가 발생했습니다: " + err.message);
+    }
+  }
+);
+
+/**
+ * 전화번호 기반 계정(아이디) 찾기
+ */
+exports.findUsernameByPhone = onCall(
+  {
+    region: "us-central1",
+    cors: true,
+  },
+  async (request) => {
+    const { phoneNumber } = request.data || {};
+    if (!phoneNumber) {
+      throw new HttpsError("invalid-argument", "전화번호를 입력해주세요.");
+    }
+    const cleanPhone = String(phoneNumber).replace(/[^0-9]/g, "");
+    const snapshot = await db.collection("users").where("phoneClean", "==", cleanPhone).limit(1).get();
+    if (snapshot.empty) {
+      // 010 번호 포맷 등 변형 시도
+      const snapshot2 = await db.collection("users").where("phone", "==", phoneNumber).limit(1).get();
+      if (snapshot2.empty) {
+        throw new HttpsError("not-found", "해당 전화번호로 가입된 계정을 찾을 수 없습니다.");
+      }
+      const data = snapshot2.docs[0].data();
+      return { username: data.username || data.name || "등록된 아이디 없음" };
+    }
+    const data = snapshot.docs[0].data();
+    return { username: data.username || data.name || "등록된 아이디 없음" };
+  }
+);
+
+/**
+ * 전화번호 인증 후 비밀번호 재설정
+ */
+exports.resetPasswordByPhone = onCall(
+  {
+    region: "us-central1",
+    cors: true,
+  },
+  async (request) => {
+    const { username, phoneNumber, newPassword } = request.data || {};
+    if (!username || !phoneNumber || !newPassword) {
+      throw new HttpsError("invalid-argument", "아이디, 전화번호, 새 비밀번호를 모두 입력해주세요.");
+    }
+    if (String(newPassword).length < 6) {
+      throw new HttpsError("invalid-argument", "비밀번호는 최소 6자 이상이어야 합니다.");
+    }
+
+    const cleanPhone = String(phoneNumber).replace(/[^0-9]/g, "");
+    const cleanUser = String(username).trim().toLowerCase();
+
+    // 사용자 조회
+    const usersSnap = await db.collection("users")
+      .where("usernameLower", "==", cleanUser)
+      .limit(1)
+      .get();
+
+    if (usersSnap.empty) {
+      throw new HttpsError("not-found", "해당 아이디의 사용자를 찾을 수 없습니다.");
+    }
+
+    const userDoc = usersSnap.docs[0];
+    const userData = userDoc.data();
+    const storedPhone = String(userData.phoneClean || userData.phone || "").replace(/[^0-9]/g, "");
+
+    if (storedPhone !== cleanPhone) {
+      throw new HttpsError("permission-denied", "등록된 전화번호와 일치하지 않습니다.");
+    }
+
+    // Firebase Auth 비밀번호 갱신
+    try {
+      await admin.auth().updateUser(userDoc.id, {
+        password: String(newPassword),
+      });
+      await userDoc.ref.update({
+        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+      return { success: true, message: "비밀번호가 성공적으로 변경되었습니다." };
+    } catch (e) {
+      logger.error("[resetPasswordByPhone] 에러:", e);
+      throw new HttpsError("internal", "비밀번호 변경에 실패했습니다: " + e.message);
     }
   }
 );

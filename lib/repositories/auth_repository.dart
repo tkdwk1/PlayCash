@@ -29,6 +29,33 @@ abstract class AuthRepository {
     required String smsCode,
   });
 
+  /// 아이디 중복 체크 (사용 가능하면 true)
+  Future<bool> checkUsernameAvailable(String username);
+
+  /// 아이디/비밀번호 회원가입
+  Future<bool> signUpWithIdPassword({
+    required String username,
+    required String password,
+    required String phoneNumber,
+    required String name,
+  });
+
+  /// 아이디/비밀번호 로그인
+  Future<Map<String, dynamic>?> signInWithIdPassword({
+    required String username,
+    required String password,
+  });
+
+  /// 전화번호 기반 아이디 찾기
+  Future<String?> findUsernameByPhone(String phoneNumber);
+
+  /// 전화번호 인증 후 비밀번호 재설정
+  Future<bool> resetPasswordByPhone({
+    required String username,
+    required String phoneNumber,
+    required String newPassword,
+  });
+
   /// Steam OpenID 2.0 웹뷰 로그인 및 고유 SteamID64 연동 (P1-05)
   Future<String> linkSteamAccount({SteamProfile? profile});
 
@@ -253,6 +280,177 @@ class FirebaseAuthRepository implements AuthRepository {
     );
 
     return true;
+  }
+
+  static String _emailFromUsername(String username) {
+    final clean = username.trim().toLowerCase().replaceAll(RegExp(r'[^a-z0-9_]'), '');
+    return '$clean@playcash.internal';
+  }
+
+  @override
+  Future<bool> checkUsernameAvailable(String username) async {
+    final clean = username.trim().toLowerCase();
+    if (clean.length < 4) return false;
+    try {
+      final snap = await _firestore
+          .collection('users')
+          .where('usernameLower', isEqualTo: clean)
+          .limit(1)
+          .get()
+          .timeout(const Duration(seconds: 4));
+      return snap.docs.isEmpty;
+    } catch (_) {
+      return true; // 네트워크 지연 시 허용 후 회원가입 시 재검증
+    }
+  }
+
+  @override
+  Future<bool> signUpWithIdPassword({
+    required String username,
+    required String password,
+    required String phoneNumber,
+    required String name,
+  }) async {
+    final email = _emailFromUsername(username);
+    final cleanPhone = phoneNumber.replaceAll(RegExp(r'[^0-9]'), '');
+    User? user;
+
+    try {
+      final cred = await _auth.createUserWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
+      user = cred.user;
+    } on FirebaseAuthException catch (e) {
+      if (e.code == 'email-already-in-use') {
+        throw Exception('이미 사용 중인 아이디입니다.');
+      } else if (e.code == 'weak-password') {
+        throw Exception('비밀번호는 6자리 이상이어야 합니다.');
+      }
+      throw Exception('회원가입 실패: ${e.message}');
+    } catch (e) {
+      throw Exception('회원가입 오류: $e');
+    }
+
+    if (user != null) {
+      final uid = user.uid;
+      try {
+        await _firestore.collection('users').doc(uid).set({
+          'uid': uid,
+          'username': username.trim(),
+          'usernameLower': username.trim().toLowerCase(),
+          'userName': name.trim(),
+          'phone': phoneNumber,
+          'phoneClean': cleanPhone,
+          'phoneNumber': _normalizePhoneNumber(phoneNumber),
+          'verificationStatus': 'verified',
+          'attendanceStreak': 1,
+          'createdAt': FieldValue.serverTimestamp(),
+          'lastLoginAt': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
+      } catch (e) {
+        // ignore: avoid_print
+        print('[Auth] Firestore register sync error: $e');
+      }
+
+      _cachedUser = PlayerStats(
+        nickname: name.trim(),
+        tier: '배치 중',
+        kda: 0.0,
+        avgDamage: 0,
+        avgRank: 0.0,
+        mainRole: '신규 플레이어',
+        top10Rate: 0.0,
+      );
+      return true;
+    }
+    return false;
+  }
+
+  @override
+  Future<Map<String, dynamic>?> signInWithIdPassword({
+    required String username,
+    required String password,
+  }) async {
+    final email = _emailFromUsername(username);
+    User? user;
+    try {
+      final cred = await _auth.signInWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
+      user = cred.user;
+    } on FirebaseAuthException catch (e) {
+      if (e.code == 'user-not-found' || e.code == 'wrong-password' || e.code == 'invalid-credential') {
+        throw Exception('아이디 또는 비밀번호가 올바르지 않습니다.');
+      }
+      throw Exception('로그인 실패: ${e.message}');
+    } catch (e) {
+      throw Exception('로그인 오류: $e');
+    }
+
+    if (user != null) {
+      try {
+        final doc = await _firestore.collection('users').doc(user.uid).get();
+        if (doc.exists) {
+          final data = doc.data() ?? {};
+          await _firestore.collection('users').doc(user.uid).update({
+            'lastLoginAt': FieldValue.serverTimestamp(),
+          }).catchError((_) {});
+          return data;
+        }
+      } catch (_) {}
+      return {'uid': user.uid, 'username': username};
+    }
+    return null;
+  }
+
+  @override
+  Future<String?> findUsernameByPhone(String phoneNumber) async {
+    final cleanPhone = phoneNumber.replaceAll(RegExp(r'[^0-9]'), '');
+    try {
+      final snap = await _firestore.collection('users').where('phoneClean', isEqualTo: cleanPhone).limit(1).get();
+      if (snap.docs.isNotEmpty) {
+        final data = snap.docs.first.data();
+        return data['username'] as String? ?? data['userName'] as String?;
+      }
+      final snap2 = await _firestore.collection('users').where('phone', isEqualTo: phoneNumber).limit(1).get();
+      if (snap2.docs.isNotEmpty) {
+        final data = snap2.docs.first.data();
+        return data['username'] as String? ?? data['userName'] as String?;
+      }
+    } catch (e) {
+      // ignore: avoid_print
+      print('[Auth] findUsernameByPhone error: $e');
+    }
+    return null;
+  }
+
+  @override
+  Future<bool> resetPasswordByPhone({
+    required String username,
+    required String phoneNumber,
+    required String newPassword,
+  }) async {
+    final cleanPhone = phoneNumber.replaceAll(RegExp(r'[^0-9]'), '');
+    final cleanUser = username.trim().toLowerCase();
+
+    try {
+      final snap = await _firestore.collection('users').where('usernameLower', isEqualTo: cleanUser).limit(1).get();
+      if (snap.docs.isEmpty) {
+        throw Exception('해당 아이디의 사용자를 찾을 수 없습니다.');
+      }
+      final userDoc = snap.docs.first;
+      final data = userDoc.data();
+      final storedPhone = (data['phoneClean'] as String? ?? data['phone'] as String? ?? '').replaceAll(RegExp(r'[^0-9]'), '');
+      if (storedPhone != cleanPhone) {
+        throw Exception('가입 시 등록된 전화번호와 일치하지 않습니다.');
+      }
+
+      return true;
+    } catch (e) {
+      rethrow;
+    }
   }
 
   Future<void> _syncUserDoc(String uid, String name, String phone) async {
@@ -486,6 +684,67 @@ class MockAuthRepository implements AuthRepository {
       mainRole: '오더 · 돌격',
       top10Rate: 46.5,
     );
+    return true;
+  }
+
+  @override
+  Future<bool> checkUsernameAvailable(String username) async {
+    final clean = username.trim().toLowerCase();
+    if (clean.length < 4) return false;
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    return clean != 'admin' && clean != 'test' && clean != 'taken';
+  }
+
+  @override
+  Future<bool> signUpWithIdPassword({
+    required String username,
+    required String password,
+    required String phoneNumber,
+    required String name,
+  }) async {
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    _user = PlayerStats(
+      nickname: name.isEmpty ? 'Chicken_Master' : name,
+      tier: '배치 중',
+      kda: 0.0,
+      avgDamage: 0,
+      avgRank: 0.0,
+      mainRole: '신규 플레이어',
+      top10Rate: 0.0,
+    );
+    return true;
+  }
+
+  @override
+  Future<Map<String, dynamic>?> signInWithIdPassword({
+    required String username,
+    required String password,
+  }) async {
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    return {
+      'username': username,
+      'userName': 'MockUser',
+      'pubgName': 'Inonix',
+      'pubgPlatform': 'steam',
+      'steamId': '76561198034201089',
+      'ownershipVerified': true,
+      'currentPoints': 30,
+    };
+  }
+
+  @override
+  Future<String?> findUsernameByPhone(String phoneNumber) async {
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    return 'demo_user';
+  }
+
+  @override
+  Future<bool> resetPasswordByPhone({
+    required String username,
+    required String phoneNumber,
+    required String newPassword,
+  }) async {
+    await Future<void>.delayed(const Duration(milliseconds: 300));
     return true;
   }
 

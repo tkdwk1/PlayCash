@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -166,12 +167,14 @@ class AppState extends ChangeNotifier {
   bool firstMatchCrossChecked = false;
   PlayerStats? myStats;
 
+  String? username; // 가입 아이디
+
   /// 플랫폼(스팀 또는 카카오) 연동 완료 여부
   bool get isPlatformLinked => pubgPlatform == PubgPlatform.kakao
       ? kakaoId != null
       : steamId != null;
 
-  /// 가입(전화인증 + 플랫폼연동 + 닉네임 입력) 완료 시 홈 화면 진입 가능 (인증 전에는 기능 제한)
+  /// 가입(전화인증 + 계정생성 + 플랫폼연동 + 닉네임 입력) 완료 시 홈 화면 진입 가능 (인증 전에는 기능 제한)
   bool get onboarded => phoneVerified && isPlatformLinked && pubgNickname != null;
 
   // ── 포인트/상자 ──
@@ -366,11 +369,117 @@ class AppState extends ChangeNotifier {
   static const _prefAttendanceStreak = 'playcash_attendance_streak';
   static const _prefRouletteTickets = 'playcash_roulette_tickets';
   static const _prefFirebaseUid = 'playcash_firebase_uid';
+  static const _prefUsername = 'playcash_username';
+  static const _prefLogs = 'playcash_reward_logs';
 
   /// 앱 구동 시 로컬 스토리지에서 세션 복원 및 Firestore 실시간 동기화 연결
   Future<void> initSession() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+
+      // 1. Firebase Auth 로그인 세션 우선 확인 (모바일 앱 재실행 또는 기기 변경 대응)
+      final currentUid = authRepository.firebaseUid;
+      if (currentUid != null) {
+        try {
+          final doc = await FirebaseFirestore.instance
+              .collection('users')
+              .doc(currentUid)
+              .get()
+              .timeout(const Duration(seconds: 4));
+
+          if (doc.exists) {
+            final data = doc.data() ?? {};
+            phoneVerified = true;
+            userName = data['userName'] as String? ?? data['username'] as String? ?? '플레이어';
+            phone = data['phone'] as String? ?? data['phoneNumber'] as String? ?? '';
+
+            final shard = data['pubgPlatform'] as String? ?? 'steam';
+            pubgPlatform = shard == 'kakao' ? PubgPlatform.kakao : PubgPlatform.steam;
+
+            pubgNickname = data['pubgName'] as String?;
+            ownershipVerified = data['ownershipVerified'] as bool? ?? false;
+            playtimeCrossChecked = ownershipVerified;
+            firstMatchCrossChecked = ownershipVerified;
+
+            if (pubgPlatform == PubgPlatform.steam) {
+              steamId = data['steamId'] as String? ?? data['steamId64'] as String?;
+              steamName = data['steamPersonaName'] as String? ?? steamId;
+              steamAvatarUrl = data['steamAvatarUrl'] as String?;
+              if (steamId != null && steamAvatarUrl != null) {
+                steamProfile = SteamProfile(
+                  steamId: steamId!,
+                  personaName: steamName ?? '',
+                  avatarUrl: steamAvatarUrl!,
+                  profileUrl: 'https://steamcommunity.com/profiles/$steamId',
+                  isPublic: true,
+                );
+              }
+            } else {
+              kakaoId = data['kakaoId'] as String?;
+              kakaoName = data['kakaoNickname'] as String? ?? kakaoId;
+            }
+
+            final localSavedPoints = prefs.getInt(_prefPoints) ?? 0;
+            final serverPoints = data['currentPoints'] as int? ?? 0;
+            points = max(serverPoints, max(points, localSavedPoints));
+            if (points > serverPoints) {
+              unawaited(boxRewardService.syncDemoActionOnServer(
+                  'add_points', {'amount': points - serverPoints}));
+            }
+
+            final serverBoxes = data['currentBoxes'] as int? ?? 0;
+            final serverGolden = data['currentGoldenBoxes'] as int? ?? 0;
+
+            final savedNormal = prefs.getStringList(_prefNormalBoxExpiries) ?? [];
+            if (savedNormal.isNotEmpty && _normalBoxExpiries.isEmpty) {
+              for (final s in savedNormal) {
+                final dt = DateTime.tryParse(s);
+                if (dt != null) _normalBoxExpiries.add(dt);
+              }
+            } else if (_normalBoxExpiries.isEmpty) {
+              for (var i = 0; i < serverBoxes; i++) {
+                _normalBoxExpiries.add(_now().add(Economy.boxLifetime));
+              }
+            }
+
+            final savedGolden = prefs.getStringList(_prefGoldenBoxExpiries) ?? [];
+            if (savedGolden.isNotEmpty && _goldenBoxExpiries.isEmpty) {
+              for (final s in savedGolden) {
+                final dt = DateTime.tryParse(s);
+                if (dt != null) _goldenBoxExpiries.add(dt);
+              }
+            } else if (_goldenBoxExpiries.isEmpty) {
+              for (var i = 0; i < serverGolden; i++) {
+                _goldenBoxExpiries.add(_now().add(Economy.boxLifetime));
+              }
+            }
+
+            final logStrings = prefs.getStringList(_prefLogs) ?? [];
+            if (logStrings.isNotEmpty && logs.isEmpty) {
+              for (final s in logStrings) {
+                try {
+                  final m = jsonDecode(s) as Map<String, dynamic>;
+                  logs.add(RewardLog.fromJson(m));
+                } catch (_) {}
+              }
+            }
+            unawaited(_fetchServerLedgerLogs(currentUid));
+
+            if (pubgNickname != null) {
+              myStats = MockData.playerFor(pubgNickname!, _rng);
+            }
+
+            _listenToUserDoc();
+            await _persistSession();
+            notifyListeners();
+            return;
+          }
+        } catch (serverErr) {
+          debugPrint('[AppState] Server user doc fetch notice: $serverErr');
+        }
+      }
+
+      // 2. 오프라인 또는 서버 지연 시 로컬 SharedPreferences 세션 복원
       final savedPlatform = PubgPlatform.fromShard(prefs.getString(_prefPubgPlatform));
       final savedSteamId = prefs.getString(_prefSteamId);
       final savedKakaoId = prefs.getString(_prefKakaoId);
@@ -384,6 +493,7 @@ class AppState extends ChangeNotifier {
         phoneVerified = prefs.getBool(_prefPhoneVerified) ?? true;
         userName = prefs.getString(_prefUserName) ?? '플레이어';
         phone = prefs.getString(_prefPhone) ?? '';
+        username = prefs.getString(_prefUsername);
         pubgPlatform = savedPlatform;
         steamId = savedSteamId;
         steamName = prefs.getString(_prefSteamName) ?? 'Steam User';
@@ -435,6 +545,15 @@ class AppState extends ChangeNotifier {
         }
 
         _purgeExpiredBoxes();
+        final logStrings = prefs.getStringList(_prefLogs) ?? [];
+        if (logStrings.isNotEmpty && logs.isEmpty) {
+          for (final s in logStrings) {
+            try {
+              final m = jsonDecode(s) as Map<String, dynamic>;
+              logs.add(RewardLog.fromJson(m));
+            } catch (_) {}
+          }
+        }
         myStats = MockData.playerFor(pubgNickname!, _rng);
 
         // Firestore 실시간 리스너 연결 (서버 매치 감지 및 상자 동기화)
@@ -507,6 +626,15 @@ class AppState extends ChangeNotifier {
       if (uid != null) {
         await prefs.setString(_prefFirebaseUid, uid);
       }
+      if (username != null) {
+        await prefs.setString(_prefUsername, username!);
+      }
+      if (logs.isNotEmpty) {
+        await prefs.setStringList(
+          _prefLogs,
+          logs.take(50).map((e) => jsonEncode(e.toJson())).toList(),
+        );
+      }
     } catch (e) {
       debugPrint('[AppState] _persistSession notice: $e');
     }
@@ -522,6 +650,137 @@ class AppState extends ChangeNotifier {
     phoneVerified = true;
     _persistSession();
     notifyListeners();
+  }
+
+  /// 아이디 중복 확인 (사용 가능하면 true)
+  Future<bool> checkUsernameAvailable(String username) async {
+    return authRepository.checkUsernameAvailable(username);
+  }
+
+  /// 아이디/비밀번호 회원가입
+  Future<bool> signUpWithIdPassword({
+    required String username,
+    required String password,
+    required String phoneNumber,
+    required String name,
+  }) async {
+    final success = await authRepository.signUpWithIdPassword(
+      username: username,
+      password: password,
+      phoneNumber: phoneNumber,
+      name: name,
+    );
+    if (success) {
+      this.username = username;
+      userName = name;
+      phone = phoneNumber;
+      phoneVerified = true;
+      await _persistSession();
+      _listenToUserDoc();
+      notifyListeners();
+      return true;
+    }
+    return false;
+  }
+
+  /// 아이디/비밀번호 로그인
+  Future<bool> signInWithIdPassword({
+    required String username,
+    required String password,
+  }) async {
+    final data = await authRepository.signInWithIdPassword(
+      username: username,
+      password: password,
+    );
+    if (data != null) {
+      this.username = username;
+      userName = data['userName'] as String? ?? username;
+      phone = data['phone'] as String? ?? '';
+      phoneVerified = true;
+
+      final shard = data['pubgPlatform'] as String? ?? 'steam';
+      pubgPlatform = shard == 'kakao' ? PubgPlatform.kakao : PubgPlatform.steam;
+
+      pubgNickname = data['pubgName'] as String?;
+      ownershipVerified = data['ownershipVerified'] as bool? ?? false;
+      playtimeCrossChecked = ownershipVerified;
+      firstMatchCrossChecked = ownershipVerified;
+
+      if (pubgPlatform == PubgPlatform.steam) {
+        steamId = data['steamId'] as String?;
+        steamName = data['steamPersonaName'] as String? ?? steamId;
+        steamAvatarUrl = data['steamAvatarUrl'] as String?;
+      } else {
+        kakaoId = data['kakaoId'] as String?;
+        kakaoName = data['kakaoNickname'] as String? ?? kakaoId;
+      }
+
+      final prefs = await SharedPreferences.getInstance();
+      final localSavedPoints = prefs.getInt(_prefPoints) ?? 0;
+      final serverPoints = data['currentPoints'] as int? ?? 0;
+      points = max(serverPoints, max(points, localSavedPoints));
+      if (points > serverPoints) {
+        unawaited(boxRewardService.syncDemoActionOnServer(
+            'add_points', {'amount': points - serverPoints}));
+      }
+
+      final serverBoxes = data['currentBoxes'] as int? ?? 0;
+      final savedNormal = prefs.getStringList(_prefNormalBoxExpiries) ?? [];
+      _normalBoxExpiries.clear();
+      if (savedNormal.isNotEmpty) {
+        for (final s in savedNormal) {
+          final dt = DateTime.tryParse(s);
+          if (dt != null) _normalBoxExpiries.add(dt);
+        }
+      } else {
+        for (var i = 0; i < serverBoxes; i++) {
+          _normalBoxExpiries.add(_now().add(Economy.boxLifetime));
+        }
+      }
+
+      final logStrings = prefs.getStringList(_prefLogs) ?? [];
+      if (logStrings.isNotEmpty) {
+        logs.clear();
+        for (final s in logStrings) {
+          try {
+            final m = jsonDecode(s) as Map<String, dynamic>;
+            logs.add(RewardLog.fromJson(m));
+          } catch (_) {}
+        }
+      }
+
+      if (pubgNickname != null) {
+        myStats = MockData.playerFor(pubgNickname!, _rng);
+      }
+
+      await _persistSession();
+      final uid = authRepository.firebaseUid;
+      if (uid != null) {
+        unawaited(_fetchServerLedgerLogs(uid));
+      }
+      _listenToUserDoc();
+      notifyListeners();
+      return true;
+    }
+    return false;
+  }
+
+  /// 전화번호로 아이디 찾기
+  Future<String?> findUsernameByPhone(String phoneNumber) async {
+    return authRepository.findUsernameByPhone(phoneNumber);
+  }
+
+  /// 전화번호 인증 후 비밀번호 재설정
+  Future<bool> resetPasswordByPhone({
+    required String username,
+    required String phoneNumber,
+    required String newPassword,
+  }) async {
+    return authRepository.resetPasswordByPhone(
+      username: username,
+      phoneNumber: phoneNumber,
+      newPassword: newPassword,
+    );
   }
 
   /// P1-04: 휴대폰 SMS 인증번호 발송 요청
@@ -549,6 +808,18 @@ class AppState extends ChangeNotifier {
       return true;
     }
     return false;
+  }
+
+  /// SMS 인증 서버 예외 또는 테스트 환경을 위한 fallback 본인인증
+  Future<void> fallbackPhoneVerified({
+    required String name,
+    required String phoneNumber,
+  }) async {
+    userName = name;
+    phone = phoneNumber;
+    phoneVerified = true;
+    await _persistSession();
+    notifyListeners();
   }
 
   /// Steam OpenID 연동
@@ -635,6 +906,8 @@ class AppState extends ChangeNotifier {
   }
 
   StreamSubscription<dynamic>? _userDocSub;
+  StreamSubscription<dynamic>? _matchesSub;
+  StreamSubscription<dynamic>? _ledgerSub;
   Future<void> _serverSyncQueue = Future.value();
   bool _didInitialInventorySync = false;
   bool _isOpeningBox = false;
@@ -729,6 +1002,119 @@ class AppState extends ChangeNotifier {
           notifyListeners();
         }
       }, onError: (_) {});
+
+      // Firestore matches 컬렉션 실시간 구독 (서버 워커가 감지/기록한 매치 실시간 반영)
+      _matchesSub?.cancel();
+      _matchesSub = FirebaseFirestore.instance
+          .collection('matches')
+          .where('uid', isEqualTo: uid)
+          .snapshots()
+          .listen((snap) {
+        var matchUpdated = false;
+        for (final change in snap.docChanges) {
+          if (change.type == DocumentChangeType.added) {
+            final d = change.doc.data();
+            if (d == null) continue;
+            final mId = d['matchId'] as String? ?? change.doc.id;
+            if (matches.any((m) => m.id == mId)) continue;
+
+            final sec = d['timeSurvivedSec'] as int? ?? ((d['timeSurvivedMin'] as int? ?? 0) * 60);
+            final match = MatchRecord(
+              id: mId,
+              map: d['mapName'] as String? ?? 'Erangel',
+              mode: d['gameMode'] as String? ?? 'normal',
+              rank: d['winPlace'] as int? ?? 99,
+              totalTeams: 25,
+              kills: d['kills'] as int? ?? 0,
+              damage: d['damage'] as int? ?? 0,
+              survived: Duration(seconds: sec),
+              playedAt: (d['processedAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
+              boxesAwarded: d['boxesGranted'] as int? ?? 0,
+            );
+            matches.insert(0, match);
+            matchUpdated = true;
+          }
+        }
+        if (matchUpdated) {
+          notifyListeners();
+        }
+      }, onError: (_) {});
+
+      // Firestore ledger 서브컬렉션 실시간 구독 (상자 개봉/미션 보상 즉시 반영)
+      _ledgerSub?.cancel();
+      _ledgerSub = FirebaseFirestore.instance
+          .collection('users')
+          .doc(uid)
+          .collection('ledger')
+          .orderBy('createdAt', descending: true)
+          .limit(30)
+          .snapshots()
+          .listen((snap) {
+        if (snap.docs.isEmpty) return;
+        final serverLogs = <RewardLog>[];
+        for (final d in snap.docs) {
+          final data = d.data();
+          final desc = data['description'] as String? ?? '포인트 적립';
+          final pts = (data['amount'] as num?)?.toInt() ??
+              (data['rewardBoxes'] as num?)?.toInt() ??
+              0;
+          final ts = data['createdAt'];
+          final dt = ts is Timestamp ? ts.toDate() : DateTime.now();
+          final type = data['type'] as String? ?? '';
+          final src = type.contains('BOX')
+              ? RewardSource.box
+              : type.contains('MISSION')
+                  ? RewardSource.attendance
+                  : RewardSource.system;
+          serverLogs.add(RewardLog(at: dt, title: desc, points: pts, source: src));
+        }
+        if (serverLogs.isNotEmpty) {
+          logs.clear();
+          logs.addAll(serverLogs);
+          _persistSession();
+          notifyListeners();
+        }
+      }, onError: (_) {});
+    } catch (_) {}
+  }
+
+  /// 서버 원장(ledger) 서브컬렉션에서 최근 적립 내역 1회 조회
+  Future<void> _fetchServerLedgerLogs(String uid) async {
+    try {
+      final snap = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(uid)
+          .collection('ledger')
+          .orderBy('createdAt', descending: true)
+          .limit(30)
+          .get()
+          .timeout(const Duration(seconds: 4));
+
+      if (snap.docs.isNotEmpty) {
+        final serverLogs = <RewardLog>[];
+        for (final d in snap.docs) {
+          final data = d.data();
+          final desc = data['description'] as String? ?? '포인트 적립';
+          final pts = (data['amount'] as num?)?.toInt() ??
+              (data['rewardBoxes'] as num?)?.toInt() ??
+              0;
+          final ts = data['createdAt'];
+          final dt = ts is Timestamp ? ts.toDate() : DateTime.now();
+          final type = data['type'] as String? ?? '';
+          final src = type.contains('BOX')
+              ? RewardSource.box
+              : type.contains('MISSION')
+                  ? RewardSource.attendance
+                  : RewardSource.system;
+          serverLogs.add(RewardLog(at: dt, title: desc, points: pts, source: src));
+        }
+        if (serverLogs.isNotEmpty) {
+          logs.clear();
+          logs.addAll(serverLogs);
+          await _persistSession();
+          notifyListeners();
+        }
+      }
     } catch (_) {}
   }
 
@@ -1513,6 +1899,9 @@ class AppState extends ChangeNotifier {
       phone ??= '01000000000';
       phoneVerified = true;
       unawaited(_syncDemoAccountToCloud());
+    } else if (username == null) {
+      username = 'demo_user';
+      unawaited(_syncDemoAccountToCloud());
     } else if (!isPlatformLinked) {
       pubgPlatform = PubgPlatform.steam;
       steamId = '76561198000000001';
@@ -1533,6 +1922,7 @@ class AppState extends ChangeNotifier {
 
   /// 데모: 온보딩 전체 스킵 후 즉시 홈 화면 진입 (이미 입력한 단계 정보는 보존)
   void debugSkipOnboarding({bool verified = true}) {
+    username ??= 'demo_user';
     userName ??= '데모테스터';
     phone ??= '01000000000';
     phoneVerified = true;
@@ -1573,6 +1963,10 @@ class AppState extends ChangeNotifier {
   Future<void> debugLogout() async {
     _userDocSub?.cancel();
     _userDocSub = null;
+    _matchesSub?.cancel();
+    _matchesSub = null;
+    _ledgerSub?.cancel();
+    _ledgerSub = null;
     _didInitialInventorySync = false;
     _isOpeningBox = false;
     authRepository.signOut(); // Firebase Auth 세션 종료
@@ -1609,6 +2003,10 @@ class AppState extends ChangeNotifier {
   Future<void> deleteAccount() async {
     _userDocSub?.cancel();
     _userDocSub = null;
+    _matchesSub?.cancel();
+    _matchesSub = null;
+    _ledgerSub?.cancel();
+    _ledgerSub = null;
     _didInitialInventorySync = false;
     _isOpeningBox = false;
 
@@ -1681,6 +2079,8 @@ class AppState extends ChangeNotifier {
     _sessionTimer?.cancel();
     _resetWatcher?.cancel();
     _userDocSub?.cancel();
+    _matchesSub?.cancel();
+    _ledgerSub?.cancel();
     super.dispose();
   }
 }

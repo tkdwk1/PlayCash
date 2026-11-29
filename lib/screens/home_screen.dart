@@ -249,9 +249,49 @@ class _GameSessionCard extends StatelessWidget {
   }
 }
 
-/// 본인 인증 대기 카드 (캐주얼 모드 5분 플레이 타임어택 30분)
-class _CasualVerificationCard extends StatelessWidget {
+/// 본인 인증 대기 카드 (캐주얼 모드 5분 플레이 타임어택 30분, 실시간 1초 카운트다운)
+class _CasualVerificationCard extends StatefulWidget {
   const _CasualVerificationCard();
+
+  @override
+  State<_CasualVerificationCard> createState() => _CasualVerificationCardState();
+}
+
+class _CasualVerificationCardState extends State<_CasualVerificationCard> {
+  Timer? _countdownTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    // InheritedWidget(AppScope)는 initState 완료 전 조회 불가하므로 
+    // didChangeDependencies() 또는 build()에서 안전하게 처리
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _startTimerIfNeeded();
+  }
+
+  void _startTimerIfNeeded() {
+    final s = AppScope.of(context);
+    if (s.isCasualVerifying) {
+      if (_countdownTimer == null || !_countdownTimer!.isActive) {
+        _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+          if (mounted) setState(() {});
+        });
+      }
+    } else {
+      _countdownTimer?.cancel();
+      _countdownTimer = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _countdownTimer?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -706,7 +746,7 @@ class _BoxOpenPopupState extends State<_BoxOpenPopup> {
                   const SizedBox(width: 8),
                   const Expanded(
                     child: Text(
-                      '소멸이 가까운 순으로 개봉돼요.',
+                      '소멸 가까운 순 정렬',
                       textAlign: TextAlign.right,
                       style: TextStyle(
                         fontSize: 12,
@@ -727,23 +767,25 @@ class _BoxOpenPopupState extends State<_BoxOpenPopup> {
                 ),
               )
             else
-              Flexible(
-                child: Scrollbar(
-                  controller: _scrollController,
-                  thumbVisibility: expiries.length > 3,
-                  child: ListView.separated(
-                    controller: _scrollController,
-                    shrinkWrap: true,
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
-                    itemCount: expiries.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 8),
-                    itemBuilder: (_, i) {
-                      final exp = expiries[i];
-                      final left = exp.difference(now);
-                      final soon = left <= Economy.boxExpiryWarning;
-                      final isNext = i == 0;
-                      final accent = soon ? AppColors.orange : color;
-                      return Container(
+              Builder(
+                builder: (context) {
+                  final sortedExpiries = List<DateTime>.from(expiries)..sort();
+                  return Flexible(
+                    child: Scrollbar(
+                      controller: _scrollController,
+                      thumbVisibility: sortedExpiries.length > 3,
+                      child: ListView.separated(
+                        controller: _scrollController,
+                        shrinkWrap: true,
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
+                        itemCount: sortedExpiries.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 8),
+                        itemBuilder: (_, i) {
+                          final exp = sortedExpiries[i];
+                          final left = exp.difference(now);
+                          final soon = left <= Economy.boxExpiryWarning;
+                          final accent = soon ? AppColors.orange : color;
+                          return Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 14,
                           vertical: 12,
@@ -754,9 +796,7 @@ class _BoxOpenPopupState extends State<_BoxOpenPopup> {
                           border: Border.all(
                             color: soon
                                 ? AppColors.orange.withValues(alpha: 0.55)
-                                : isNext
-                                    ? color.withValues(alpha: 0.45)
-                                    : AppColors.border,
+                                : AppColors.border,
                           ),
                         ),
                         child: Row(
@@ -797,37 +837,20 @@ class _BoxOpenPopupState extends State<_BoxOpenPopup> {
                                 ],
                               ),
                             ),
-                            const SizedBox(width: 8),
-                            if (soon && isNext)
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const TagChip('곧 소멸', color: AppColors.orange),
-                                  const SizedBox(width: 4),
-                                  TagChip('다음 개봉', color: color),
-                                ],
-                              )
-                            else if (soon)
-                              const TagChip('곧 소멸', color: AppColors.orange)
-                            else if (isNext)
-                              TagChip('다음 개봉', color: color)
-                            else
-                              Text(
-                                '#${i + 1}',
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.textSecondary,
-                                ),
-                              ),
+                            if (soon) ...[
+                              const SizedBox(width: 8),
+                              const TagChip('곧 소멸', color: AppColors.orange),
+                            ],
                           ],
                         ),
                       );
                     },
                   ),
                 ),
-              ),
-          ],
+              );
+            },
+          ),
+      ],
         ),
       ),
     );

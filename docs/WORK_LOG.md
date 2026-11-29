@@ -46,6 +46,8 @@
 | **Step 34**<br>*(2026-11-28)* | **FCM 푸시 알림(`P1-11`), Remote Config(`P1-10`), App Check & 보안 규칙 강화(`P1-12`) 구현 및 배포 (`fabdbcd`)** | • **FCM 푸시 알림 서비스 (`lib/services/fcm_service.dart`)**: 신규 매치 보상 및 2단계 정식 인증 완료 푸시 알림 수신 및 토큰 등록 파이프라인 구축 (`P1-11`)<br>• **Remote Config 서비스 (`lib/config/economy.dart`, `lib/services/remote_config_service.dart`)**: 앱 재배포 없이 서버에서 실시간 이코노미 n값(상자 한도, 룰렛 가중치, 광고 보너스 등) 원격 조정 지원 (`P1-10`)<br>• **App Check & Firestore 보안 규칙 강화 (`lib/services/app_check_service.dart`, `firestore.rules`)**: 비인가 클라이언트의 비정상 접근 차단 및 위변조 방지 강화 (`P1-12`)<br>• **단위 테스트 추가 및 통과 (`test/remote_config_test.dart`)**: Remote Config 파라미터 로딩 및 이코노미 적용 테스트 추가 |
 | **Step 35**<br>*(2026-11-30)* | **앱 내 정보 탭에 이용약관·개인정보 처리방침 연동 및 웹 호스팅 구축 (`P1-14`)** | • **약관 및 정책 섹션 추가 (`lib/screens/profile_screen.dart`)**: 내 정보 탭에 서비스 이용약관, 개인정보 처리방침, 크래프톤/PUBG 공식 제휴 면책 고지, 앱 버전(v1.0.0 Alpha) 타일 배치<br>• **모달 열람 바텀시트 (`lib/widgets/legal_sheet.dart`)**: 탭 전환([서비스 이용약관] \| [개인정보 처리방침])으로 앱 내에서 전문을 깔끔하게 스크롤 열람 가능한 바텀시트 구현<br>• **법률 및 정책 텍스트 분리 (`lib/data/legal_content.dart`)**: 8개 조항 이용약관, 7개 조항 개인정보처리방침, 제휴 면책 고지 텍스트 상수화<br>• **Firebase Hosting 웹페이지 구축 (`public/terms.html`, `public/privacy.html`, `firebase.json`)**: 외부 스토어 심사 및 브라우저 열람용 웹페이지 작성 및 라우팅 추가 (`/terms`, `/privacy`)<br>• **검증 및 진행률 반영**: 단위/위젯 테스트 35/35 통과, `flutter analyze` 0 issues, 로드맵 진행률 39% (25/64) 갱신 |
 | **Step 36**<br>*(2026-11-30)* | **앱 내 회원 탈퇴 및 데이터 완전 파기 구현 (`P2-12` — 스토어 심사 필수 요건)** | • **계정 관리 섹션 및 확인 다이얼로그 (`lib/screens/profile_screen.dart`)**: '내 정보' 화면에 '계정 관리' 카드(로그아웃 & 회원 탈퇴) 배치. 탈퇴 시 보유 포인트·상자 수량 명시 및 '적립금 즉시 소멸·복구 불가·전적 영구 삭제' 경고 다이얼로그(`_confirmDeleteAccount`) 구현<br>• **앱 상태 및 세션 완전 초기화 (`lib/state/app_state.dart`)**: `AppState.deleteAccount()` 구현으로 인메모리 재화·상자·전적·만료 큐·출석 데이터 초기화, `SharedPreferences` 로컬 플래시 캐시 삭제, Firestore 리스너 해제 및 온보딩 화면으로 즉각 리다이렉트<br>• **Firestore & Auth 영구 삭제 파이프라인 (`lib/repositories/auth_repository.dart`, `functions/index.js`)**: 유저 메인 문서뿐 아니라 `ledger`, `daily_missions` 서브컬렉션 및 `user_missions`까지 완전 파기하고 Firebase Auth 유저 계정 삭제. 서버용 Callable `deleteAccount` 추가<br>• **검증 및 진행률 반영**: 단위/위젯 테스트 36/36 통과, `flutter analyze` 0 issues, 로드맵 진행률 40% (26/64) 달성 |
+| **Step 37**<br>*(2026-11-30)* | **캐주얼 모드 본인 인증 카운트다운 타이머 버그 수정 및 실시간 매치 동기화 연동** | • **홈 화면 인증 타이머 갱신 버그 해결 (`lib/screens/home_screen.dart`)**: `_CasualVerificationCard`가 `StatelessWidget`으로 작성되어 초기 `(29:59 남음)`에서 멈춰있던 결함을 `StatefulWidget`으로 전환하고 `Timer.periodic(Duration(seconds: 1))` 주기 갱신을 적용하여 실시간 초 단위 카운트다운 정상 작동하도록 수정<br>• **Cloud Functions 매치 동기화 워커 런타임 크래시 해결 (`functions/index.js`)**: `syncPubgMatchesWorker` 내에서 `userRef` 선언 누락으로 트랜잭션 수행 시 `ReferenceError`가 발생하던 결함 수정<br>• **클라이언트 매치 기록 실시간 구독 추가 (`lib/state/app_state.dart`)**: `_listenToUserDoc()` 내에 Firestore `matches` 컬렉션 실시간 구독(`_matchesSub`)을 추가하여 백엔드/워커가 크래프톤 API로부터 감지 및 기록한 실제 배그 매치가 '매치 기록' 화면에 즉시 실시간 렌더링되도록 연동<br>• **검증**: `flutter analyze` 0 issues 통과, 단위 테스트 36/36 100% 통과 |
+| **Step 38**<br>*(2026-11-30)* | **아이디/비밀번호 기반 회원가입 · 로그인 및 전화번호 기반 계정 찾기 체계 구축** | • **아이디/비밀번호 인증 체계 탑재 (`lib/repositories/auth_repository.dart`)**: Firebase Auth 이메일/비밀번호 공급자(`{username}@playcash.internal`) 매핑 및 `signUpWithIdPassword`, `signInWithIdPassword`, `findUsernameByPhone`, `resetPasswordByPhone` 구현. 모든 유저 정보(아이디, 휴대폰번호, 닉네임, 생성일 등)는 Firestore `users/{uid}`에 영구 저장<br>• **Cloud Functions 계정 찾기 및 재설정 API (`functions/index.js`)**: 전화번호로 아이디를 조회하는 `findUsernameByPhone` 및 가입 전화번호 일치 시 비밀번호를 안전하게 재설정하는 `resetPasswordByPhone` 추가<br>• **온보딩 화면 UI 전면 개편 (`lib/screens/onboarding_screen.dart`)**: 온보딩 1단계에 상단 탭(`[회원가입 | 로그인 | 계정 찾기]`) 추가. ① 회원가입: 전화번호 인증 완료 후 아이디/비밀번호 설정 ② 로그인: 아이디/비밀번호 입력 시 클라우드 Firestore 데이터(포인트, 상자, 스팀/배그 닉네임) 즉각 복원 ③ 계정 찾기: 전화번호로 아이디 확인 및 비밀번호 재설정 지원<br>• **Chrome 개발 테스트 세션 고정 (`tool/run_chrome.ps1`, `.gitignore`)**: 전용 사용자 프로필 디렉터리(`.chrome_dev_profile`) 및 포트(`5000`)를 고정하여 브라우저 창을 닫거나 컴퓨터를 재부팅해도 로그인 세션이 유지되도록 개선<br>• **검증**: `flutter analyze` 0 issues, 단위 테스트 36/36 100% 통과 |
 
 ---
 
@@ -265,3 +267,23 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
    - `flutter analyze`: 0 issues 통과
    - `flutter test`: 36개 테스트 전체 통과 (P2-12 회원 탈퇴 팝업, 취소, 영구 탈퇴 실행 및 상태 완전 초기화 검증 포함)
    - 로드맵 진행률: **40% (26/64)** 달성 (`node tool/roadmap.mjs --done P2-12`)
+
+### 2026-11-30: 가입 흐름 4단계 파이프라인 개편 및 계정 생성·서버 동기화 영구 보관 구축
+1. **가입 흐름 4단계 파이프라인 전면 개편 (`onboarding_screen.dart`)**:
+   - `[1단계: 전화번호 인증]` ➔ `[2단계: 아이디/비밀번호 설정 및 중복 확인]` ➔ `[3단계: 스팀(또는 카카오) 플랫폼 연동]` ➔ `[4단계: PUBG 닉네임 입력 및 검증]`의 4단계 온보딩 위젯 구축.
+   - 번호 인증 완료 시 플랫폼으로 바로 넘어가던 오류 수정 (`s.username == null` 조건으로 2단계 계정 생성 강제).
+   - 전화번호 인증 번호 입력란 옆 `인증 완료` 버튼으로 단일화 (하단 대형 버튼 제거).
+   - 2단계 `_CreateAccountStep`: 아이디 실시간 중복 체크(Firestore `usernameLower` 쿼리), 6자리 이상 비밀번호 검증, 비밀번호 일치 확인, 보기/숨기기 토글 제공.
+2. **리워드 상자 목록 UI 정돈 (`home_screen.dart`)**:
+   - 상자 목록에서 불필요한 `#2`, `#3`, `다음 개봉` 태그 라벨 제거.
+   - 소멸 임박 상자만 '곧 소멸' 칩을 노출하고, 소멸 시각이 가까운 순으로 깔끔하게 정렬(`sortedExpiries`).
+3. **시작 화면 로그인 중심 전환 및 계정·포인트·적립 내역 영구 보존 (`onboarding_screen.dart`, `app_state.dart`, `models.dart`)**:
+   - 앱 초기 실행 시 기본 화면을 'PlayCash 로그인'으로 배치하고, 하단에 `회원가입` | `아이디 / 비밀번호 찾기` 분기 링크 제공.
+   - **적립 내역 영구 보존 (`logs`)**: `RewardLog` 직렬화(`toJson`/`fromJson`)를 구축하고 `SharedPreferences`(`_prefLogs`) 및 Firestore `users/{uid}/ledger` 서브컬렉션 실시간 구독(`_ledgerSub`)을 연결하여, 앱 재실행이나 재로그인 시에도 내역이 영구 보존되도록 구현.
+   - **포인트 0P 덮어쓰기 방지**: 재로그인/앱 재실행 시 서버 잔액과 로컬 보존 잔액 중 최신/유효 값을 유지하고, 로컬 잔액이 앞서는 경우 서버에 즉시 보정 동기화.
+   - 등록된 휴대폰 번호로 가입된 아이디 조회 및 비밀번호 재설정 기능 제공 (`findUsernameByPhone`, `resetPasswordByPhone`).
+4. **인증 카드 initState 종속성 에러 수정 (`home_screen.dart`)**:
+   - `_CasualVerificationCardState`의 `initState` 내 `AppScope.of(context)` 호출을 `didChangeDependencies`로 이전하여 위젯 트리 초기화 충돌 해결.
+5. **검증**:
+   - `flutter analyze`: 0 issues (경고/에러 없음)
+   - `flutter test`: 36개 단위/위젯 테스트 100% 통과

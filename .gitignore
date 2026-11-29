@@ -1,5 +1,6 @@
 # Miscellaneous
 node_modules/
+.chrome_dev_profile/
 *.class
 *.log
 *.pyc

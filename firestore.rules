@@ -176,7 +176,11 @@ service cloud.firestore {
           || (data.pubgName is string && data.pubgName.size() >= 2 && data.pubgName.size() <= 32);
       let fcmOk = !('fcmToken' in data)
           || (data.fcmToken is string && data.fcmToken.size() <= 512);
-      return platformOk && pubgNameOk && fcmOk;
+      let usernameOk = !('username' in data) || data.username is string;
+      let usernameLowerOk = !('usernameLower' in data) || data.usernameLower is string;
+      let phoneOk = !('phone' in data) || data.phone is string;
+      let phoneCleanOk = !('phoneClean' in data) || data.phoneClean is string;
+      return platformOk && pubgNameOk && fcmOk && usernameOk && usernameLowerOk && phoneOk && phoneCleanOk;
     }
 
     /// users 문서 생성 유효성 검증 (초기 등록 시 서버 전용 필드는 없거나 0/false여야 함)

@@ -28,6 +28,23 @@ class RewardLog {
   final String title;
   final int points;
   final RewardSource source;
+
+  Map<String, dynamic> toJson() => {
+        'at': at.toIso8601String(),
+        'title': title,
+        'points': points,
+        'source': source.name,
+      };
+
+  factory RewardLog.fromJson(Map<String, dynamic> json) => RewardLog(
+        at: DateTime.tryParse(json['at'] as String? ?? '') ?? DateTime.now(),
+        title: json['title'] as String? ?? '포인트 적립',
+        points: json['points'] as int? ?? 0,
+        source: RewardSource.values.firstWhere(
+          (s) => s.name == json['source'],
+          orElse: () => RewardSource.system,
+        ),
+      );
 }
 
 /// 공식 API로 감지된 매치 결과 (프로토타입에서는 목업)

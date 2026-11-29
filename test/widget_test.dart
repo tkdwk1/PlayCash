@@ -79,12 +79,8 @@ void main() {
 
   testWidgets('온보딩 첫 화면이 뜨고 빈칸 상태에서 진행 시 필수 입력입니다 팝업이 뜬다', (tester) async {
     await tester.pumpWidget(PlayCashApp(state: AppState()));
-    expect(find.text('PlayCash'), findsOneWidget);
-    await tester.tap(find.text('시작하기'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('예시)01012345678'), findsOneWidget);
-    await tester.tap(find.text('인증요청'));
+    expect(find.text('PlayCash 로그인'), findsOneWidget);
+    await tester.tap(find.text('로그인'));
     await tester.pumpAndSettle();
 
     expect(find.text('필수 입력입니다'), findsWidgets);
@@ -93,12 +89,9 @@ void main() {
   testWidgets('온보딩 데모 도구로 단계별 스킵 및 전체 스킵하여 홈 진입이 가능하다', (tester) async {
     final s = AppState();
     await tester.pumpWidget(PlayCashApp(state: s));
-
-    // 시작하기 -> 본인인증 단계에서 '이 단계만 스킵' 시 스팀 로그인 단계로 이동
-    await tester.tap(find.text('시작하기'));
-    await tester.pumpAndSettle();
     expect(s.phoneVerified, isFalse);
 
+    // 로그인/가입 단계에서 '이 단계만 스킵' 시 플랫폼 연결 단계로 이동
     await tester.tap(find.text('이 단계만 스킵'));
     await tester.pumpAndSettle();
     expect(s.phoneVerified, isTrue);

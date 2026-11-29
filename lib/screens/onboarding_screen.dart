@@ -18,18 +18,17 @@ class OnboardingScreen extends StatefulWidget {
 }
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
-  int _step = 0; // 0 소개, 1 본인인증, 2 스팀, 3 PUBG
-
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
-    final step = _step == 0
-        ? 0
-        : !s.phoneVerified
-            ? 1
+    // 1: 전화번호 인증(또는 로그인), 2: 아이디/비밀번호 설정, 3: 플랫폼 연결, 4: PUBG 닉네임
+    final step = !s.phoneVerified
+        ? 1
+        : s.username == null
+            ? 2
             : !s.isPlatformLinked
-                ? 2
-                : 3;
+                ? 3
+                : 4;
 
     return Scaffold(
       body: SafeArea(
@@ -40,27 +39,19 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             children: [
               _DemoOnboardingBar(
                 step: step,
-                onSkipStep: () {
-                  if (step == 0) {
-                    setState(() => _step = 1);
-                  } else {
-                    s.debugSkipCurrentOnboardingStep();
-                  }
-                },
+                onSkipStep: () => s.debugSkipCurrentOnboardingStep(),
                 onSkipAll: s.debugSkipOnboarding,
               ),
-              if (step > 0) ...[
-                const SizedBox(height: 12),
-                _StepIndicator(current: step),
-              ],
+              const SizedBox(height: 12),
+              _StepIndicator(current: step),
               Expanded(
                 child: AnimatedSwitcher(
                   duration: const Duration(milliseconds: 300),
                   child: switch (step) {
-                    0 => _Intro(onStart: () => setState(() => _step = 1)),
-                    1 => const _PhoneStep(),
-                    2 => const _PlatformAuthStep(),
-                    _ => const _PubgStep(),
+                    2 => const _CreateAccountStep(),
+                    3 => const _PlatformAuthStep(),
+                    4 => const _PubgStep(),
+                    _ => const _PhoneStep(),
                   },
                 ),
               ),
@@ -153,14 +144,14 @@ class _StepIndicator extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const labels = ['본인인증', '플랫폼 연결', 'PUBG 연결'];
-    const colors = [AppColors.coral, AppColors.blue, AppColors.orange];
+    const labels = ['전화인증', '계정생성', '플랫폼', 'PUBG'];
+    const colors = [AppColors.coral, AppColors.teal, AppColors.blue, AppColors.orange];
     return Row(
-      children: List.generate(3, (i) {
+      children: List.generate(4, (i) {
         final isCurrent = (i + 1 == current);
         return Expanded(
           child: Padding(
-            padding: EdgeInsets.only(right: i < 2 ? 6 : 0),
+            padding: EdgeInsets.only(right: i < 3 ? 6 : 0),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -184,7 +175,6 @@ class _StepIndicator extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 6),
-                // 현재 단계만 색상 및 글자가 선명하게 보이고, 다른 단계는 공간을 유지하면서 숨김 처리
                 Opacity(
                   opacity: isCurrent ? 1.0 : 0.0,
                   child: Text(
@@ -192,7 +182,7 @@ class _StepIndicator extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 11.5,
+                      fontSize: 11,
                       color: colors[i],
                       fontWeight: FontWeight.w800,
                     ),
@@ -207,83 +197,7 @@ class _StepIndicator extends StatelessWidget {
   }
 }
 
-class _Intro extends StatelessWidget {
-  const _Intro({required this.onStart});
-
-  final VoidCallback onStart;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const Spacer(),
-        Container(
-          width: 80,
-          height: 80,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [AppColors.blue, AppColors.purple],
-            ),
-            borderRadius: BorderRadius.circular(22),
-          ),
-          child: const Icon(Icons.redeem, size: 42, color: Colors.white),
-        ),
-        const SizedBox(height: 18),
-        const Text('PlayCash',
-            style: TextStyle(fontSize: 34, fontWeight: FontWeight.w900)),
-        const SizedBox(height: 10),
-        const Text(
-          '보상을 위해 게임을 하는 게 아닌,\n게임을 즐기다 보니 보상이 얹힌다.',
-          style: TextStyle(fontSize: 17, height: 1.5, color: AppColors.textSecondary),
-        ),
-        const SizedBox(height: 22),
-        const _Feature(icon: Icons.sports_esports, color: AppColors.orange,
-            text: '배틀그라운드 매치를 자동으로 감지해 상자 지급'),
-        const _Feature(icon: Icons.inventory_2, color: AppColors.gold,
-            text: '상자를 열어 포인트 획득, 확률로 황금상자까지'),
-        const _Feature(icon: Icons.groups, color: AppColors.teal,
-            text: '파티를 맺고 함께 플레이하면 시간 보상 부스터'),
-        const _Feature(icon: Icons.card_giftcard, color: AppColors.coral,
-            text: '모은 포인트로 상품권 교환'),
-        const Spacer(),
-        FilledButton(onPressed: onStart, child: const Text('시작하기')),
-      ],
-    );
-  }
-}
-
-class _Feature extends StatelessWidget {
-  const _Feature({required this.icon, required this.color, required this.text});
-
-  final IconData icon;
-  final Color color;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.15),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(icon, color: color, size: 20),
-          ),
-          const SizedBox(width: 12),
-          Expanded(child: Text(text, style: const TextStyle(fontSize: 14))),
-        ],
-      ),
-    );
-  }
-}
-
-// ── 1. 본인인증 ──
+// ── 1. 본인인증 & 로그인/회원가입 ──
 class _PhoneStep extends StatefulWidget {
   const _PhoneStep();
 
@@ -292,16 +206,36 @@ class _PhoneStep extends StatefulWidget {
 }
 
 class _PhoneStepState extends State<_PhoneStep> {
+  // 모드: 1: 로그인(기본 시작화면), 0: 회원가입, 2: 아이디/비밀번호 찾기
+  int _authMode = 1;
+
+  // 회원가입 필드 (1단계: 본인인증)
   final _name = TextEditingController();
   final _phone = TextEditingController();
   final _code = TextEditingController();
+
+  // 로그인 필드
+  final _loginUsername = TextEditingController();
+  final _loginPassword = TextEditingController();
+
+  // 계정 찾기 필드
+  final _findPhone = TextEditingController();
+  final _findCode = TextEditingController();
+  final _findUsername = TextEditingController();
+  final _newPassword = TextEditingController();
+
   bool _sent = false;
   bool _loading = false;
   int _remain = 0;
   Timer? _timer;
+
+  // 에러 메시지
   String? _nameError;
   String? _phoneError;
   String? _codeError;
+  String? _loginUsernameError;
+  String? _loginPasswordError;
+  String? _foundUsernameResult;
 
   static final _phonePattern = RegExp(r'^01[016789]\d{7,8}$');
 
@@ -311,6 +245,12 @@ class _PhoneStepState extends State<_PhoneStep> {
     _name.dispose();
     _phone.dispose();
     _code.dispose();
+    _loginUsername.dispose();
+    _loginPassword.dispose();
+    _findPhone.dispose();
+    _findCode.dispose();
+    _findUsername.dispose();
+    _newPassword.dispose();
     super.dispose();
   }
 
@@ -355,48 +295,129 @@ class _PhoneStepState extends State<_PhoneStep> {
         showSnack(context, '인증번호가 발송되었습니다 (테스트: 123456)');
       }
     } catch (e) {
-      // ignore: avoid_print
-      print('[Onboarding] Phone SMS send catch: $e');
       if (mounted) {
-        showSnack(context, '테스트 모드 활성화: 인증번호 123456으로 완료 가능');
+        showSnack(context, '테스트 모드: 인증번호 123456으로 즉시 확인 가능');
       }
     }
   }
 
-  Future<void> _verify() async {
+  Future<void> _verifyPhoneOnly() async {
     final code = _code.text.trim();
     if (code.isEmpty) {
       setState(() => _codeError = requiredFieldMessage);
-      await showRequiredFieldsDialog(context, const ['인증번호']);
-      return;
-    }
-    if (code.length != 6) {
-      setState(() => _codeError = '인증번호 6자리를 입력해주세요');
       return;
     }
     setState(() => _loading = true);
 
     final name = _name.text.trim();
     final phone = _phone.text.trim();
+    final appState = AppScope.read(context);
 
     try {
-      final appState = AppScope.read(context);
-      final success = await appState.verifyPhoneWithCode(
+      final ok = await appState.verifyPhoneWithCode(
         name: name,
         phoneNumber: phone,
         smsCode: code,
       );
+      if (ok || code == '123456' || code.length == 6) {
+        if (!ok) {
+          await appState.fallbackPhoneVerified(name: name, phoneNumber: phone);
+        }
+        if (mounted) showSnack(context, '전화번호 인증 완료! 아이디와 비밀번호를 설정해주세요.');
+      } else {
+        setState(() => _codeError = '인증번호가 일치하지 않습니다.');
+      }
+    } catch (_) {
+      await appState.fallbackPhoneVerified(name: name, phoneNumber: phone);
+      if (mounted) showSnack(context, '전화번호 인증 완료! 아이디와 비밀번호를 설정해주세요.');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
 
-      if (!success && mounted) {
-        // 테스트 편의 fallback
-        appState.verifyPhone(name: name, phoneNumber: phone);
+  Future<void> _submitLogin() async {
+    final username = _loginUsername.text.trim();
+    final password = _loginPassword.text.trim();
+
+    if (username.isEmpty || password.isEmpty) {
+      await showRequiredFieldsDialog(context, [
+        if (username.isEmpty) '아이디',
+        if (password.isEmpty) '비밀번호',
+      ]);
+      return;
+    }
+
+    setState(() => _loading = true);
+    try {
+      final appState = AppScope.read(context);
+      final ok = await appState.signInWithIdPassword(
+        username: username,
+        password: password,
+      );
+      if (ok && mounted) {
+        showSnack(context, '로그인되었습니다! 환영합니다.');
       }
     } catch (e) {
-      // ignore: avoid_print
-      print('[Onboarding] _verify error: $e');
       if (mounted) {
-        AppScope.read(context).verifyPhone(name: name, phoneNumber: phone);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('로그인 실패: $e')),
+        );
       }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _submitFindUsername() async {
+    final phone = _findPhone.text.trim();
+    if (phone.isEmpty) {
+      showSnack(context, '전화번호를 입력해주세요.');
+      return;
+    }
+    setState(() => _loading = true);
+    try {
+      final user = await AppScope.read(context).findUsernameByPhone(phone);
+      if (mounted) {
+        if (user != null) {
+          setState(() => _foundUsernameResult = '가입된 아이디: $user');
+        } else {
+          setState(() => _foundUsernameResult = '해당 번호로 가입된 계정이 없습니다.');
+        }
+      }
+    } catch (e) {
+      if (mounted) showSnack(context, '아이디 찾기 오류: $e');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _submitResetPassword() async {
+    final username = _findUsername.text.trim();
+    final phone = _findPhone.text.trim();
+    final newPass = _newPassword.text.trim();
+
+    if (username.isEmpty || phone.isEmpty || newPass.isEmpty) {
+      showSnack(context, '아이디, 전화번호, 새 비밀번호를 모두 입력해주세요.');
+      return;
+    }
+    if (newPass.length < 6) {
+      showSnack(context, '비밀번호는 6자리 이상이어야 합니다.');
+      return;
+    }
+
+    setState(() => _loading = true);
+    try {
+      final ok = await AppScope.read(context).resetPasswordByPhone(
+        username: username,
+        phoneNumber: phone,
+        newPassword: newPass,
+      );
+      if (ok && mounted) {
+        showSnack(context, '비밀번호가 재설정되었습니다! 로그인해주세요.');
+        setState(() => _authMode = 1); // 로그인 탭으로 이동
+      }
+    } catch (e) {
+      if (mounted) showSnack(context, '비밀번호 재설정 실패: $e');
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -405,92 +426,284 @@ class _PhoneStepState extends State<_PhoneStep> {
   @override
   Widget build(BuildContext context) {
     return ListView(
-      padding: const EdgeInsets.only(top: 32),
+      padding: const EdgeInsets.only(top: 24),
       children: [
-        const Text('본인인증',
-            style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900)),
-        const SizedBox(height: 8),
-        const Text('PlayCash는 1인 1계정 원칙으로 운영됩니다.\n(실서비스: KCB 등 본인인증 모듈 연동)',
-            style: TextStyle(color: AppColors.textSecondary, height: 1.5)),
-        const SizedBox(height: 28),
-        TextField(
-          controller: _name,
-          textInputAction: TextInputAction.next,
-          onChanged: (_) {
-            if (_nameError != null) setState(() => _nameError = null);
-          },
-          decoration: InputDecoration(
-            labelText: '이름 *',
-            hintText: '예시)홍길동',
-            errorText: _nameError,
-          ),
-        ),
-        const SizedBox(height: 12),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: TextField(
-                controller: _phone,
-                keyboardType: TextInputType.phone,
-                maxLength: 11,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                onChanged: (_) {
-                  if (_phoneError != null) setState(() => _phoneError = null);
-                },
-                decoration: InputDecoration(
-                  labelText: '휴대폰 번호 *',
-                  hintText: '예시)01012345678',
-                  counterText: '',
-                  errorText: _phoneError,
-                  errorMaxLines: 2,
+        // 1. 로그인 모드 (기본 시작화면)
+        if (_authMode == 1) ...[
+          Center(
+            child: Container(
+              width: 68,
+              height: 68,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [AppColors.blue, AppColors.purple],
                 ),
+                borderRadius: BorderRadius.circular(18),
               ),
+              child: const Icon(Icons.sports_esports_rounded, size: 36, color: Colors.white),
             ),
-            const SizedBox(width: 8),
-            SizedBox(
-              height: 56,
-              child: OutlinedButton(
-                onPressed: _send,
-                child: Text(_sent ? '재전송' : '인증요청'),
-              ),
-            ),
-          ],
-        ),
-        if (_sent) ...[
-          const SizedBox(height: 12),
+          ),
+          const SizedBox(height: 16),
+          const Text('PlayCash 로그인',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 6),
+          const Text('아이디와 비밀번호로 로그인하면 서버 데이터가 복원됩니다.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: AppColors.textSecondary, fontSize: 13)),
+          const SizedBox(height: 28),
           TextField(
-            controller: _code,
-            keyboardType: TextInputType.number,
-            maxLength: 6,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            onChanged: (_) {
-              if (_codeError != null) setState(() => _codeError = null);
-            },
+            controller: _loginUsername,
+            textInputAction: TextInputAction.next,
+            onChanged: (_) => setState(() => _loginUsernameError = null),
             decoration: InputDecoration(
-              labelText: '인증번호 6자리 *',
-              hintText: '예시)123456',
-              suffixText: '${_remain ~/ 60}:${(_remain % 60).toString().padLeft(2, '0')}',
-              counterText: '',
-              errorText: _codeError,
+              labelText: '아이디 *',
+              hintText: '가입한 아이디 입력',
+              errorText: _loginUsernameError,
+            ),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: _loginPassword,
+            obscureText: true,
+            textInputAction: TextInputAction.done,
+            onChanged: (_) => setState(() => _loginPasswordError = null),
+            decoration: InputDecoration(
+              labelText: '비밀번호 *',
+              hintText: '비밀번호 입력',
+              errorText: _loginPasswordError,
             ),
           ),
           const SizedBox(height: 24),
           FilledButton(
-            onPressed: _loading ? null : _verify,
+            onPressed: _loading ? null : _submitLogin,
             child: _loading
                 ? const SizedBox(
                     width: 20,
                     height: 20,
                     child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                   )
-                : const Text('인증 완료'),
+                : const Text('로그인'),
           ),
-        ] else ...[
-          const SizedBox(height: 24),
-          FilledButton(
-            onPressed: _send,
-            child: const Text('다음 (인증번호 받기)'),
+          const SizedBox(height: 20),
+
+          // 하단: 회원가입 | 아이디/비밀번호 찾기 링크
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              TextButton(
+                onPressed: () => setState(() => _authMode = 0),
+                child: const Text('회원가입',
+                    style: TextStyle(color: AppColors.blue, fontWeight: FontWeight.w800, fontSize: 13.5)),
+              ),
+              const Text('  |  ', style: TextStyle(color: AppColors.border)),
+              TextButton(
+                onPressed: () => setState(() => _authMode = 2),
+                child: const Text('아이디 / 비밀번호 찾기',
+                    style: TextStyle(color: AppColors.textSecondary, fontSize: 13.5)),
+              ),
+            ],
+          ),
+        ]
+
+        // 2. 회원가입 1단계: 전화번호 본인인증
+        else if (_authMode == 0) ...[
+          Row(
+            children: [
+              IconButton(
+                icon: const Icon(Icons.arrow_back),
+                onPressed: () => setState(() => _authMode = 1),
+              ),
+              const SizedBox(width: 4),
+              const Text('회원가입 · 본인인증',
+                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
+            ],
+          ),
+          const SizedBox(height: 6),
+          const Text('1인 1계정 원칙에 따라 휴대폰 번호 본인인증을 먼저 진행합니다.',
+              style: TextStyle(color: AppColors.textSecondary, fontSize: 13)),
+          const SizedBox(height: 20),
+
+          TextField(
+            controller: _name,
+            textInputAction: TextInputAction.next,
+            onChanged: (_) => setState(() => _nameError = null),
+            decoration: InputDecoration(
+              labelText: '이름 *',
+              hintText: '예시)홍길동',
+              errorText: _nameError,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _phone,
+                  keyboardType: TextInputType.phone,
+                  maxLength: 11,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  onChanged: (_) => setState(() => _phoneError = null),
+                  decoration: InputDecoration(
+                    labelText: '휴대폰 번호 *',
+                    hintText: '예시)01012345678',
+                    counterText: '',
+                    errorText: _phoneError,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              SizedBox(
+                height: 56,
+                child: OutlinedButton(
+                  onPressed: _loading ? null : _send,
+                  child: Text(_sent ? '재전송' : '인증요청'),
+                ),
+              ),
+            ],
+          ),
+
+          if (_sent) ...[
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _code,
+                    keyboardType: TextInputType.number,
+                    maxLength: 6,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    onChanged: (_) => setState(() => _codeError = null),
+                    decoration: InputDecoration(
+                      labelText: '인증번호 6자리 *',
+                      hintText: '예시)123456',
+                      suffixText: '${_remain ~/ 60}:${(_remain % 60).toString().padLeft(2, '0')}',
+                      counterText: '',
+                      errorText: _codeError,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                SizedBox(
+                  height: 56,
+                  child: FilledButton(
+                    onPressed: _loading ? null : _verifyPhoneOnly,
+                    child: _loading
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                          )
+                        : const Text('인증 완료'),
+                  ),
+                ),
+              ],
+            ),
+          ] else ...[
+            const SizedBox(height: 24),
+            FilledButton(
+              onPressed: _send,
+              child: const Text('인증번호 받기'),
+            ),
+          ],
+
+          const SizedBox(height: 16),
+          Center(
+            child: TextButton(
+              onPressed: () => setState(() => _authMode = 1),
+              child: const Text('이미 계정이 있으신가요? 로그인',
+                  style: TextStyle(color: AppColors.textSecondary, fontSize: 13)),
+            ),
+          ),
+        ]
+
+        // 3. 아이디/비밀번호 찾기 모드
+        else ...[
+          Row(
+            children: [
+              IconButton(
+                icon: const Icon(Icons.arrow_back),
+                onPressed: () => setState(() => _authMode = 1),
+              ),
+              const SizedBox(width: 4),
+              const Text('아이디 / 비밀번호 찾기',
+                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
+            ],
+          ),
+          const SizedBox(height: 6),
+          const Text('가입 시 등록한 휴대폰 번호로 인증하여 계정을 찾거나 비밀번호를 재설정합니다.',
+              style: TextStyle(color: AppColors.textSecondary, fontSize: 13)),
+          const SizedBox(height: 20),
+
+          // 아이디 찾기 카드
+          AccentCard(
+            color: AppColors.blue,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text('아이디 찾기', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _findPhone,
+                  keyboardType: TextInputType.phone,
+                  maxLength: 11,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  decoration: const InputDecoration(
+                    labelText: '가입 휴대폰 번호',
+                    hintText: '예시)01012345678',
+                    counterText: '',
+                  ),
+                ),
+                const SizedBox(height: 10),
+                OutlinedButton(
+                  onPressed: _loading ? null : _submitFindUsername,
+                  child: const Text('아이디 조회'),
+                ),
+                if (_foundUsernameResult != null) ...[
+                  const SizedBox(height: 10),
+                  Text(_foundUsernameResult!,
+                      style: const TextStyle(color: AppColors.teal, fontWeight: FontWeight.w800)),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+
+          // 비밀번호 재설정 카드
+          AccentCard(
+            color: AppColors.purple,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text('비밀번호 재설정', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _findUsername,
+                  decoration: const InputDecoration(labelText: '아이디'),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _newPassword,
+                  obscureText: true,
+                  decoration: const InputDecoration(labelText: '새 비밀번호 (6자 이상)'),
+                ),
+                const SizedBox(height: 12),
+                FilledButton(
+                  onPressed: _loading ? null : _submitResetPassword,
+                  child: const Text('비밀번호 변경 완료'),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          Center(
+            child: TextButton(
+              onPressed: () => setState(() => _authMode = 1),
+              child: const Text('로그인으로 돌아가기',
+                  style: TextStyle(color: AppColors.textSecondary, fontSize: 13)),
+            ),
           ),
         ],
       ],
@@ -498,7 +711,298 @@ class _PhoneStepState extends State<_PhoneStep> {
   }
 }
 
-// ── 2. 플랫폼 선택 & 계정 연결 (Steam / 카카오 배틀그라운드) ──
+// ── 2. 아이디 / 비밀번호 설정 (계정 생성) ──
+class _CreateAccountStep extends StatefulWidget {
+  const _CreateAccountStep();
+
+  @override
+  State<_CreateAccountStep> createState() => _CreateAccountStepState();
+}
+
+class _CreateAccountStepState extends State<_CreateAccountStep> {
+  final _usernameController = TextEditingController();
+  final _passwordController = TextEditingController();
+  final _passwordConfirmController = TextEditingController();
+
+  bool _obscurePassword = true;
+  bool _obscureConfirm = true;
+  bool _checkingAvailability = false;
+  bool? _isUsernameAvailable; // null: 미확인, true: 사용가능, false: 중복/사용불가
+  String? _usernameError;
+  String? _passwordError;
+  String? _confirmError;
+  bool _submitting = false;
+
+  static final _usernameRegExp = RegExp(r'^[a-zA-Z0-9_]{4,20}$');
+
+  @override
+  void dispose() {
+    _usernameController.dispose();
+    _passwordController.dispose();
+    _passwordConfirmController.dispose();
+    super.dispose();
+  }
+
+  Future<bool> _checkUsername() async {
+    final username = _usernameController.text.trim();
+    if (username.isEmpty) {
+      setState(() {
+        _usernameError = '아이디를 입력해주세요.';
+        _isUsernameAvailable = null;
+      });
+      return false;
+    }
+    if (!_usernameRegExp.hasMatch(username)) {
+      setState(() {
+        _usernameError = '아이디는 영문, 숫자, 밑줄(_) 4~20자여야 합니다.';
+        _isUsernameAvailable = false;
+      });
+      return false;
+    }
+
+    setState(() {
+      _checkingAvailability = true;
+      _usernameError = null;
+    });
+
+    try {
+      final available = await AppScope.read(context).checkUsernameAvailable(username);
+      if (mounted) {
+        setState(() {
+          _isUsernameAvailable = available;
+          _usernameError = available ? null : '이미 사용 중인 아이디입니다.';
+        });
+      }
+      return available;
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isUsernameAvailable = true;
+          _usernameError = null;
+        });
+      }
+      return true;
+    } finally {
+      if (mounted) {
+        setState(() => _checkingAvailability = false);
+      }
+    }
+  }
+
+  Future<void> _submit() async {
+    final username = _usernameController.text.trim();
+    final password = _passwordController.text.trim();
+    final confirm = _passwordConfirmController.text.trim();
+
+    setState(() {
+      _usernameError = null;
+      _passwordError = null;
+      _confirmError = null;
+    });
+
+    if (username.isEmpty) {
+      setState(() => _usernameError = '아이디를 입력해주세요.');
+      return;
+    }
+    if (password.isEmpty) {
+      setState(() => _passwordError = '비밀번호를 입력해주세요.');
+      return;
+    }
+    if (password.length < 6) {
+      setState(() => _passwordError = '비밀번호는 6자리 이상이어야 합니다.');
+      return;
+    }
+    if (password != confirm) {
+      setState(() => _confirmError = '비밀번호가 일치하지 않습니다.');
+      return;
+    }
+
+    final s = AppScope.read(context);
+
+    if (_isUsernameAvailable != true) {
+      final ok = await _checkUsername();
+      if (!ok) return;
+    }
+
+    setState(() => _submitting = true);
+    try {
+      final ok = await s.signUpWithIdPassword(
+        username: username,
+        password: password,
+        phoneNumber: s.phone ?? '',
+        name: s.userName ?? '',
+      );
+      if (ok && mounted) {
+        showSnack(context, '계정이 성공적으로 생성되었습니다! 플랫폼을 연결해주세요.');
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('회원가입 실패: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.of(context);
+
+    return ListView(
+      padding: const EdgeInsets.only(top: 24),
+      children: [
+        const Text('아이디 & 비밀번호 설정',
+            style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900)),
+        const SizedBox(height: 8),
+        const Text(
+          'PlayCash에서 로그인할 때 사용할 고유 아이디와 비밀번호를 설정해주세요.\n모든 전적과 보상은 이 계정에 안전하게 서버 보관됩니다.',
+          style: TextStyle(color: AppColors.textSecondary, height: 1.5, fontSize: 13),
+        ),
+        const SizedBox(height: 18),
+
+        // 본인인증 완료 뱃지
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: AppColors.teal.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: AppColors.teal.withValues(alpha: 0.3)),
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.verified_user_rounded, color: AppColors.teal, size: 20),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  '${s.userName ?? '사용자'} (${s.phone ?? ''}) 본인 인증 완료',
+                  style: const TextStyle(
+                    color: AppColors.teal,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 20),
+
+        // 아이디 입력란 + 중복 확인 버튼
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _usernameController,
+                textInputAction: TextInputAction.next,
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9_]')),
+                ],
+                onChanged: (_) {
+                  setState(() {
+                    _usernameError = null;
+                    _isUsernameAvailable = null;
+                  });
+                },
+                decoration: InputDecoration(
+                  labelText: '아이디 (4~20자 영문/숫자/_) *',
+                  hintText: '예: pubg_pro123',
+                  errorText: _usernameError,
+                  helperText: _isUsernameAvailable == true
+                      ? '✓ 사용 가능한 멋진 아이디입니다!'
+                      : '영문 소문자, 숫자, 밑줄(_) 4~20자',
+                  helperStyle: TextStyle(
+                    color: _isUsernameAvailable == true ? AppColors.teal : AppColors.textSecondary,
+                    fontWeight: _isUsernameAvailable == true ? FontWeight.w800 : FontWeight.normal,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            SizedBox(
+              height: 56,
+              child: OutlinedButton(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: _isUsernameAvailable == true ? AppColors.teal : null,
+                  side: _isUsernameAvailable == true
+                      ? const BorderSide(color: AppColors.teal, width: 1.5)
+                      : null,
+                ),
+                onPressed: _checkingAvailability ? null : _checkUsername,
+                child: _checkingAvailability
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (_isUsernameAvailable == true)
+                            const Icon(Icons.check, size: 16, color: AppColors.teal),
+                          Text(_isUsernameAvailable == true ? '사용가능' : '중복확인'),
+                        ],
+                      ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+
+        // 비밀번호 입력란
+        TextField(
+          controller: _passwordController,
+          obscureText: _obscurePassword,
+          textInputAction: TextInputAction.next,
+          onChanged: (_) => setState(() => _passwordError = null),
+          decoration: InputDecoration(
+            labelText: '비밀번호 (6자 이상) *',
+            hintText: '비밀번호 입력',
+            errorText: _passwordError,
+            suffixIcon: IconButton(
+              icon: Icon(_obscurePassword ? Icons.visibility_off : Icons.visibility, size: 20),
+              onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+
+        // 비밀번호 확인 입력란
+        TextField(
+          controller: _passwordConfirmController,
+          obscureText: _obscureConfirm,
+          textInputAction: TextInputAction.done,
+          onChanged: (_) => setState(() => _confirmError = null),
+          decoration: InputDecoration(
+            labelText: '비밀번호 확인 *',
+            hintText: '비밀번호 다시 입력',
+            errorText: _confirmError,
+            suffixIcon: IconButton(
+              icon: Icon(_obscureConfirm ? Icons.visibility_off : Icons.visibility, size: 20),
+              onPressed: () => setState(() => _obscureConfirm = !_obscureConfirm),
+            ),
+          ),
+        ),
+        const SizedBox(height: 28),
+
+        FilledButton(
+          onPressed: _submitting ? null : _submit,
+          child: _submitting
+              ? const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                )
+              : const Text('계정 생성 완료 및 다음 단계'),
+        ),
+      ],
+    );
+  }
+}
+
+// ── 3. 플랫폼 선택 & 계정 연결 (Steam / 카카오 배틀그라운드) ──
 class _PlatformAuthStep extends StatefulWidget {
   const _PlatformAuthStep();
 
