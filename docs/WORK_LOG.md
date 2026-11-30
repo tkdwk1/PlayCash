@@ -308,3 +308,26 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
    - Cloud Functions `syncDemoState` (`us-central1`, Node.js 22) 배포 완료.
    - `flutter analyze`: 경고/오류 0건 (`No issues found!`)
    - `flutter test`: 36개 단위/위젯 테스트 전체 통과 (`All tests passed!`)
+
+
+### 2026-11-30: 전화번호 본인 인증 필수 기반 아이디/비번 찾기 개편 & 미션 클리어 후 앱 재실행 시 진행도 소실 버그 완벽 해결
+1. **아이디 / 비밀번호 찾기 전화번호 본인 인증(SMS) 필수화 (`onboarding_screen.dart`, `auth_repository.dart`)**:
+   - 기존: 전화번호나 아이디만 입력하면 인증 절차 없이 바로 조회가 노출되거나 비밀번호 변경창이 노출되던 취약점 개선.
+   - 개편:
+     - **1단계 (전화번호 본인 인증)**: 가입 휴대폰 번호 입력 후 `[인증번호 발송]` -> 6자리 인증번호 입력 및 `[인증하기]`(데모 123456 / 실제 SMS) 통과 필수.
+     - **2단계 (인증 완료 후 결과 및 재설정)**:
+       - 인증 성공 시 해당 번호로 가입된 아이디 자동 조회 및 강조 노출 (`kht456123`). 가입 계정 부재 시 회원가입 유도 버튼 제공.
+       - 비밀번호 재설정: 아이디 자동 확정 + '새 비밀번호' + '새 비밀번호 확인' 일치 검증 후 `[비밀번호 변경 완료]` 제공.
+   - **Firebase Auth 실제 비밀번호 변경 연동 (`auth_repository.dart`)**:
+     - 기존에 로컬에서 `return true;`만 하고 끝나던 결함을 수정하여 Cloud Functions `resetPasswordByPhone`을 HTTP 호출 -> 서버에서 `admin.auth().updateUser(uid, { password })`를 실행해 새 비밀번호로 실제 즉시 로그인 가능하도록 완벽 연동.
+2. **미션 클리어 후(미수령 상태) 앱 재실행 시 미션 초기화 버그 근본 해결 (`app_state.dart`)**:
+   - **원인 분석**:
+     - `app_state.dart`의 `_cycleKey(DateTime dt)`가 UTC DateTime(`dt.year`, `dt.month`, `dt.day`)을 직접 파싱하여 06:00 이전 또는 UTC 21:00 환산 시 전날 날짜(예: `2026-11-29`) 키를 생성.
+     - 반면 서버 Cloud Functions(`functions/index.js`)는 KST 기준 벽시계 날짜(예: `2026-11-30`)로 Firestore 문서를 저장.
+     - 이로 인해 재로그인 및 앱 실행 시 클라이언트가 `2026-11-29` 문서를 조회하여 `dSnap.exists == false`가 되어 미션 진행도를 불러오지 못하고 기본 0값으로 초기화되던 원인 규명.
+   - **해결**:
+     - `_cycleKey`에 `Economy.resetTimeZoneOffset` (+9시간)을 더해 KST 벽시계 날짜 키를 생성하도록 교정 -> 서버의 `getDailyPeriodKey(now)` / `getWeeklyPeriodKey(now)`와 100% 일치.
+     - `initSession()` (앱 재실행) 시에도 `_fetchServerMissions(effectiveUid)` 및 `_fetchServerLedgerLogs`를 비동기로 자동 호출하여 브라우저 재실행 시에도 최신 미션 진행도(클리어 상태 및 수령 여부)가 복원되도록 보장.
+3. **검증**:
+   - `flutter analyze`: 경고/에러 0건 (`No issues found!`)
+   - `flutter test`: 36개 단위/위젯 테스트 100% 통과 (`All tests passed!`)

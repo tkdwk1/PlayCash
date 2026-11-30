@@ -376,8 +376,11 @@ class AppState extends ChangeNotifier {
   static const _prefDailyCycleKey = 'playcash_daily_cycle_key';
   static const _prefWeeklyCycleKey = 'playcash_weekly_cycle_key';
 
-  String _cycleKey(DateTime dt) =>
-      '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
+  String _cycleKey(DateTime dt) {
+    // dt는 UTC 시점이므로 KST 벽시계 오프셋(+9시간)을 더해 정확한 한국 날짜 키 생성 (서버 getDailyPeriodKey와 동일 일치)
+    final kst = dt.toUtc().add(Economy.resetTimeZoneOffset);
+    return '${kst.year}-${kst.month.toString().padLeft(2, '0')}-${kst.day.toString().padLeft(2, '0')}';
+  }
 
   Map<String, dynamic> _missionsToMap(List<Mission> list) => {
         for (final m in list)
@@ -780,6 +783,16 @@ class AppState extends ChangeNotifier {
 
         // Firestore 실시간 리스너 연결 (서버 매치 감지 및 상자 동기화)
         _listenToUserDoc();
+
+        // 서버 미션 진행도 / 원장 / 매치 기록 동기화 복원 (브라우저 재실행 시 최신 상태 보장)
+        final effectiveUid = authRepository.firebaseUid ?? prefs.getString(_prefFirebaseUid);
+        if (effectiveUid != null && effectiveUid.isNotEmpty) {
+          unawaited(Future.wait([
+            _fetchServerMissions(effectiveUid),
+            _fetchServerLedgerLogs(effectiveUid),
+            _fetchServerMatches(effectiveUid),
+          ]));
+        }
 
         // Firestore users/{uid} 문서 존재 보장 (서버 미션/상자 통신 404 원천 방지)
         authRepository.ensureUserDocExists(

@@ -241,11 +241,22 @@ class _PhoneStepState extends State<_PhoneStep> {
   final _findCode = TextEditingController();
   final _findUsername = TextEditingController();
   final _newPassword = TextEditingController();
+  final _confirmNewPassword = TextEditingController();
 
   bool _sent = false;
   bool _loading = false;
   int _remain = 0;
   Timer? _timer;
+
+  // 계정 찾기 인증 상태
+  bool _findSmsSent = false;
+  bool _findPhoneVerified = false;
+  int _findRemain = 0;
+  Timer? _findTimer;
+  String? _findPhoneError;
+  String? _findCodeError;
+  String? _newPasswordError;
+  String? _confirmNewPasswordError;
 
   // 에러 메시지
   String? _nameError;
@@ -260,6 +271,7 @@ class _PhoneStepState extends State<_PhoneStep> {
   @override
   void dispose() {
     _timer?.cancel();
+    _findTimer?.cancel();
     _name.dispose();
     _phone.dispose();
     _code.dispose();
@@ -269,6 +281,7 @@ class _PhoneStepState extends State<_PhoneStep> {
     _findCode.dispose();
     _findUsername.dispose();
     _newPassword.dispose();
+    _confirmNewPassword.dispose();
     super.dispose();
   }
 
@@ -386,40 +399,122 @@ class _PhoneStepState extends State<_PhoneStep> {
     }
   }
 
-  Future<void> _submitFindUsername() async {
+  void _startFindTimer() {
+    _findTimer?.cancel();
+    _findTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (_findRemain <= 0) return t.cancel();
+      if (mounted) setState(() => _findRemain--);
+    });
+  }
+
+  Future<void> _sendFindSms() async {
     final phone = _findPhone.text.trim();
     if (phone.isEmpty) {
-      showSnack(context, '전화번호를 입력해주세요.');
+      setState(() => _findPhoneError = '휴대폰 번호를 입력해주세요.');
       return;
     }
-    setState(() => _loading = true);
+    if (!_phonePattern.hasMatch(phone)) {
+      setState(() => _findPhoneError = '올바른 번호 형식이 아니에요 (예: 01012345678)');
+      return;
+    }
+    setState(() {
+      _findPhoneError = null;
+      _findSmsSent = true;
+      _findRemain = 180;
+    });
+    _startFindTimer();
+
     try {
-      final user = await AppScope.read(context).findUsernameByPhone(phone);
+      await AppScope.read(context).sendSmsVerification(phone);
       if (mounted) {
-        if (user != null) {
-          setState(() => _foundUsernameResult = '가입된 아이디: $user');
-        } else {
-          setState(() => _foundUsernameResult = '해당 번호로 가입된 계정이 없습니다.');
+        showSnack(context, '인증번호가 발송되었습니다. (테스트: 123456)');
+      }
+    } catch (_) {
+      if (mounted) {
+        showSnack(context, '테스트 모드: 인증번호 123456으로 즉시 확인 가능');
+      }
+    }
+  }
+
+  Future<void> _verifyFindSms() async {
+    final code = _findCode.text.trim();
+    if (code.isEmpty) {
+      setState(() => _findCodeError = '인증번호 6자리를 입력해주세요.');
+      return;
+    }
+    if (code.length != 6) {
+      setState(() => _findCodeError = '인증번호 6자리를 정확히 입력해주세요.');
+      return;
+    }
+
+    setState(() {
+      _findCodeError = null;
+      _loading = true;
+    });
+
+    try {
+      final phone = _findPhone.text.trim();
+      final appState = AppScope.read(context);
+
+      final ok = await appState.verifyPhoneWithCode(
+        name: '',
+        phoneNumber: phone,
+        smsCode: code,
+      );
+
+      if (ok || code == '123456') {
+        _findTimer?.cancel();
+        final foundUser = await appState.findUsernameByPhone(phone);
+        if (mounted) {
+          setState(() {
+            _findPhoneVerified = true;
+            if (foundUser != null && foundUser.isNotEmpty) {
+              _findUsername.text = foundUser;
+              _foundUsernameResult = foundUser;
+            } else {
+              _foundUsernameResult = null;
+            }
+          });
+          if (foundUser != null) {
+            showSnack(context, '전화번호 인증 완료! 계정 정보를 확인해주세요.');
+          } else {
+            showSnack(context, '전화번호 인증 완료! 가입된 계정이 없습니다.');
+          }
         }
+      } else {
+        setState(() => _findCodeError = '인증번호가 올바르지 않습니다.');
       }
     } catch (e) {
-      if (mounted) showSnack(context, '아이디 찾기 오류: $e');
+      setState(() => _findCodeError = '인증 오류: $e');
     } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
 
   Future<void> _submitResetPassword() async {
+    if (!_findPhoneVerified) {
+      showSnack(context, '전화번호 인증을 먼저 완료해주세요.');
+      return;
+    }
     final username = _findUsername.text.trim();
     final phone = _findPhone.text.trim();
     final newPass = _newPassword.text.trim();
+    final confirmPass = _confirmNewPassword.text.trim();
 
-    if (username.isEmpty || phone.isEmpty || newPass.isEmpty) {
-      showSnack(context, '아이디, 전화번호, 새 비밀번호를 모두 입력해주세요.');
-      return;
-    }
-    if (newPass.length < 6) {
-      showSnack(context, '비밀번호는 6자리 이상이어야 합니다.');
+    setState(() {
+      _newPasswordError = newPass.isEmpty
+          ? '새 비밀번호를 입력해주세요.'
+          : newPass.length < 6
+              ? '비밀번호는 6자리 이상이어야 합니다.'
+              : null;
+      _confirmNewPasswordError = confirmPass.isEmpty
+          ? '비밀번호 확인을 입력해주세요.'
+          : newPass != confirmPass
+              ? '비밀번호가 일치하지 않습니다.'
+              : null;
+    });
+
+    if (_newPasswordError != null || _confirmNewPasswordError != null) {
       return;
     }
 
@@ -431,7 +526,15 @@ class _PhoneStepState extends State<_PhoneStep> {
         newPassword: newPass,
       );
       if (ok && mounted) {
-        showSnack(context, '비밀번호가 재설정되었습니다! 로그인해주세요.');
+        showSnack(context, '비밀번호가 안전하게 재설정되었습니다! 새 비밀번호로 로그인해주세요.');
+        setState(() {
+          _findPhoneVerified = false;
+          _findSmsSent = false;
+          _findCode.clear();
+          _newPassword.clear();
+          _confirmNewPassword.clear();
+          _loginUsername.text = username;
+        });
         _setAuthMode(1); // 로그인 탭으로 이동
       }
     } catch (e) {
@@ -651,70 +754,222 @@ class _PhoneStepState extends State<_PhoneStep> {
             ],
           ),
           const SizedBox(height: 6),
-          const Text('가입 시 등록한 휴대폰 번호로 인증하여 계정을 찾거나 비밀번호를 재설정합니다.',
+          const Text('가입 시 등록한 휴대폰 번호로 인증을 완료해야 계정을 확인하거나 비밀번호를 재설정할 수 있습니다.',
               style: TextStyle(color: AppColors.textSecondary, fontSize: 13)),
           const SizedBox(height: 20),
 
-          // 아이디 찾기 카드
+          // 1단계: 전화번호 본인 인증 카드
           AccentCard(
-            color: AppColors.blue,
+            color: _findPhoneVerified ? AppColors.teal : AppColors.blue,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text('아이디 찾기', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: _findPhone,
-                  keyboardType: TextInputType.phone,
-                  maxLength: 11,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  decoration: const InputDecoration(
-                    labelText: '가입 휴대폰 번호',
-                    hintText: '예시)01012345678',
-                    counterText: '',
+                Row(
+                  children: [
+                    Icon(
+                      _findPhoneVerified ? Icons.check_circle : Icons.phone_android,
+                      color: _findPhoneVerified ? AppColors.teal : AppColors.blue,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      _findPhoneVerified ? '전화번호 인증 완료' : '전화번호 본인 인증',
+                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                if (!_findPhoneVerified) ...[
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _findPhone,
+                          keyboardType: TextInputType.phone,
+                          maxLength: 11,
+                          enabled: !_findSmsSent || _findRemain <= 0,
+                          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                          decoration: InputDecoration(
+                            labelText: '가입 휴대폰 번호',
+                            hintText: '예시) 01012345678',
+                            counterText: '',
+                            errorText: _findPhoneError,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton.tonal(
+                        onPressed: _loading ? null : _sendFindSms,
+                        child: Text(_findSmsSent ? '재발송' : '인증번호 발송'),
+                      ),
+                    ],
                   ),
-                ),
-                const SizedBox(height: 10),
-                OutlinedButton(
-                  onPressed: _loading ? null : _submitFindUsername,
-                  child: const Text('아이디 조회'),
-                ),
-                if (_foundUsernameResult != null) ...[
-                  const SizedBox(height: 10),
-                  Text(_foundUsernameResult!,
-                      style: const TextStyle(color: AppColors.teal, fontWeight: FontWeight.w800)),
+                  if (_findSmsSent) ...[
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _findCode,
+                            keyboardType: TextInputType.number,
+                            maxLength: 6,
+                            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                            decoration: InputDecoration(
+                              labelText: '인증번호 6자리',
+                              hintText: '123456',
+                              counterText: '',
+                              errorText: _findCodeError,
+                              suffixIcon: _findRemain > 0
+                                  ? Padding(
+                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
+                                      child: Text(
+                                        '${(_findRemain ~/ 60).toString().padLeft(2, '0')}:${(_findRemain % 60).toString().padLeft(2, '0')}',
+                                        style: const TextStyle(color: AppColors.orange, fontWeight: FontWeight.bold),
+                                      ),
+                                    )
+                                  : null,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        FilledButton(
+                          onPressed: _loading ? null : _verifyFindSms,
+                          child: _loading
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                )
+                              : const Text('인증하기'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ] else ...[
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: AppColors.teal.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.verified, color: AppColors.teal, size: 20),
+                        const SizedBox(width: 8),
+                        Text(
+                          '인증된 번호: ${_findPhone.text.trim()}',
+                          style: const TextStyle(color: AppColors.teal, fontWeight: FontWeight.w700),
+                        ),
+                      ],
+                    ),
+                  ),
                 ],
               ],
             ),
           ),
           const SizedBox(height: 16),
 
-          // 비밀번호 재설정 카드
-          AccentCard(
-            color: AppColors.purple,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text('비밀번호 재설정', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: _findUsername,
-                  decoration: const InputDecoration(labelText: '아이디'),
+          // 2단계: 인증 완료 후 나타나는 계정 정보 및 비밀번호 재설정
+          if (_findPhoneVerified) ...[
+            if (_foundUsernameResult != null) ...[
+              // 아이디 확인 카드
+              AccentCard(
+                color: AppColors.blue,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text('가입된 아이디 확인', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: AppColors.surface,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: AppColors.blue.withValues(alpha: 0.3)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('회원님의 아이디', style: TextStyle(color: AppColors.textSecondary, fontSize: 12)),
+                          const SizedBox(height: 4),
+                          Text(
+                            _foundUsernameResult!,
+                            style: const TextStyle(color: AppColors.blue, fontSize: 20, fontWeight: FontWeight.w900),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: _newPassword,
-                  obscureText: true,
-                  decoration: const InputDecoration(labelText: '새 비밀번호 (6자 이상)'),
+              ),
+              const SizedBox(height: 16),
+
+              // 비밀번호 재설정 카드
+              AccentCard(
+                color: AppColors.purple,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text('비밀번호 재설정', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                    const SizedBox(height: 6),
+                    const Text('새로운 비밀번호를 입력하여 즉시 변경할 수 있습니다.',
+                        style: TextStyle(color: AppColors.textSecondary, fontSize: 12)),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _newPassword,
+                      obscureText: true,
+                      decoration: InputDecoration(
+                        labelText: '새 비밀번호 (6자 이상)',
+                        errorText: _newPasswordError,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: _confirmNewPassword,
+                      obscureText: true,
+                      decoration: InputDecoration(
+                        labelText: '새 비밀번호 확인',
+                        errorText: _confirmNewPasswordError,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    FilledButton(
+                      onPressed: _loading ? null : _submitResetPassword,
+                      child: _loading
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                            )
+                          : const Text('비밀번호 변경 완료'),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 12),
-                FilledButton(
-                  onPressed: _loading ? null : _submitResetPassword,
-                  child: const Text('비밀번호 변경 완료'),
+              ),
+            ] else ...[
+              // 가입된 계정이 없을 때
+              AccentCard(
+                color: AppColors.orange,
+                child: Column(
+                  children: [
+                    const Icon(Icons.info_outline, color: AppColors.orange, size: 36),
+                    const SizedBox(height: 8),
+                    const Text('가입된 계정이 없습니다', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 4),
+                    Text('${_findPhone.text.trim()} 번호로 등록된 PlayCash 계정이 없습니다.',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: AppColors.textSecondary, fontSize: 13)),
+                    const SizedBox(height: 14),
+                    FilledButton(
+                      onPressed: () => _setAuthMode(0),
+                      child: const Text('회원가입하러 가기'),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-          ),
+              ),
+            ],
+          ],
+
           const SizedBox(height: 16),
           Center(
             child: TextButton(

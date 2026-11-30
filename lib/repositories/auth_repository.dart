@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:http/http.dart' as http;
 
 import '../models/models.dart';
 import '../models/steam_profile.dart';
@@ -474,7 +476,11 @@ class FirebaseAuthRepository implements AuthRepository {
     final cleanUser = username.trim().toLowerCase();
 
     try {
-      final snap = await _firestore.collection('users').where('usernameLower', isEqualTo: cleanUser).limit(1).get();
+      final snap = await _firestore
+          .collection('users')
+          .where('usernameLower', isEqualTo: cleanUser)
+          .limit(1)
+          .get();
       if (snap.docs.isEmpty) {
         throw Exception('해당 아이디의 사용자를 찾을 수 없습니다.');
       }
@@ -485,7 +491,31 @@ class FirebaseAuthRepository implements AuthRepository {
         throw Exception('가입 시 등록된 전화번호와 일치하지 않습니다.');
       }
 
-      return true;
+      // Cloud Functions resetPasswordByPhone 호출로 Firebase Auth 비밀번호 실제로 재설정
+      final uri = Uri.parse('https://us-central1-playcash-app.cloudfunctions.net/resetPasswordByPhone');
+      final res = await http.post(
+        uri,
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'data': {
+            'username': cleanUser,
+            'phoneNumber': cleanPhone,
+            'newPassword': newPassword,
+          }
+        }),
+      ).timeout(const Duration(seconds: 10));
+
+      if (res.statusCode == 200) {
+        return true;
+      } else {
+        try {
+          final body = jsonDecode(res.body);
+          final msg = body['error']?['message'] ?? '비밀번호 재설정 실패 (코드: ${res.statusCode})';
+          throw Exception(msg);
+        } catch (_) {
+          throw Exception('비밀번호 변경 처리 중 오류가 발생했습니다.');
+        }
+      }
     } catch (e) {
       rethrow;
     }
