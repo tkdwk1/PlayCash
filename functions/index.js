@@ -1021,30 +1021,54 @@ exports.syncDemoState = onCall(
       throw new HttpsError("unauthenticated", "로그인이 필요합니다.");
     }
 
-    const { action, count, amount, points, goldenDropped, period, minBoxes, minGoldenBoxes, description } = request.data || {};
+    const {
+      action,
+      count,
+      amount,
+      points,
+      goldenDropped,
+      period,
+      minBoxes,
+      minGoldenBoxes,
+      description,
+      normalBoxExpiries,
+      goldenBoxExpiries,
+      todayBoxesEarned,
+      dailyProgress,
+      weeklyProgress,
+      match,
+      streak,
+      lastAttendanceIso,
+      rouletteTickets,
+      isSpecial,
+    } = request.data || {};
     if (!action) {
       throw new HttpsError("invalid-argument", "action이 필요합니다.");
     }
 
     const userRef = db.collection("users").doc(uid);
     const now = new Date();
+    const dailyKey = getDailyPeriodKey(now);
+    const weeklyKey = getWeeklyPeriodKey(now);
+    const dailyRef = userRef.collection("daily_missions").doc(dailyKey);
+    const weeklyRef = userRef.collection("weekly_missions").doc(weeklyKey);
+
+    const needsDaily =
+      action === "complete_missions" && period !== "weekly" ||
+      action === "sync_match_settlement" ||
+      action === "claim_demo_mission_boxes";
+    const needsWeekly =
+      action === "complete_missions" && period === "weekly" ||
+      action === "sync_match_settlement" ||
+      action === "claim_demo_mission_boxes";
 
     return await db.runTransaction(async (t) => {
-      // complete_missions인 경우 미션 문서도 Write 전에 먼저 Read
-      let mRef = null;
-      let mSnap = null;
-      const targetPeriod = period === "weekly" ? "weekly" : "daily";
-      if (action === "complete_missions") {
-        const cycleKey = targetPeriod === "daily" ? getDailyPeriodKey(now) : getWeeklyPeriodKey(now);
-        const subCol = targetPeriod === "daily" ? "daily_missions" : "weekly_missions";
-        mRef = userRef.collection(subCol).doc(cycleKey);
-      }
-
-      const [uSnap, fetchedMSnap] = await Promise.all([
+      // 모든 Read를 Write 전에 먼저 실행 (Firestore 트랜잭션 규칙 준수)
+      const [uSnap, dSnap, wSnap] = await Promise.all([
         t.get(userRef),
-        mRef ? t.get(mRef) : Promise.resolve(null),
+        needsDaily ? t.get(dailyRef) : Promise.resolve(null),
+        needsWeekly ? t.get(weeklyRef) : Promise.resolve(null),
       ]);
-      mSnap = fetchedMSnap;
 
       let uData = uSnap.exists ? uSnap.data() : null;
       if (!uData) {
@@ -1061,11 +1085,76 @@ exports.syncDemoState = onCall(
         t.set(userRef, uData);
       }
 
+      // 선택적 인벤토리 메타데이터(만료 시각 등) 병합 헬퍼
+      function buildInventoryMetaUpdates() {
+        const extra = {};
+        if (Array.isArray(normalBoxExpiries)) {
+          extra.normalBoxExpiries = normalBoxExpiries.slice(0, 100);
+        }
+        if (Array.isArray(goldenBoxExpiries)) {
+          extra.goldenBoxExpiries = goldenBoxExpiries.slice(0, 50);
+        }
+        if (typeof todayBoxesEarned === "number") {
+          extra.todayBoxesEarned = todayBoxesEarned;
+        }
+        return extra;
+      }
+
+      // 클라이언트 미션 진행도를 서버 daily/weekly 문서에 반영하는 헬퍼
+      function applyMissionSyncWrites() {
+        if (dailyProgress && typeof dailyProgress === "object") {
+          const baseDaily = (dSnap && dSnap.exists ? dSnap.data()?.missions : null) || initDailyMissionsData();
+          for (const [mId, info] of Object.entries(dailyProgress)) {
+            if (!baseDaily[mId] || typeof info !== "object") continue;
+            const pVal = Number(info.progress) || 0;
+            baseDaily[mId].progress = Math.max(baseDaily[mId].progress || 0, Math.min(baseDaily[mId].target, pVal));
+            baseDaily[mId].completed = baseDaily[mId].progress >= baseDaily[mId].target;
+            if (info.claimed === true) {
+              baseDaily[mId].claimed = true;
+            }
+          }
+          const allCleared = Object.keys(DAILY_MISSION_CONFIG).every((id) => baseDaily[id]?.completed);
+          t.set(
+            dailyRef,
+            {
+              cycleKey: dailyKey,
+              missions: baseDaily,
+              allCleared,
+              updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+            },
+            { merge: true }
+          );
+        }
+
+        if (weeklyProgress && typeof weeklyProgress === "object") {
+          const baseWeekly = (wSnap && wSnap.exists ? wSnap.data()?.missions : null) || initWeeklyMissionsData();
+          for (const [mId, info] of Object.entries(weeklyProgress)) {
+            if (!baseWeekly[mId] || typeof info !== "object") continue;
+            const pVal = Number(info.progress) || 0;
+            baseWeekly[mId].progress = Math.max(baseWeekly[mId].progress || 0, Math.min(baseWeekly[mId].target, pVal));
+            baseWeekly[mId].completed = baseWeekly[mId].progress >= baseWeekly[mId].target;
+            if (info.claimed === true) {
+              baseWeekly[mId].claimed = true;
+            }
+          }
+          t.set(
+            weeklyRef,
+            {
+              cycleKey: weeklyKey,
+              missions: baseWeekly,
+              updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+            },
+            { merge: true }
+          );
+        }
+      }
+
       if (action === "add_boxes") {
         const n = Math.max(1, Math.min(50, Number(count) || 1));
         const newBoxes = (uData.currentBoxes || 0) + n;
         t.update(userRef, {
           currentBoxes: newBoxes,
+          ...buildInventoryMetaUpdates(),
           updatedAt: admin.firestore.FieldValue.serverTimestamp(),
         });
         logger.info(`🧪 [데모 상자 추가] UID ${uid} +${n} (잔여: ${newBoxes})`);
@@ -1077,9 +1166,11 @@ exports.syncDemoState = onCall(
         const newBoxes = (uData.currentBoxes || 0) + n;
         t.update(userRef, {
           currentBoxes: newBoxes,
+          ...buildInventoryMetaUpdates(),
           "dailyStats.boxesFromMissions": admin.firestore.FieldValue.increment(n),
           updatedAt: admin.firestore.FieldValue.serverTimestamp(),
         });
+        applyMissionSyncWrites();
         const ledgerRef = userRef.collection("ledger").doc();
         t.set(ledgerRef, {
           id: ledgerRef.id,
@@ -1093,11 +1184,43 @@ exports.syncDemoState = onCall(
         return { success: true, currentBoxes: newBoxes };
       }
 
+      if (action === "sync_match_settlement") {
+        const addedBoxes = Math.max(0, Math.min(20, Number(count) || 0));
+        const newBoxes = (uData.currentBoxes || 0) + addedBoxes;
+        t.update(userRef, {
+          currentBoxes: newBoxes,
+          ...buildInventoryMetaUpdates(),
+          "dailyStats.boxesFromSurvival": admin.firestore.FieldValue.increment(addedBoxes),
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+        applyMissionSyncWrites();
+
+        if (match && typeof match === "object" && match.id) {
+          const matchRef = db.collection("matches").doc(`${uid}_${match.id}`);
+          t.set(matchRef, {
+            uid,
+            matchId: String(match.id),
+            mapName: String(match.map || "Erangel"),
+            gameMode: String(match.mode || "솔로"),
+            winPlace: Number(match.rank) || 1,
+            kills: Number(match.kills) || 0,
+            damage: Number(match.damage) || 0,
+            timeSurvivedMin: Number(match.minutes) || 0,
+            timeSurvivedSec: (Number(match.minutes) || 0) * 60,
+            boxesGranted: Number(match.boxesAwarded) || addedBoxes,
+            processedAt: admin.firestore.FieldValue.serverTimestamp(),
+          });
+        }
+        logger.info(`🎮 [매치/미션 정산 동기화] UID ${uid} +${addedBoxes}상자`);
+        return { success: true, currentBoxes: newBoxes };
+      }
+
       if (action === "add_golden_boxes") {
         const n = Math.max(1, Math.min(20, Number(count) || 1));
         const newGolden = (uData.currentGoldenBoxes || 0) + n;
         t.update(userRef, {
           currentGoldenBoxes: newGolden,
+          ...buildInventoryMetaUpdates(),
           updatedAt: admin.firestore.FieldValue.serverTimestamp(),
         });
         logger.info(`🧪 [데모 황금상자 추가] UID ${uid} +${n} (잔여: ${newGolden})`);
@@ -1115,6 +1238,7 @@ exports.syncDemoState = onCall(
           currentBoxes: newBoxes,
           currentPoints: newPoints,
           currentGoldenBoxes: newGolden,
+          ...buildInventoryMetaUpdates(),
           openedCount: admin.firestore.FieldValue.increment(1),
           lastBoxOpenedAt: admin.firestore.FieldValue.serverTimestamp(),
           updatedAt: admin.firestore.FieldValue.serverTimestamp(),
@@ -1151,6 +1275,7 @@ exports.syncDemoState = onCall(
         t.update(userRef, {
           currentGoldenBoxes: newGolden,
           currentPoints: newPoints,
+          ...buildInventoryMetaUpdates(),
           lastBoxOpenedAt: admin.firestore.FieldValue.serverTimestamp(),
           updatedAt: admin.firestore.FieldValue.serverTimestamp(),
         });
@@ -1175,6 +1300,73 @@ exports.syncDemoState = onCall(
         };
       }
 
+      if (action === "sync_roulette_reward") {
+        const pts = Math.max(0, Math.min(1000, Number(points) || 0));
+        const newPoints = (uData.currentPoints || 0) + pts;
+        const updates = {
+          currentPoints: newPoints,
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        };
+        if (typeof streak === "number") updates.attendanceStreak = streak;
+        if (typeof lastAttendanceIso === "string") updates.lastAttendanceIso = lastAttendanceIso;
+        if (typeof rouletteTickets === "number") updates.rouletteTickets = rouletteTickets;
+
+        t.update(userRef, updates);
+
+        const ledgerRef = userRef.collection("ledger").doc();
+        t.set(ledgerRef, {
+          id: ledgerRef.id,
+          uid,
+          type: isSpecial ? "SPECIAL_ROULETTE" : "DAILY_ATTENDANCE",
+          amount: pts,
+          balanceAfter: newPoints,
+          description: description || (isSpecial ? `특별 룰렛 당첨 (+${pts}P)` : `일일 출석 룰렛 (+${pts}P)`),
+          createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+        logger.info(`🎡 [룰렛 동기화] UID ${uid} → +${pts}P (총: ${newPoints}P)`);
+        return { success: true, currentPoints: newPoints };
+      }
+
+      if (action === "sync_ad_bonus") {
+        const pts = Math.max(1, Math.min(50, Number(points) || 8));
+        const newPoints = (uData.currentPoints || 0) + pts;
+        t.update(userRef, {
+          currentPoints: newPoints,
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+        const ledgerRef = userRef.collection("ledger").doc();
+        t.set(ledgerRef, {
+          id: ledgerRef.id,
+          uid,
+          type: "AD_BONUS",
+          amount: pts,
+          balanceAfter: newPoints,
+          description: description || `선택형 보너스 광고 (+${pts}P)`,
+          createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+        return { success: true, currentPoints: newPoints };
+      }
+
+      if (action === "sync_exchange") {
+        const cost = Math.max(1, Math.min(500000, Number(amount) || 0));
+        const newPoints = Math.max(0, (uData.currentPoints || 0) - cost);
+        t.update(userRef, {
+          currentPoints: newPoints,
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+        const ledgerRef = userRef.collection("ledger").doc();
+        t.set(ledgerRef, {
+          id: ledgerRef.id,
+          uid,
+          type: "EXCHANGE",
+          amount: -cost,
+          balanceAfter: newPoints,
+          description: description || `상품권 교환 (-${cost}P)`,
+          createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+        return { success: true, currentPoints: newPoints };
+      }
+
       if (action === "add_points") {
         const pts = Math.max(1, Math.min(100000, Number(amount) || 0));
         const newPoints = (uData.currentPoints || 0) + pts;
@@ -1196,7 +1388,10 @@ exports.syncDemoState = onCall(
       }
 
       if (action === "complete_missions") {
-        const cycleKey = targetPeriod === "daily" ? getDailyPeriodKey(now) : getWeeklyPeriodKey(now);
+        const targetPeriod = period === "weekly" ? "weekly" : "daily";
+        const cycleKey = targetPeriod === "daily" ? dailyKey : weeklyKey;
+        const mRef = targetPeriod === "daily" ? dailyRef : weeklyRef;
+        const mSnap = targetPeriod === "daily" ? dSnap : wSnap;
         const mData = mSnap && mSnap.exists
           ? mSnap.data()
           : {
@@ -1252,10 +1447,16 @@ exports.syncDemoState = onCall(
       if (action === "ensure_min_inventory") {
         const targetBoxes = Math.max(uData.currentBoxes || 0, Math.min(100, Number(minBoxes) || 0));
         const targetGolden = Math.max(uData.currentGoldenBoxes || 0, Math.min(30, Number(minGoldenBoxes) || 0));
-        if (targetBoxes !== (uData.currentBoxes || 0) || targetGolden !== (uData.currentGoldenBoxes || 0)) {
+        const invUpdates = buildInventoryMetaUpdates();
+        if (
+          targetBoxes !== (uData.currentBoxes || 0) ||
+          targetGolden !== (uData.currentGoldenBoxes || 0) ||
+          Object.keys(invUpdates).length > 0
+        ) {
           t.update(userRef, {
             currentBoxes: targetBoxes,
             currentGoldenBoxes: targetGolden,
+            ...invUpdates,
             updatedAt: admin.firestore.FieldValue.serverTimestamp(),
           });
         }

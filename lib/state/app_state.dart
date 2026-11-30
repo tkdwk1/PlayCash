@@ -371,6 +371,305 @@ class AppState extends ChangeNotifier {
   static const _prefFirebaseUid = 'playcash_firebase_uid';
   static const _prefUsername = 'playcash_username';
   static const _prefLogs = 'playcash_reward_logs';
+  static const _prefDailyMissions = 'playcash_daily_missions';
+  static const _prefWeeklyMissions = 'playcash_weekly_missions';
+  static const _prefDailyCycleKey = 'playcash_daily_cycle_key';
+  static const _prefWeeklyCycleKey = 'playcash_weekly_cycle_key';
+
+  String _cycleKey(DateTime dt) =>
+      '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
+
+  Map<String, dynamic> _missionsToMap(List<Mission> list) => {
+        for (final m in list)
+          m.id: {'progress': m.progress, 'claimed': m.claimed},
+      };
+
+  void _applyMissionMap(List<Mission> target, Map<String, dynamic>? raw) {
+    if (raw == null) return;
+    for (final m in target) {
+      final entry = raw[m.id];
+      if (entry is Map) {
+        final p = (entry['progress'] as num?)?.toInt() ?? 0;
+        final c = entry['claimed'] == true;
+        m.progress = min(m.target, max(m.progress, p));
+        if (c) m.claimed = true;
+      }
+    }
+  }
+
+  Map<String, dynamic> _inventorySyncPayload() => {
+        'normalBoxExpiries':
+            _normalBoxExpiries.map((e) => e.toIso8601String()).toList(),
+        'goldenBoxExpiries':
+            _goldenBoxExpiries.map((e) => e.toIso8601String()).toList(),
+        'todayBoxesEarned': todayBoxesEarned,
+      };
+
+  Map<String, dynamic> _missionSyncPayload() => {
+        'dailyProgress': _missionsToMap(dailyMissions),
+        'weeklyProgress': _missionsToMap(weeklyMissions),
+      };
+
+  void _resetAccountDataOnly() {
+    points = 0;
+    todayBoxesEarned = 0;
+    todayMissionBoxesEarned = 0;
+    weekMissionBoxesEarned = 0;
+    openedCount = 0;
+    popupAdsShown = 0;
+    attendanceStreak = 0;
+    rouletteTickets = 0;
+    lastAttendance = null;
+    _normalBoxExpiries.clear();
+    _goldenBoxExpiries.clear();
+    logs.clear();
+    matches.clear();
+    orders.clear();
+    dailyMissions = MockData.dailyMissions();
+    weeklyMissions = MockData.weeklyMissions();
+    _dailyClearCounted = false;
+    _lastPlayedDayStart = null;
+    _didInitialInventorySync = false;
+  }
+
+  void _restoreExpiriesList(
+    List<DateTime> target,
+    dynamic serverRaw,
+    List<String> localRaw,
+    int serverCount,
+  ) {
+    target.clear();
+    if (serverRaw is List && serverRaw.isNotEmpty) {
+      for (final item in serverRaw) {
+        final dt = DateTime.tryParse(item.toString());
+        if (dt != null) target.add(dt);
+      }
+    } else if (localRaw.isNotEmpty) {
+      for (final s in localRaw) {
+        final dt = DateTime.tryParse(s);
+        if (dt != null) target.add(dt);
+      }
+    }
+
+    // 개수 보정 (서버 카운트와 동기화)
+    final now = _now();
+    target.removeWhere((e) => !e.isAfter(now.subtract(_openGrace)));
+    if (serverCount > target.length) {
+      final diff = serverCount - target.length;
+      for (var i = 0; i < diff; i++) {
+        target.add(now.add(Economy.boxLifetime));
+      }
+    } else if (serverCount >= 0 && serverRaw is! List && localRaw.isEmpty) {
+      // 이미 비어있음
+    }
+    target.sort();
+  }
+
+  /// Firestore `daily_missions` / `weekly_missions` 서브컬렉션에서 미션 진행도·수령 여부 복원
+  Future<void> _fetchServerMissions(String uid) async {
+    try {
+      final dailyKey = _cycleKey(_dailyStart);
+      final weeklyKey = _cycleKey(_weeklyStart);
+      final userRef = FirebaseFirestore.instance.collection('users').doc(uid);
+
+      final results = await Future.wait([
+        userRef.collection('daily_missions').doc(dailyKey).get(),
+        userRef.collection('weekly_missions').doc(weeklyKey).get(),
+      ]).timeout(const Duration(seconds: 4));
+
+      final dSnap = results[0];
+      final wSnap = results[1];
+
+      if (dSnap.exists) {
+        final dMap = dSnap.data()?['missions'] as Map<String, dynamic>?;
+        _applyMissionMap(dailyMissions, dMap);
+      }
+      if (wSnap.exists) {
+        final wMap = wSnap.data()?['missions'] as Map<String, dynamic>?;
+        _applyMissionMap(weeklyMissions, wMap);
+      }
+      _checkDailyClear();
+      await _persistSession();
+      notifyListeners();
+    } catch (e) {
+      debugPrint('[AppState] _fetchServerMissions notice: $e');
+    }
+  }
+
+  /// Firestore `matches` 컬렉션에서 최근 매치 기록 복원
+  Future<void> _fetchServerMatches(String uid) async {
+    try {
+      final snap = await FirebaseFirestore.instance
+          .collection('matches')
+          .where('uid', isEqualTo: uid)
+          .limit(30)
+          .get()
+          .timeout(const Duration(seconds: 4));
+
+      if (snap.docs.isNotEmpty) {
+        for (final doc in snap.docs) {
+          final d = doc.data();
+          final mId = d['matchId'] as String? ?? doc.id;
+          if (matches.any((m) => m.id == mId)) continue;
+          final sec = (d['timeSurvivedSec'] as num?)?.toInt() ??
+              (((d['timeSurvivedMin'] as num?)?.toInt() ?? 0) * 60);
+          matches.add(MatchRecord(
+            id: mId,
+            map: d['mapName'] as String? ?? 'Erangel',
+            mode: d['gameMode'] as String? ?? '솔로',
+            rank: (d['winPlace'] as num?)?.toInt() ?? 99,
+            totalTeams: 25,
+            kills: (d['kills'] as num?)?.toInt() ?? 0,
+            damage: (d['damage'] as num?)?.toInt() ?? 0,
+            survived: Duration(seconds: sec),
+            playedAt: (d['processedAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
+            boxesAwarded: (d['boxesGranted'] as num?)?.toInt() ?? 0,
+          ));
+        }
+        matches.sort((a, b) => b.playedAt.compareTo(a.playedAt));
+        notifyListeners();
+      }
+    } catch (e) {
+      debugPrint('[AppState] _fetchServerMatches notice: $e');
+    }
+  }
+
+  /// 서버 `users/{uid}` 문서 및 서브컬렉션 데이터를 앱 상태에 통합 복원
+  Future<void> _restoreFromServerData(
+    String uid,
+    Map<String, dynamic> data,
+    SharedPreferences prefs, {
+    bool isExplicitLogin = false,
+  }) async {
+    final prevUid = prefs.getString(_prefFirebaseUid);
+    final isSameUid = prevUid == null || prevUid == uid;
+
+    phoneVerified = true;
+    username = data['username'] as String? ?? username;
+    userName = data['userName'] as String? ?? data['username'] as String? ?? '플레이어';
+    phone = data['phone'] as String? ?? data['phoneNumber'] as String? ?? '';
+
+    final shard = data['pubgPlatform'] as String? ?? 'steam';
+    pubgPlatform = shard == 'kakao' ? PubgPlatform.kakao : PubgPlatform.steam;
+
+    pubgNickname = data['pubgName'] as String?;
+    ownershipVerified = data['ownershipVerified'] as bool? ?? false;
+    playtimeCrossChecked = ownershipVerified;
+    firstMatchCrossChecked = ownershipVerified;
+
+    if (pubgPlatform == PubgPlatform.steam) {
+      steamId = data['steamId'] as String? ?? data['steamId64'] as String?;
+      steamName = data['steamPersonaName'] as String? ?? steamId;
+      steamAvatarUrl = data['steamAvatarUrl'] as String?;
+      if (steamId != null && steamAvatarUrl != null) {
+        steamProfile = SteamProfile(
+          steamId: steamId!,
+          personaName: steamName ?? '',
+          avatarUrl: steamAvatarUrl!,
+          profileUrl: 'https://steamcommunity.com/profiles/$steamId',
+          isPublic: true,
+        );
+      }
+    } else {
+      kakaoId = data['kakaoId'] as String?;
+      kakaoName = data['kakaoNickname'] as String? ?? kakaoId;
+    }
+
+    // 포인트 복원 (명시적 로그인 시 타 계정 로컬 잔액 혼입 방지)
+    final serverPoints = (data['currentPoints'] as num?)?.toInt() ?? 0;
+    final localSavedPoints = isSameUid ? (prefs.getInt(_prefPoints) ?? 0) : 0;
+    if (isExplicitLogin && !isSameUid) {
+      points = serverPoints;
+    } else {
+      points = max(serverPoints, max(points, localSavedPoints));
+      if (points > serverPoints && !isExplicitLogin) {
+        unawaited(boxRewardService.syncDemoActionOnServer(
+            'add_points', {'amount': points - serverPoints}));
+      }
+    }
+
+    // 일반상자 / 황금상자 및 개별 만료 시각 복원
+    final serverBoxes = (data['currentBoxes'] as num?)?.toInt() ?? 0;
+    final serverGolden = (data['currentGoldenBoxes'] as num?)?.toInt() ?? 0;
+    final savedNormal = isSameUid ? (prefs.getStringList(_prefNormalBoxExpiries) ?? []) : <String>[];
+    final savedGolden = isSameUid ? (prefs.getStringList(_prefGoldenBoxExpiries) ?? []) : <String>[];
+
+    _restoreExpiriesList(_normalBoxExpiries, data['normalBoxExpiries'], savedNormal, serverBoxes);
+    _restoreExpiriesList(_goldenBoxExpiries, data['goldenBoxExpiries'], savedGolden, serverGolden);
+
+    // 출석, 룰렛 티켓, 통계 복원
+    attendanceStreak = (data['attendanceStreak'] as num?)?.toInt() ?? 1;
+    rouletteTickets = (data['rouletteTickets'] as num?)?.toInt() ??
+        (isSameUid ? (prefs.getInt(_prefRouletteTickets) ?? 0) : 0);
+    todayBoxesEarned = (data['todayBoxesEarned'] as num?)?.toInt() ??
+        (isSameUid ? (prefs.getInt(_prefTodayBoxes) ?? 0) : 0);
+    openedCount = (data['openedCount'] as num?)?.toInt() ?? 0;
+    final attIso = data['lastAttendanceIso'] as String?;
+    if (attIso != null) {
+      lastAttendance = DateTime.tryParse(attIso);
+    } else if (isSameUid) {
+      final attMs = prefs.getInt(_prefLastAttendance);
+      if (attMs != null) lastAttendance = DateTime.fromMillisecondsSinceEpoch(attMs);
+    }
+
+    // 로컬 미션 캐시 먼저 반영 (동일 주기/동일 계정인 경우)
+    if (isSameUid) {
+      _restoreMissionsFromPrefs(prefs);
+    }
+
+    // 로컬 적립 로그 복원
+    if (isSameUid) {
+      final logStrings = prefs.getStringList(_prefLogs) ?? [];
+      if (logStrings.isNotEmpty && logs.isEmpty) {
+        for (final s in logStrings) {
+          try {
+            final m = jsonDecode(s) as Map<String, dynamic>;
+            logs.add(RewardLog.fromJson(m));
+          } catch (_) {}
+        }
+      }
+    }
+
+    if (pubgNickname != null) {
+      myStats = MockData.playerFor(pubgNickname!, _rng);
+    }
+
+    // 서버 미션 진행도 / 원장 / 매치 기록 즉시 조회
+    await Future.wait([
+      _fetchServerMissions(uid),
+      _fetchServerLedgerLogs(uid),
+      _fetchServerMatches(uid),
+    ]);
+
+    _listenToUserDoc();
+    await _persistSession();
+    notifyListeners();
+  }
+
+  void _restoreMissionsFromPrefs(SharedPreferences prefs) {
+    final curDailyKey = _cycleKey(_dailyStart);
+    final savedDailyKey = prefs.getString(_prefDailyCycleKey);
+    if (savedDailyKey == curDailyKey) {
+      final raw = prefs.getString(_prefDailyMissions);
+      if (raw != null) {
+        try {
+          _applyMissionMap(dailyMissions, jsonDecode(raw) as Map<String, dynamic>);
+        } catch (_) {}
+      }
+    }
+
+    final curWeeklyKey = _cycleKey(_weeklyStart);
+    final savedWeeklyKey = prefs.getString(_prefWeeklyCycleKey);
+    if (savedWeeklyKey == curWeeklyKey) {
+      final raw = prefs.getString(_prefWeeklyMissions);
+      if (raw != null) {
+        try {
+          _applyMissionMap(weeklyMissions, jsonDecode(raw) as Map<String, dynamic>);
+        } catch (_) {}
+      }
+    }
+    _checkDailyClear();
+  }
 
   /// 앱 구동 시 로컬 스토리지에서 세션 복원 및 Firestore 실시간 동기화 연결
   Future<void> initSession() async {
@@ -388,90 +687,12 @@ class AppState extends ChangeNotifier {
               .timeout(const Duration(seconds: 4));
 
           if (doc.exists) {
-            final data = doc.data() ?? {};
-            phoneVerified = true;
-            userName = data['userName'] as String? ?? data['username'] as String? ?? '플레이어';
-            phone = data['phone'] as String? ?? data['phoneNumber'] as String? ?? '';
-
-            final shard = data['pubgPlatform'] as String? ?? 'steam';
-            pubgPlatform = shard == 'kakao' ? PubgPlatform.kakao : PubgPlatform.steam;
-
-            pubgNickname = data['pubgName'] as String?;
-            ownershipVerified = data['ownershipVerified'] as bool? ?? false;
-            playtimeCrossChecked = ownershipVerified;
-            firstMatchCrossChecked = ownershipVerified;
-
-            if (pubgPlatform == PubgPlatform.steam) {
-              steamId = data['steamId'] as String? ?? data['steamId64'] as String?;
-              steamName = data['steamPersonaName'] as String? ?? steamId;
-              steamAvatarUrl = data['steamAvatarUrl'] as String?;
-              if (steamId != null && steamAvatarUrl != null) {
-                steamProfile = SteamProfile(
-                  steamId: steamId!,
-                  personaName: steamName ?? '',
-                  avatarUrl: steamAvatarUrl!,
-                  profileUrl: 'https://steamcommunity.com/profiles/$steamId',
-                  isPublic: true,
-                );
-              }
-            } else {
-              kakaoId = data['kakaoId'] as String?;
-              kakaoName = data['kakaoNickname'] as String? ?? kakaoId;
-            }
-
-            final localSavedPoints = prefs.getInt(_prefPoints) ?? 0;
-            final serverPoints = data['currentPoints'] as int? ?? 0;
-            points = max(serverPoints, max(points, localSavedPoints));
-            if (points > serverPoints) {
-              unawaited(boxRewardService.syncDemoActionOnServer(
-                  'add_points', {'amount': points - serverPoints}));
-            }
-
-            final serverBoxes = data['currentBoxes'] as int? ?? 0;
-            final serverGolden = data['currentGoldenBoxes'] as int? ?? 0;
-
-            final savedNormal = prefs.getStringList(_prefNormalBoxExpiries) ?? [];
-            if (savedNormal.isNotEmpty && _normalBoxExpiries.isEmpty) {
-              for (final s in savedNormal) {
-                final dt = DateTime.tryParse(s);
-                if (dt != null) _normalBoxExpiries.add(dt);
-              }
-            } else if (_normalBoxExpiries.isEmpty) {
-              for (var i = 0; i < serverBoxes; i++) {
-                _normalBoxExpiries.add(_now().add(Economy.boxLifetime));
-              }
-            }
-
-            final savedGolden = prefs.getStringList(_prefGoldenBoxExpiries) ?? [];
-            if (savedGolden.isNotEmpty && _goldenBoxExpiries.isEmpty) {
-              for (final s in savedGolden) {
-                final dt = DateTime.tryParse(s);
-                if (dt != null) _goldenBoxExpiries.add(dt);
-              }
-            } else if (_goldenBoxExpiries.isEmpty) {
-              for (var i = 0; i < serverGolden; i++) {
-                _goldenBoxExpiries.add(_now().add(Economy.boxLifetime));
-              }
-            }
-
-            final logStrings = prefs.getStringList(_prefLogs) ?? [];
-            if (logStrings.isNotEmpty && logs.isEmpty) {
-              for (final s in logStrings) {
-                try {
-                  final m = jsonDecode(s) as Map<String, dynamic>;
-                  logs.add(RewardLog.fromJson(m));
-                } catch (_) {}
-              }
-            }
-            unawaited(_fetchServerLedgerLogs(currentUid));
-
-            if (pubgNickname != null) {
-              myStats = MockData.playerFor(pubgNickname!, _rng);
-            }
-
-            _listenToUserDoc();
-            await _persistSession();
-            notifyListeners();
+            await _restoreFromServerData(
+              currentUid,
+              doc.data() ?? {},
+              prefs,
+              isExplicitLogin: false,
+            );
             return;
           }
         } catch (serverErr) {
@@ -545,6 +766,7 @@ class AppState extends ChangeNotifier {
         }
 
         _purgeExpiredBoxes();
+        _restoreMissionsFromPrefs(prefs);
         final logStrings = prefs.getStringList(_prefLogs) ?? [];
         if (logStrings.isNotEmpty && logs.isEmpty) {
           for (final s in logStrings) {
@@ -635,6 +857,12 @@ class AppState extends ChangeNotifier {
           logs.take(50).map((e) => jsonEncode(e.toJson())).toList(),
         );
       }
+
+      // 일일·주간 미션 진행도 및 수령 여부 영구 보존
+      await prefs.setString(_prefDailyCycleKey, _cycleKey(_dailyStart));
+      await prefs.setString(_prefDailyMissions, jsonEncode(_missionsToMap(dailyMissions)));
+      await prefs.setString(_prefWeeklyCycleKey, _cycleKey(_weeklyStart));
+      await prefs.setString(_prefWeeklyMissions, jsonEncode(_missionsToMap(weeklyMissions)));
     } catch (e) {
       debugPrint('[AppState] _persistSession notice: $e');
     }
@@ -693,73 +921,16 @@ class AppState extends ChangeNotifier {
       password: password,
     );
     if (data != null) {
+      _resetAccountDataOnly();
       this.username = username;
-      userName = data['userName'] as String? ?? username;
-      phone = data['phone'] as String? ?? '';
-      phoneVerified = true;
-
-      final shard = data['pubgPlatform'] as String? ?? 'steam';
-      pubgPlatform = shard == 'kakao' ? PubgPlatform.kakao : PubgPlatform.steam;
-
-      pubgNickname = data['pubgName'] as String?;
-      ownershipVerified = data['ownershipVerified'] as bool? ?? false;
-      playtimeCrossChecked = ownershipVerified;
-      firstMatchCrossChecked = ownershipVerified;
-
-      if (pubgPlatform == PubgPlatform.steam) {
-        steamId = data['steamId'] as String?;
-        steamName = data['steamPersonaName'] as String? ?? steamId;
-        steamAvatarUrl = data['steamAvatarUrl'] as String?;
-      } else {
-        kakaoId = data['kakaoId'] as String?;
-        kakaoName = data['kakaoNickname'] as String? ?? kakaoId;
-      }
-
       final prefs = await SharedPreferences.getInstance();
-      final localSavedPoints = prefs.getInt(_prefPoints) ?? 0;
-      final serverPoints = data['currentPoints'] as int? ?? 0;
-      points = max(serverPoints, max(points, localSavedPoints));
-      if (points > serverPoints) {
-        unawaited(boxRewardService.syncDemoActionOnServer(
-            'add_points', {'amount': points - serverPoints}));
-      }
-
-      final serverBoxes = data['currentBoxes'] as int? ?? 0;
-      final savedNormal = prefs.getStringList(_prefNormalBoxExpiries) ?? [];
-      _normalBoxExpiries.clear();
-      if (savedNormal.isNotEmpty) {
-        for (final s in savedNormal) {
-          final dt = DateTime.tryParse(s);
-          if (dt != null) _normalBoxExpiries.add(dt);
-        }
-      } else {
-        for (var i = 0; i < serverBoxes; i++) {
-          _normalBoxExpiries.add(_now().add(Economy.boxLifetime));
-        }
-      }
-
-      final logStrings = prefs.getStringList(_prefLogs) ?? [];
-      if (logStrings.isNotEmpty) {
-        logs.clear();
-        for (final s in logStrings) {
-          try {
-            final m = jsonDecode(s) as Map<String, dynamic>;
-            logs.add(RewardLog.fromJson(m));
-          } catch (_) {}
-        }
-      }
-
-      if (pubgNickname != null) {
-        myStats = MockData.playerFor(pubgNickname!, _rng);
-      }
-
-      await _persistSession();
-      final uid = authRepository.firebaseUid;
-      if (uid != null) {
-        unawaited(_fetchServerLedgerLogs(uid));
-      }
-      _listenToUserDoc();
-      notifyListeners();
+      final uid = authRepository.firebaseUid ?? (data['uid'] as String? ?? '');
+      await _restoreFromServerData(
+        uid,
+        data,
+        prefs,
+        isExplicitLogin: true,
+      );
       return true;
     }
     return false;
@@ -958,6 +1129,7 @@ class AppState extends ChangeNotifier {
                 {
                   'minBoxes': normalBoxes,
                   'minGoldenBoxes': goldenBoxes,
+                  ..._inventorySyncPayload(),
                 },
               ),
             ));
@@ -1222,6 +1394,7 @@ class AppState extends ChangeNotifier {
     if (mission.period == MissionPeriod.weekly) {
       weekMissionBoxesEarned += mission.rewardBoxes;
     }
+    _persistSession();
   }
 
   /// 달성한 미션 보상(상자) 수령 — 시간 보상 20개 한도에 영향받지 않고 전량 별도 지급
@@ -1256,16 +1429,30 @@ class AppState extends ChangeNotifier {
           mission.id,
           periodStr,
         );
-        if (claimed != null && claimed > 0) return claimed;
+        if (claimed != null && claimed > 0) {
+          if (!boxRewardService.isMock) {
+            await boxRewardService.syncDemoActionOnServer(
+              'ensure_min_inventory',
+              {
+                'minBoxes': normalBoxes,
+                'minGoldenBoxes': goldenBoxes,
+                ..._inventorySyncPayload(),
+              },
+            );
+          }
+          return claimed;
+        }
 
         // 데모 매치 완주나 시간 스킵 등으로 서버 미션 문서가 미완료 상태인 경우에도
-        // 서버 상자 잔액 및 원장(users/{uid}/ledger)을 즉시 동기화해 이후 상자 개봉 시 HTTP 400 방지
+        // 서버 상자 잔액, 미션 진행도/수령 상태, 원장(users/{uid}/ledger)을 즉시 동기화
         if (!boxRewardService.isMock && mission.rewardBoxes > 0) {
           await boxRewardService.syncDemoActionOnServer(
             'claim_demo_mission_boxes',
             {
               'count': mission.rewardBoxes,
               'description': '[미션 보상] ${mission.title} (+${mission.rewardBoxes}상자)',
+              ..._missionSyncPayload(),
+              ..._inventorySyncPayload(),
             },
           );
         }
@@ -1326,16 +1513,30 @@ class AppState extends ChangeNotifier {
     try {
       final serverBoxes = await _runSerializedServerCall(() async {
         final claimed = await boxRewardService.claimAllMissionsOnServer(periodStr);
-        if (claimed != null && claimed > 0) return claimed;
+        if (claimed != null && claimed > 0) {
+          if (!boxRewardService.isMock) {
+            await boxRewardService.syncDemoActionOnServer(
+              'ensure_min_inventory',
+              {
+                'minBoxes': normalBoxes,
+                'minGoldenBoxes': goldenBoxes,
+                ..._inventorySyncPayload(),
+              },
+            );
+          }
+          return claimed;
+        }
 
         // 데모 매치 완주 등으로 서버 미션 문서가 미완료여서 0이 반환된 경우에도
-        // 서버 상자 잔액 및 원장(users/{uid}/ledger)을 즉시 동기화
+        // 서버 상자 잔액, 미션 진행도/수령 상태, 원장(users/{uid}/ledger)을 즉시 동기화
         if (!boxRewardService.isMock && total > 0) {
           await boxRewardService.syncDemoActionOnServer(
             'claim_demo_mission_boxes',
             {
               'count': total,
               'description': '[미션 일괄 수령] ${claimable.length}개 미션 완료 (+$total상자)',
+              ..._missionSyncPayload(),
+              ..._inventorySyncPayload(),
             },
           );
         }
@@ -1414,6 +1615,7 @@ class AppState extends ChangeNotifier {
           await boxRewardService.syncDemoActionOnServer('sync_box_opened', {
             'points': localRes.points,
             'goldenDropped': localRes.goldenDropped,
+            ..._inventorySyncPayload(),
           });
         }
       } catch (e) {
@@ -1452,6 +1654,7 @@ class AppState extends ChangeNotifier {
         if (!boxRewardService.isMock) {
           await boxRewardService.syncDemoActionOnServer('sync_golden_box_opened', {
             'points': pts,
+            ..._inventorySyncPayload(),
           });
         }
       } catch (e) {
@@ -1490,6 +1693,13 @@ class AppState extends ChangeNotifier {
     }
 
     claimAdOffer();
+    unawaited(_runSerializedServerCall(() async {
+      if (!boxRewardService.isMock) {
+        await boxRewardService.syncDemoActionOnServer('sync_ad_bonus', {
+          'points': Economy.adOfferReward,
+        });
+      }
+    }));
     return Economy.adOfferReward;
   }
 
@@ -1540,6 +1750,18 @@ class AppState extends ChangeNotifier {
     }
     _log('일일 출석 룰렛 (${r.streak}일 연속)', r.points, RewardSource.attendance);
     notifyListeners();
+    unawaited(_runSerializedServerCall(() async {
+      if (!boxRewardService.isMock) {
+        await boxRewardService.syncDemoActionOnServer('sync_roulette_reward', {
+          'points': r.points,
+          'streak': r.streak,
+          'lastAttendanceIso': lastAttendance!.toIso8601String(),
+          'rouletteTickets': rouletteTickets,
+          'isSpecial': false,
+          'description': '일일 출석 룰렛 (${r.streak}일 연속, +${r.points}P)',
+        });
+      }
+    }));
   }
 
   /// 특별 룰렛 결과 인덱스 반환 (가중치 추첨)
@@ -1550,8 +1772,19 @@ class AppState extends ChangeNotifier {
   }
 
   void applySpecialRouletteReward(int index) {
-    _log('특별 룰렛 당첨', Economy.specialRouletteRewards[index], RewardSource.roulette);
+    final pts = Economy.specialRouletteRewards[index];
+    _log('특별 룰렛 당첨', pts, RewardSource.roulette);
     notifyListeners();
+    unawaited(_runSerializedServerCall(() async {
+      if (!boxRewardService.isMock) {
+        await boxRewardService.syncDemoActionOnServer('sync_roulette_reward', {
+          'points': pts,
+          'rouletteTickets': rouletteTickets,
+          'isSpecial': true,
+          'description': '특별 룰렛 당첨 (+${pts}P)',
+        });
+      }
+    }));
   }
 
   // ════════════════════════════════════════
@@ -1610,10 +1843,25 @@ class AppState extends ChangeNotifier {
       newlyDone = _updateMissions(match, sessionMinutes);
     }
 
+    _persistSession();
     notifyListeners();
-    if (timeBoxes > 0) {
+    if ((validMatch || timeBoxes > 0) && !boxRewardService.isMock) {
       unawaited(_runSerializedServerCall(
-        () => boxRewardService.syncDemoActionOnServer('add_boxes', {'count': timeBoxes}),
+        () => boxRewardService.syncDemoActionOnServer('sync_match_settlement', {
+          'count': timeBoxes,
+          ..._missionSyncPayload(),
+          ..._inventorySyncPayload(),
+          'match': {
+            'id': match.id,
+            'map': match.map,
+            'mode': match.mode,
+            'rank': match.rank,
+            'kills': match.kills,
+            'damage': match.damage,
+            'minutes': match.survived.inMinutes,
+            'boxesAwarded': match.boxesAwarded,
+          },
+        }),
       ));
     }
     return Settlement(
@@ -1781,6 +2029,14 @@ class AppState extends ChangeNotifier {
     orders.insert(0, order);
     _log('${card.title} 교환', -card.pricePoints, RewardSource.exchange);
     notifyListeners();
+    if (!boxRewardService.isMock) {
+      unawaited(_runSerializedServerCall(
+        () => boxRewardService.syncDemoActionOnServer('sync_exchange', {
+          'amount': card.pricePoints,
+          'description': '${card.title} 교환 (-${card.pricePoints}P)',
+        }),
+      ));
+    }
     Future<void>.delayed(Economy.demoReviewDelay, () {
       order.status = OrderStatus.issued;
       order.pin = MockData.giftPin(_rng);
@@ -1798,7 +2054,10 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     if (granted > 0) {
       unawaited(_runSerializedServerCall(
-        () => boxRewardService.syncDemoActionOnServer('add_boxes', {'count': granted}),
+        () => boxRewardService.syncDemoActionOnServer('add_boxes', {
+          'count': granted,
+          ..._inventorySyncPayload(),
+        }),
       ));
     }
   }
@@ -1809,7 +2068,10 @@ class AppState extends ChangeNotifier {
     _addBoxes(_goldenBoxExpiries, n);
     notifyListeners();
     unawaited(_runSerializedServerCall(
-      () => boxRewardService.syncDemoActionOnServer('add_golden_boxes', {'count': n}),
+      () => boxRewardService.syncDemoActionOnServer('add_golden_boxes', {
+        'count': n,
+        ..._inventorySyncPayload(),
+      }),
     ));
   }
 
@@ -1849,6 +2111,7 @@ class AppState extends ChangeNotifier {
       dm.progress = dm.target;
     }
     _checkDailyClear();
+    _persistSession();
     notifyListeners();
     unawaited(_runSerializedServerCall(
       () => boxRewardService.syncDemoActionOnServer('complete_missions', {'period': 'daily'}),
@@ -1859,6 +2122,7 @@ class AppState extends ChangeNotifier {
     for (final wm in weeklyMissions) {
       wm.progress = wm.target;
     }
+    _persistSession();
     notifyListeners();
     unawaited(_runSerializedServerCall(
       () => boxRewardService.syncDemoActionOnServer('complete_missions', {'period': 'weekly'}),
@@ -1869,11 +2133,13 @@ class AppState extends ChangeNotifier {
     attendanceStreak = max(2, attendanceStreak);
     // 직전 일일 주기(어제 06:00 ~ 오늘 06:00)에 출석한 것으로 설정
     lastAttendance = _dailyStart.subtract(const Duration(minutes: 1));
+    _persistSession();
     notifyListeners();
   }
 
   void debugGiveTicket() {
     rouletteTickets++;
+    _persistSession();
     notifyListeners();
   }
 
@@ -1892,21 +2158,18 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 데모: 온보딩 현재 단계 1칸만 스킵 (본인인증 → 플랫폼 → PUBG 연결 순)
+  /// 데모: 온보딩 현재 단계 1칸만 스킵 (본인인증 → 계정생성 → 플랫폼 → PUBG 연결 순)
   void debugSkipCurrentOnboardingStep() {
     if (!phoneVerified) {
       userName ??= '데모테스터';
       phone ??= '01000000000';
       phoneVerified = true;
-      unawaited(_syncDemoAccountToCloud());
     } else if (username == null) {
       username = 'demo_user';
-      unawaited(_syncDemoAccountToCloud());
     } else if (!isPlatformLinked) {
       pubgPlatform = PubgPlatform.steam;
       steamId = '76561198000000001';
       steamName = 'Demo_Steam';
-      unawaited(_syncDemoAccountToCloud());
     } else if (pubgNickname == null) {
       pubgNickname = 'Demo_Hunter';
       myStats ??= MockData.playerFor(pubgNickname!, _rng);
@@ -1971,6 +2234,7 @@ class AppState extends ChangeNotifier {
     _isOpeningBox = false;
     authRepository.signOut(); // Firebase Auth 세션 종료
     phoneVerified = false;
+    username = null;
     pubgPlatform = PubgPlatform.steam;
     steamId = null;
     steamName = null;
@@ -1987,6 +2251,7 @@ class AppState extends ChangeNotifier {
     myStats = null;
     casualVerificationStartedAt = null;
     partyPreferences = const PartyPreferences();
+    _resetAccountDataOnly();
 
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -2020,6 +2285,7 @@ class AppState extends ChangeNotifier {
 
     // 2. 인메모리 유저 계정 및 플랫폼 식별값 초기화
     phoneVerified = false;
+    username = null;
     pubgPlatform = PubgPlatform.steam;
     steamId = null;
     steamName = null;

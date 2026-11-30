@@ -18,6 +18,9 @@ class OnboardingScreen extends StatefulWidget {
 }
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
+  // 1: 로그인(기본 시작화면), 0: 회원가입(전화번호 인증), 2: 아이디/비밀번호 찾기
+  int _authMode = 1;
+
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
@@ -29,6 +32,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             : !s.isPlatformLinked
                 ? 3
                 : 4;
+
+    // 4단계 가입 진행바는 회원가입(모드 0) 또는 2단계 이상(계정생성/플랫폼/PUBG) 진행 시에만 노출
+    final showStepIndicator = step > 1 || _authMode == 0;
 
     return Scaffold(
       body: SafeArea(
@@ -42,8 +48,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 onSkipStep: () => s.debugSkipCurrentOnboardingStep(),
                 onSkipAll: s.debugSkipOnboarding,
               ),
-              const SizedBox(height: 12),
-              _StepIndicator(current: step),
+              if (showStepIndicator) ...[
+                const SizedBox(height: 12),
+                _StepIndicator(current: step),
+              ],
               Expanded(
                 child: AnimatedSwitcher(
                   duration: const Duration(milliseconds: 300),
@@ -51,7 +59,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     2 => const _CreateAccountStep(),
                     3 => const _PlatformAuthStep(),
                     4 => const _PubgStep(),
-                    _ => const _PhoneStep(),
+                    _ => _PhoneStep(
+                        authMode: _authMode,
+                        onAuthModeChanged: (m) => setState(() => _authMode = m),
+                      ),
                   },
                 ),
               ),
@@ -199,7 +210,13 @@ class _StepIndicator extends StatelessWidget {
 
 // ── 1. 본인인증 & 로그인/회원가입 ──
 class _PhoneStep extends StatefulWidget {
-  const _PhoneStep();
+  const _PhoneStep({
+    required this.authMode,
+    required this.onAuthModeChanged,
+  });
+
+  final int authMode;
+  final ValueChanged<int> onAuthModeChanged;
 
   @override
   State<_PhoneStep> createState() => _PhoneStepState();
@@ -207,7 +224,8 @@ class _PhoneStep extends StatefulWidget {
 
 class _PhoneStepState extends State<_PhoneStep> {
   // 모드: 1: 로그인(기본 시작화면), 0: 회원가입, 2: 아이디/비밀번호 찾기
-  int _authMode = 1;
+  int get _authMode => widget.authMode;
+  void _setAuthMode(int mode) => widget.onAuthModeChanged(mode);
 
   // 회원가입 필드 (1단계: 본인인증)
   final _name = TextEditingController();
@@ -414,7 +432,7 @@ class _PhoneStepState extends State<_PhoneStep> {
       );
       if (ok && mounted) {
         showSnack(context, '비밀번호가 재설정되었습니다! 로그인해주세요.');
-        setState(() => _authMode = 1); // 로그인 탭으로 이동
+        _setAuthMode(1); // 로그인 탭으로 이동
       }
     } catch (e) {
       if (mounted) showSnack(context, '비밀번호 재설정 실패: $e');
@@ -493,13 +511,13 @@ class _PhoneStepState extends State<_PhoneStep> {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               TextButton(
-                onPressed: () => setState(() => _authMode = 0),
+                onPressed: () => _setAuthMode(0),
                 child: const Text('회원가입',
                     style: TextStyle(color: AppColors.blue, fontWeight: FontWeight.w800, fontSize: 13.5)),
               ),
               const Text('  |  ', style: TextStyle(color: AppColors.border)),
               TextButton(
-                onPressed: () => setState(() => _authMode = 2),
+                onPressed: () => _setAuthMode(2),
                 child: const Text('아이디 / 비밀번호 찾기',
                     style: TextStyle(color: AppColors.textSecondary, fontSize: 13.5)),
               ),
@@ -513,7 +531,7 @@ class _PhoneStepState extends State<_PhoneStep> {
             children: [
               IconButton(
                 icon: const Icon(Icons.arrow_back),
-                onPressed: () => setState(() => _authMode = 1),
+                onPressed: () => _setAuthMode(1),
               ),
               const SizedBox(width: 4),
               const Text('회원가입 · 본인인증',
@@ -612,7 +630,7 @@ class _PhoneStepState extends State<_PhoneStep> {
           const SizedBox(height: 16),
           Center(
             child: TextButton(
-              onPressed: () => setState(() => _authMode = 1),
+              onPressed: () => _setAuthMode(1),
               child: const Text('이미 계정이 있으신가요? 로그인',
                   style: TextStyle(color: AppColors.textSecondary, fontSize: 13)),
             ),
@@ -625,7 +643,7 @@ class _PhoneStepState extends State<_PhoneStep> {
             children: [
               IconButton(
                 icon: const Icon(Icons.arrow_back),
-                onPressed: () => setState(() => _authMode = 1),
+                onPressed: () => _setAuthMode(1),
               ),
               const SizedBox(width: 4),
               const Text('아이디 / 비밀번호 찾기',
@@ -700,7 +718,7 @@ class _PhoneStepState extends State<_PhoneStep> {
           const SizedBox(height: 16),
           Center(
             child: TextButton(
-              onPressed: () => setState(() => _authMode = 1),
+              onPressed: () => _setAuthMode(1),
               child: const Text('로그인으로 돌아가기',
                   style: TextStyle(color: AppColors.textSecondary, fontSize: 13)),
             ),

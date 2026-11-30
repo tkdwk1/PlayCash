@@ -277,14 +277,20 @@ void main() {
       expect(s.ownershipVerified, isFalse);
     });
 
-    test('세션 복원(initSession): 앱 재실행 시 스팀 연동 정보, 닉네임, 상자, 인증 상태가 복원된다', () async {
+    test('세션 복원(initSession): 앱 재실행 시 스팀 연동 정보, 닉네임, 상자, 포인트, 미션 진행도, 인증 상태가 복원된다', () async {
       final s1 = AppState();
       s1.verifyPhone(name: '홍길동', phoneNumber: '01012345678');
       await s1.linkSteam();
       await s1.verifyPubgNickname('ProPlayer');
       s1.debugAddBoxes(4);
-      s1.completeCasualVerification();
+      s1.completeCasualVerification(); // +30P
+      s1.debugAddPoints(55); // 총 85P
+      s1.debugCompleteAllMissions();
+      s1.claimMission(s1.dailyMissions.first);
       await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      final expectedBoxes = s1.normalBoxes;
+      final expectedPoints = s1.points;
 
       // 앱을 종료하고 새로 켠 상황 시뮬레이션
       final s2 = AppState();
@@ -294,7 +300,10 @@ void main() {
       expect(s2.onboarded, isTrue); // 복원 후 즉시 온보딩 통과
       expect(s2.pubgNickname, 'ProPlayer');
       expect(s2.ownershipVerified, isTrue);
-      expect(s2.normalBoxes, 4);
+      expect(s2.normalBoxes, expectedBoxes);
+      expect(s2.points, expectedPoints);
+      expect(s2.dailyMissions.first.claimed, isTrue);
+      expect(s2.dailyMissions[1].isCompleted, isTrue);
     });
   });
 }

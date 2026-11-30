@@ -263,12 +263,8 @@ class FirebaseAuthRepository implements AuthRepository {
       }
     }
 
-    // 4. 로컬 세션 (Firebase 콘솔 설정 없이도 UI 진행 보장)
-    final uid = user?.uid ?? 'local_${DateTime.now().millisecondsSinceEpoch}';
-
-    // Firestore 저장은 백그라운드 — UI 블로킹 금지
-    unawaited(_syncUserDoc(uid, name, phoneNumber));
-
+    // 4. Auth UID 1개 통합 유지: 1단계 전화번호 인증 시에는 Firestore users 문서를 미리 생성하지 않고
+    // 2단계 계정 생성(signUpWithIdPassword)에서 단일 Auth UID에 통합 저장한다.
     _cachedUser = PlayerStats(
       nickname: name,
       tier: '배치 중',
@@ -316,19 +312,61 @@ class FirebaseAuthRepository implements AuthRepository {
     User? user;
 
     try {
-      final cred = await _auth.createUserWithEmailAndPassword(
-        email: email,
-        password: password,
-      );
-      user = cred.user;
+      final current = _auth.currentUser;
+      final alreadyHasPassword = current != null &&
+          current.providerData.any((p) => p.providerId == 'password');
+
+      if (current != null && !alreadyHasPassword) {
+        // 1단계에서 생성된 단일 Auth(Phone/Anonymous) 계정에 이메일/비밀번호를 통합 연결 -> UID 1개 유지!
+        final emailCred = EmailAuthProvider.credential(
+          email: email,
+          password: password,
+        );
+        try {
+          final linked = await current.linkWithCredential(emailCred);
+          user = linked.user;
+        } on FirebaseAuthException catch (linkErr) {
+          if (linkErr.code == 'credential-already-in-use' ||
+              linkErr.code == 'email-already-in-use') {
+            throw Exception('이미 사용 중인 아이디입니다.');
+          } else if (linkErr.code == 'weak-password') {
+            throw Exception('비밀번호는 6자리 이상이어야 합니다.');
+          }
+          // 익명 계정에 연결 실패한 경우 기존 임시 익명 계정을 정리하고 새로 생성 (중복 계정 방지)
+          if (current.isAnonymous) {
+            try {
+              await current.delete();
+            } catch (_) {}
+          }
+          final cred = await _auth.createUserWithEmailAndPassword(
+            email: email,
+            password: password,
+          );
+          user = cred.user;
+        }
+      } else {
+        // 기존 임시 익명 계정이 있는데 password가 이미 연결된 등 특수 케이스 시 정리 후 생성
+        if (current != null && current.isAnonymous) {
+          try {
+            await current.delete();
+          } catch (_) {}
+        }
+        final cred = await _auth.createUserWithEmailAndPassword(
+          email: email,
+          password: password,
+        );
+        user = cred.user;
+      }
     } on FirebaseAuthException catch (e) {
-      if (e.code == 'email-already-in-use') {
+      if (e.code == 'email-already-in-use' ||
+          e.code == 'credential-already-in-use') {
         throw Exception('이미 사용 중인 아이디입니다.');
       } else if (e.code == 'weak-password') {
         throw Exception('비밀번호는 6자리 이상이어야 합니다.');
       }
       throw Exception('회원가입 실패: ${e.message}');
     } catch (e) {
+      if (e is Exception) rethrow;
       throw Exception('회원가입 오류: $e');
     }
 
@@ -450,24 +488,6 @@ class FirebaseAuthRepository implements AuthRepository {
       return true;
     } catch (e) {
       rethrow;
-    }
-  }
-
-  Future<void> _syncUserDoc(String uid, String name, String phone) async {
-    try {
-      final ref = _firestore.collection('users').doc(uid);
-      await ref.set({
-        'uid': uid,
-        'phoneNumber': _normalizePhoneNumber(phone),
-        'userName': name,
-        'verificationStatus': 'verified',
-        'attendanceStreak': 1,
-        'createdAt': FieldValue.serverTimestamp(),
-        'lastLoginAt': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true)).timeout(const Duration(seconds: 3));
-    } catch (e) {
-      // ignore: avoid_print
-      print('[Auth] Firestore sync notice: $e');
     }
   }
 

@@ -287,3 +287,24 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
 5. **검증**:
    - `flutter analyze`: 0 issues (경고/에러 없음)
    - `flutter test`: 36개 단위/위젯 테스트 100% 통과
+
+### 2026-11-30: 로그인 UI 단계바 분리, Firebase 단일 계정 통합 및 포인트·미션·상자 서버 완벽 동기화
+1. **로그인 화면 상단 단계바 분리 (`onboarding_screen.dart`)**:
+   - `_authMode` 상태를 `_OnboardingScreenState`로 끌어올려 로그인(`_authMode == 1`) 및 아이디/비밀번호 찾기(`_authMode == 2`) 화면에서는 4단계 가입 진행바(`전화인증 - 계정생성 - 플랫폼 - PUBG`)를 숨김 처리.
+   - 사용자가 `회원가입`을 클릭해 가입 플로우(`_authMode == 0` 또는 2단계 이상)로 진입했을 때만 4단계 진행바가 표시되도록 개선.
+2. **회원가입 Firebase Auth & Firestore `users` 문서 1계정 통합 (`auth_repository.dart`)**:
+   - 기존 원인: 1단계 전화번호 인증 시 `users` 문서를 선 생성하고 Auth 계정 1개를 만든 뒤, 2단계에서 `createUserWithEmailAndPassword`로 새 Auth 계정과 `users` 문서를 또 생성해 2개씩 중복 생성됨.
+   - 해결: 1단계 전화번호 인증에서는 Firestore 문서 선 생성을 제거하고, 2단계 `signUpWithIdPassword`에서 기존 `currentUser`에 `linkWithCredential(EmailAuthProvider.credential)`로 이메일/비밀번호를 통합 연결하여 **단 하나의 Firebase Auth UID + 단 하나의 `users/{uid}` 문서**만 유지되도록 통합.
+3. **크롬 종료·재로그인 시 포인트(30P 초기화) & 미션 진행도 초기화 근본 해결 (`app_state.dart`, `functions/index.js`)**:
+   - **전방위 서버 저장 확장 (`syncDemoState` Cloud Function 배포)**:
+     - 매치 정산(`sync_match_settlement`): 시간 보상 상자뿐 아니라 일일/주간 미션 진행도와 매치 기록(`matches`)을 서버에 즉시 저장.
+     - 미션 수령(`claim_demo_mission_boxes`): 상자 잔액과 함께 `daily_missions` / `weekly_missions` 문서의 `progress`, `completed`, `claimed`를 서버에 저장.
+     - 룰렛/출석(`sync_roulette_reward`), 보너스 광고(`sync_ad_bonus`), 상품권 교환(`sync_exchange`) 등 모든 포인트 증감 경로가 서버 `currentPoints` 및 원장(`ledger`)에 반영되도록 통일.
+     - 일반/황금 상자 개별 만료 시각 배열(`normalBoxExpiries`, `goldenBoxExpiries`)을 `users/{uid}`에 함께 저장.
+   - **로그인 및 앱 재구동 통합 복원 (`_restoreFromServerData`, `_fetchServerMissions`, `_fetchServerMatches`)**:
+     - 재로그인(`signInWithIdPassword`) 및 앱 재실행(`initSession`) 시 `currentPoints`, `normalBoxExpiries`, `goldenBoxExpiries`, `attendanceStreak`, `rouletteTickets`, `daily_missions`/`weekly_missions` 진행도 및 수령 여부, `ledger`, `matches`까지 서버에서 누락 없이 100% 복원.
+     - 로그아웃(`debugLogout`) 시 `username` 및 인메모리 데이터 잔재를 완전히 초기화해 타 계정 혼입 방지.
+4. **검증 및 배포**:
+   - Cloud Functions `syncDemoState` (`us-central1`, Node.js 22) 배포 완료.
+   - `flutter analyze`: 경고/오류 0건 (`No issues found!`)
+   - `flutter test`: 36개 단위/위젯 테스트 전체 통과 (`All tests passed!`)

@@ -77,13 +77,22 @@ void main() {
     expect(s.points, 100000 - 49000);
   });
 
-  testWidgets('온보딩 첫 화면이 뜨고 빈칸 상태에서 진행 시 필수 입력입니다 팝업이 뜬다', (tester) async {
+  testWidgets('온보딩 첫 화면(로그인)에서는 단계바가 숨겨지고 회원가입 클릭 시에만 노출된다', (tester) async {
     await tester.pumpWidget(PlayCashApp(state: AppState()));
     expect(find.text('PlayCash 로그인'), findsOneWidget);
+    // 로그인 화면에서는 4단계 진행바가 표시되지 않음
+    expect(find.text('전화인증'), findsNothing);
+
     await tester.tap(find.text('로그인'));
     await tester.pumpAndSettle();
-
     expect(find.text('필수 입력입니다'), findsWidgets);
+
+    // 팝업 닫고 회원가입 버튼 클릭 시 4단계 진행바('전화인증') 노출 확인
+    await tester.tap(find.text('확인'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('회원가입'));
+    await tester.pumpAndSettle();
+    expect(find.text('전화인증'), findsOneWidget);
   });
 
   testWidgets('온보딩 데모 도구로 단계별 스킵 및 전체 스킵하여 홈 진입이 가능하다', (tester) async {
