@@ -5,6 +5,7 @@ import 'package:playcash/data/mock_data.dart';
 import 'package:playcash/main.dart';
 import 'package:playcash/models/models.dart';
 import 'package:playcash/models/steam_profile.dart';
+import 'package:playcash/repositories/repositories.dart';
 import 'package:playcash/screens/matches_screen.dart';
 import 'package:playcash/screens/profile_screen.dart';
 import 'package:playcash/services/steam_service.dart';
@@ -335,5 +336,105 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('전투 상세 기록 (DAK.GG / PUBG 공식 API)'), findsOneWidget);
     expect(find.text('가입 이전 플레이 (보상 대상 아님)'), findsOneWidget);
+  });
+
+  test('전화번호로 아이디 찾기 및 비밀번호 재설정 정상 동작 테스트', () async {
+    final state = AppState(authRepository: MockAuthRepository());
+
+    // 1. 등록된 전화번호로 아이디 찾기 시 가입된 아이디가 정상 반환됨
+    final found = await state.findUsernameByPhone('01012345678');
+    expect(found, 'demo_user');
+
+    // 하이픈(-) 포함 번호도 동일하게 정규화되어 조회됨
+    final foundWithDash = await state.findUsernameByPhone('010-1234-5678');
+    expect(foundWithDash, 'demo_user');
+
+    // 2. 미등록 전화번호로 조회 시 null 반환
+    final notFound = await state.findUsernameByPhone('01099999999');
+    expect(notFound, isNull);
+
+    // 3. 신규 가입 후 해당 번호로 아이디 조회가 정상 동작함
+    await state.signUpWithIdPassword(
+      username: 'pubg_pro_gamer',
+      password: 'password1234',
+      phoneNumber: '01055556666',
+      name: '프로게이머',
+    );
+    final newlyFound = await state.findUsernameByPhone('01055556666');
+    expect(newlyFound, 'pubg_pro_gamer');
+
+    // 4. 비밀번호 재설정 테스트: 올바른 아이디/전화번호로 재설정 성공
+    final resetSuccess = await state.resetPasswordByPhone(
+      username: 'pubg_pro_gamer',
+      phoneNumber: '01055556666',
+      newPassword: 'newPassword5678!',
+    );
+    expect(resetSuccess, isTrue);
+
+    // 잘못된 아이디로 재설정 시 실패
+    final resetFail = await state.resetPasswordByPhone(
+      username: 'wrong_username',
+      phoneNumber: '01055556666',
+      newPassword: 'newPassword5678!',
+    );
+    expect(resetFail, isFalse);
+  });
+
+  testWidgets('온보딩 화면에서 아이디 / 비밀번호 찾기 모드로 전환 및 UI 정상 표시 테스트', (tester) async {
+    final state = AppState(authRepository: MockAuthRepository());
+    await tester.pumpWidget(PlayCashApp(state: state));
+
+    // 로그인 화면 확인
+    expect(find.text('PlayCash 로그인'), findsOneWidget);
+    expect(find.text('아이디 / 비밀번호 찾기'), findsOneWidget);
+
+    // '아이디 / 비밀번호 찾기' 탭 클릭
+    await tester.tap(find.text('아이디 / 비밀번호 찾기'));
+    await tester.pumpAndSettle();
+
+    // 찾기 화면 진입 확인
+    expect(find.text('아이디 / 비밀번호 찾기'), findsWidgets);
+    expect(find.text('전화번호 본인 인증'), findsOneWidget);
+    expect(find.text('가입 휴대폰 번호'), findsOneWidget);
+    expect(find.text('인증번호 발송'), findsOneWidget);
+
+    // 가입된 전화번호 입력
+    await tester.enterText(find.widgetWithText(TextField, '가입 휴대폰 번호'), '01012345678');
+    await tester.tap(find.text('인증번호 발송'));
+    await tester.pumpAndSettle();
+
+    // 인증번호 입력창 및 타이머 노출 확인
+    expect(find.text('인증번호 6자리'), findsOneWidget);
+    expect(find.text('인증하기'), findsOneWidget);
+
+    // 인증번호 입력 및 인증하기 탭
+    await tester.enterText(find.widgetWithText(TextField, '인증번호 6자리'), '123456');
+    await tester.tap(find.text('인증하기'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+
+    // 아이디 확인 카드 및 비밀번호 재설정 카드 노출 확인
+    expect(find.text('가입된 아이디 확인'), findsOneWidget);
+    expect(find.text('demo_user'), findsOneWidget);
+    expect(find.text('비밀번호 재설정'), findsOneWidget);
+    expect(find.text('새 비밀번호 (6자 이상)'), findsOneWidget);
+    expect(find.text('새 비밀번호 확인'), findsOneWidget);
+    expect(find.text('비밀번호 변경 완료'), findsOneWidget);
+
+    // 새 비밀번호 입력 및 비밀번호 변경 완료
+    await tester.enterText(find.widgetWithText(TextField, '새 비밀번호 (6자 이상)'), 'newPassword123');
+    await tester.enterText(find.widgetWithText(TextField, '새 비밀번호 확인'), 'newPassword123');
+    await tester.drag(find.byType(ListView), const Offset(0, -300));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('비밀번호 변경 완료'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+
+    // 비밀번호 재설정 완료 후 로그인 화면으로 자동 복귀 및 아이디 자동 채움 확인
+    expect(find.text('PlayCash 로그인'), findsOneWidget);
+    expect(find.text('demo_user'), findsOneWidget);
   });
 }

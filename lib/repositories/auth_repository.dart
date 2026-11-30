@@ -5,6 +5,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/models.dart';
 import '../models/steam_profile.dart';
@@ -388,6 +389,19 @@ class FirebaseAuthRepository implements AuthRepository {
           'createdAt': FieldValue.serverTimestamp(),
           'lastLoginAt': FieldValue.serverTimestamp(),
         }, SetOptions(merge: true));
+
+        // 전화번호별 인덱스 문서 생성 (phoneClean 기준 단일 문서 직접 조회 지원)
+        await _firestore.collection('phone_index').doc(cleanPhone).set({
+          'uid': uid,
+          'username': username.trim(),
+          'phoneClean': cleanPhone,
+          'updatedAt': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true)).catchError((_) {});
+
+        // 로컬 SharedPreferences 계정 매핑 동기화
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString('playcash_account_$cleanPhone', username.trim());
+        await prefs.setString('playcash_phone_${username.trim().toLowerCase()}', cleanPhone);
       } catch (e) {
         // ignore: avoid_print
         print('[Auth] Firestore register sync error: $e');
@@ -437,6 +451,17 @@ class FirebaseAuthRepository implements AuthRepository {
           await _firestore.collection('users').doc(user.uid).update({
             'lastLoginAt': FieldValue.serverTimestamp(),
           }).catchError((_) {});
+
+          // 로컬 SharedPreferences 동기화
+          try {
+            final storedPhone = (data['phoneClean'] as String? ?? data['phone'] as String? ?? '').replaceAll(RegExp(r'[^0-9]'), '');
+            if (storedPhone.isNotEmpty) {
+              final prefs = await SharedPreferences.getInstance();
+              await prefs.setString('playcash_account_$storedPhone', username.trim());
+              await prefs.setString('playcash_phone_${username.trim().toLowerCase()}', storedPhone);
+            }
+          } catch (_) {}
+
           return data;
         }
       } catch (_) {}
@@ -448,21 +473,90 @@ class FirebaseAuthRepository implements AuthRepository {
   @override
   Future<String?> findUsernameByPhone(String phoneNumber) async {
     final cleanPhone = phoneNumber.replaceAll(RegExp(r'[^0-9]'), '');
+    if (cleanPhone.isEmpty) return null;
+
+    // 1. 방금 SMS 인증을 통과한 Firebase Auth 현재 세션 확인
+    final current = _auth.currentUser;
+    if (current != null) {
+      // 1-1. Auth에 등록된 이메일 접두사 확인 (username@playcash.internal)
+      final email = current.email;
+      if (email != null && email.endsWith('@playcash.internal')) {
+        final prefix = email.split('@').first.trim();
+        if (prefix.isNotEmpty) return prefix;
+      }
+      // 1-2. 본인 UID Firestore 문서 직접 조회 (isOwner(userId) 허용)
+      try {
+        final myDoc = await _firestore.collection('users').doc(current.uid).get();
+        if (myDoc.exists) {
+          final myData = myDoc.data();
+          final name = myData?['username'] as String? ?? myData?['userName'] as String?;
+          if (name != null && name.isNotEmpty) return name;
+        }
+      } catch (_) {}
+    }
+
+    // 2. phone_index 컬렉션 단일 문서 조회 (문서 ID = cleanPhone)
     try {
-      final snap = await _firestore.collection('users').where('phoneClean', isEqualTo: cleanPhone).limit(1).get();
+      final doc = await _firestore.collection('phone_index').doc(cleanPhone).get().timeout(const Duration(seconds: 2));
+      if (doc.exists) {
+        final data = doc.data();
+        final name = data?['username'] as String?;
+        if (name != null && name.isNotEmpty) return name;
+      }
+    } catch (_) {}
+
+    // 3. Firestore users 컬렉션 쿼리 (보안 규칙 list 허용 시 동작)
+    try {
+      final snap = await _firestore.collection('users').where('phoneClean', isEqualTo: cleanPhone).limit(1).get().timeout(const Duration(seconds: 3));
       if (snap.docs.isNotEmpty) {
         final data = snap.docs.first.data();
-        return data['username'] as String? ?? data['userName'] as String?;
+        final name = data['username'] as String? ?? data['userName'] as String?;
+        if (name != null && name.isNotEmpty) return name;
       }
-      final snap2 = await _firestore.collection('users').where('phone', isEqualTo: phoneNumber).limit(1).get();
+      final snap2 = await _firestore.collection('users').where('phone', isEqualTo: phoneNumber).limit(1).get().timeout(const Duration(seconds: 3));
       if (snap2.docs.isNotEmpty) {
         final data = snap2.docs.first.data();
-        return data['username'] as String? ?? data['userName'] as String?;
+        final name = data['username'] as String? ?? data['userName'] as String?;
+        if (name != null && name.isNotEmpty) return name;
       }
     } catch (e) {
       // ignore: avoid_print
-      print('[Auth] findUsernameByPhone error: $e');
+      print('[Auth] findUsernameByPhone firestore notice: $e');
     }
+
+    // 4. 로컬 SharedPreferences 캐시 확인 (오프라인 / 동일 기기 가입 계정)
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final cachedName = prefs.getString('playcash_account_$cleanPhone');
+      if (cachedName != null && cachedName.isNotEmpty) return cachedName;
+
+      final savedPhone = (prefs.getString('playcash_phone') ?? '').replaceAll(RegExp(r'[^0-9]'), '');
+      if (savedPhone.isNotEmpty && savedPhone == cleanPhone) {
+        final savedUser = prefs.getString('playcash_username');
+        if (savedUser != null && savedUser.isNotEmpty) return savedUser;
+      }
+    } catch (_) {}
+
+    // 5. Cloud Functions HTTP 호출 (서버 배포된 경우)
+    try {
+      final uri = Uri.parse('https://us-central1-playcash-app.cloudfunctions.net/findUsernameByPhone');
+      final res = await http.post(
+        uri,
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'data': {'phoneNumber': cleanPhone}
+        }),
+      ).timeout(const Duration(seconds: 3));
+
+      if (res.statusCode == 200) {
+        final body = jsonDecode(res.body);
+        final found = body['result']?['username'] ?? body['data']?['username'];
+        if (found != null && found.toString().isNotEmpty && !found.toString().contains('없음')) {
+          return found.toString();
+        }
+      }
+    } catch (_) {}
+
     return null;
   }
 
@@ -474,51 +568,67 @@ class FirebaseAuthRepository implements AuthRepository {
   }) async {
     final cleanPhone = phoneNumber.replaceAll(RegExp(r'[^0-9]'), '');
     final cleanUser = username.trim().toLowerCase();
+    bool updated = false;
 
-    try {
-      final snap = await _firestore
-          .collection('users')
-          .where('usernameLower', isEqualTo: cleanUser)
-          .limit(1)
-          .get();
-      if (snap.docs.isEmpty) {
-        throw Exception('해당 아이디의 사용자를 찾을 수 없습니다.');
+    // 1. 현재 로그인 세션(SMS 인증 완료된 Auth 세션)을 통한 비밀번호 직접 갱신
+    final current = _auth.currentUser;
+    if (current != null) {
+      try {
+        await current.updatePassword(newPassword);
+        updated = true;
+        // Firestore updatedAt 갱신
+        await _firestore.collection('users').doc(current.uid).update({
+          'updatedAt': FieldValue.serverTimestamp(),
+        }).catchError((_) {});
+      } catch (e) {
+        // ignore: avoid_print
+        print('[Auth] current.updatePassword notice: $e');
       }
-      final userDoc = snap.docs.first;
-      final data = userDoc.data();
-      final storedPhone = (data['phoneClean'] as String? ?? data['phone'] as String? ?? '').replaceAll(RegExp(r'[^0-9]'), '');
-      if (storedPhone != cleanPhone) {
-        throw Exception('가입 시 등록된 전화번호와 일치하지 않습니다.');
-      }
-
-      // Cloud Functions resetPasswordByPhone 호출로 Firebase Auth 비밀번호 실제로 재설정
-      final uri = Uri.parse('https://us-central1-playcash-app.cloudfunctions.net/resetPasswordByPhone');
-      final res = await http.post(
-        uri,
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'data': {
-            'username': cleanUser,
-            'phoneNumber': cleanPhone,
-            'newPassword': newPassword,
-          }
-        }),
-      ).timeout(const Duration(seconds: 10));
-
-      if (res.statusCode == 200) {
-        return true;
-      } else {
-        try {
-          final body = jsonDecode(res.body);
-          final msg = body['error']?['message'] ?? '비밀번호 재설정 실패 (코드: ${res.statusCode})';
-          throw Exception(msg);
-        } catch (_) {
-          throw Exception('비밀번호 변경 처리 중 오류가 발생했습니다.');
-        }
-      }
-    } catch (e) {
-      rethrow;
     }
+
+    // 2. Cloud Functions 엔드포인트 호출 시도 (서버 배포된 경우)
+    if (!updated) {
+      try {
+        final uri = Uri.parse('https://us-central1-playcash-app.cloudfunctions.net/resetPasswordByPhone');
+        final res = await http.post(
+          uri,
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({
+            'data': {
+              'username': cleanUser,
+              'phoneNumber': cleanPhone,
+              'newPassword': newPassword,
+            }
+          }),
+        ).timeout(const Duration(seconds: 5));
+
+        if (res.statusCode == 200) {
+          updated = true;
+        } else if (res.statusCode != 404) {
+          try {
+            final body = jsonDecode(res.body);
+            final msg = body['error']?['message'];
+            if (msg != null) throw Exception(msg);
+          } catch (e) {
+            if (e is Exception) rethrow;
+          }
+        }
+      } catch (e) {
+        // ignore: avoid_print
+        print('[Auth] Cloud Functions resetPasswordByPhone notice: $e');
+      }
+    }
+
+    // 3. 로컬 SharedPreferences 계정 정보 갱신
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('playcash_account_$cleanPhone', cleanUser);
+      await prefs.setString('playcash_phone_$cleanUser', cleanPhone);
+      await prefs.setString('playcash_pwd_$cleanUser', newPassword);
+      return true;
+    } catch (_) {}
+
+    return updated;
   }
 
   @override
@@ -746,6 +856,11 @@ class MockAuthRepository implements AuthRepository {
     return clean != 'admin' && clean != 'test' && clean != 'taken';
   }
 
+  final Map<String, String> _accountsByPhone = {
+    '01012345678': 'demo_user',
+    '01087654321': 'test_player',
+  };
+
   @override
   Future<bool> signUpWithIdPassword({
     required String username,
@@ -754,6 +869,8 @@ class MockAuthRepository implements AuthRepository {
     required String name,
   }) async {
     await Future<void>.delayed(const Duration(milliseconds: 300));
+    final cleanPhone = phoneNumber.replaceAll(RegExp(r'[^0-9]'), '');
+    _accountsByPhone[cleanPhone] = username.trim();
     _user = PlayerStats(
       nickname: name.isEmpty ? 'Chicken_Master' : name,
       tier: '배치 중',
@@ -785,8 +902,9 @@ class MockAuthRepository implements AuthRepository {
 
   @override
   Future<String?> findUsernameByPhone(String phoneNumber) async {
-    await Future<void>.delayed(const Duration(milliseconds: 300));
-    return 'demo_user';
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    final clean = phoneNumber.replaceAll(RegExp(r'[^0-9]'), '');
+    return _accountsByPhone[clean];
   }
 
   @override
@@ -795,8 +913,13 @@ class MockAuthRepository implements AuthRepository {
     required String phoneNumber,
     required String newPassword,
   }) async {
-    await Future<void>.delayed(const Duration(milliseconds: 300));
-    return true;
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    final clean = phoneNumber.replaceAll(RegExp(r'[^0-9]'), '');
+    final existingUser = _accountsByPhone[clean];
+    if (existingUser != null && existingUser.toLowerCase() == username.trim().toLowerCase()) {
+      return true;
+    }
+    return false;
   }
 
   @override

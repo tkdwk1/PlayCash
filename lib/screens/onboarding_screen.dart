@@ -33,8 +33,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 ? 3
                 : 4;
 
-    // 4단계 가입 진행바는 회원가입(모드 0) 또는 2단계 이상(계정생성/플랫폼/PUBG) 진행 시에만 노출
-    final showStepIndicator = step > 1 || _authMode == 0;
+    // 4단계 가입 진행바는 회원가입 모드(_authMode == 0)에서만 노출
+    final showStepIndicator = _authMode == 0;
 
     return Scaffold(
       body: SafeArea(
@@ -55,15 +55,20 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               Expanded(
                 child: AnimatedSwitcher(
                   duration: const Duration(milliseconds: 300),
-                  child: switch (step) {
-                    2 => const _CreateAccountStep(),
-                    3 => const _PlatformAuthStep(),
-                    4 => const _PubgStep(),
-                    _ => _PhoneStep(
-                        authMode: _authMode,
-                        onAuthModeChanged: (m) => setState(() => _authMode = m),
-                      ),
-                  },
+                  child: (_authMode != 0)
+                      ? _PhoneStep(
+                          authMode: _authMode,
+                          onAuthModeChanged: (m) => setState(() => _authMode = m),
+                        )
+                      : switch (step) {
+                          2 => const _CreateAccountStep(),
+                          3 => const _PlatformAuthStep(),
+                          4 => const _PubgStep(),
+                          _ => _PhoneStep(
+                              authMode: _authMode,
+                              onAuthModeChanged: (m) => setState(() => _authMode = m),
+                            ),
+                        },
                 ),
               ),
             ],

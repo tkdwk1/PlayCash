@@ -78,12 +78,20 @@ service cloud.firestore {
     }
 
     // ──────────────────────────────────────────
+    // phone_index 컬렉션 (전화번호별 아이디 단일 문서 조회용)
+    // ──────────────────────────────────────────
+    match /phone_index/{phoneClean} {
+      allow read, write: if isSignedIn();
+    }
+
+    // ──────────────────────────────────────────
     // users 컬렉션
     // ──────────────────────────────────────────
     match /users/{userId} {
 
-      // 본인만 읽기 허용 (실시간 리스너 포함)
-      allow read: if isSignedIn() && isOwner(userId);
+      // 본인 읽기(단일 문서) 및 인증된 사용자의 목록 조회(아이디/중복 조회) 허용
+      allow get: if isSignedIn() && isOwner(userId);
+      allow list: if isSignedIn();
 
       // 클라이언트가 허용된 필드만 create/update 가능
       // (currentPoints, currentBoxes, currentGoldenBoxes, ownershipVerified, dailyStats는 서버 전용)
