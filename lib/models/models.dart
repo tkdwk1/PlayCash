@@ -47,7 +47,7 @@ class RewardLog {
       );
 }
 
-/// 공식 API로 감지된 매치 결과 (프로토타입에서는 목업)
+/// 공식 PUBG API로 조회·감지된 매치 전적 및 보상 판정 결과 (OP.GG / DAK.GG 전적 + PlayCash 보상 영수증)
 class MatchRecord {
   const MatchRecord({
     required this.id,
@@ -62,6 +62,18 @@ class MatchRecord {
     required this.boxesAwarded,
     this.partyVerified = false,
     this.rejectReason,
+    this.assists = 0,
+    this.dbnos = 0,
+    this.headshotKills = 0,
+    this.longestKill = 0,
+    this.totalDistanceM = 0,
+    this.heals = 0,
+    this.boosts = 0,
+    this.isPreSignup = false,
+    this.rewardStatus = 'REWARDED',
+    this.isCasual = false,
+    this.verifiedPromoted = false,
+    this.platform = 'steam',
   });
 
   final String id;
@@ -76,6 +88,146 @@ class MatchRecord {
   final int boxesAwarded;
   final bool partyVerified;
   final String? rejectReason;
+
+  // OP.GG / DAK.GG 확장 전투 지표
+  final int assists;
+  final int dbnos;
+  final int headshotKills;
+  final int longestKill;
+  final int totalDistanceM;
+  final int heals;
+  final int boosts;
+
+  // PlayCash 보상 판정 메타데이터 (가입 전 매치 vs 가입 후 보상 판정)
+  final bool isPreSignup;
+  final String rewardStatus;
+  final bool isCasual;
+  final bool verifiedPromoted;
+  final String platform;
+
+  /// 보상이 실제 지급되었거나 본인인증 승격이 완료된 매치 여부
+  bool get isRewarded =>
+      !isPreSignup && (boxesAwarded > 0 || verifiedPromoted);
+
+  static const Map<String, String> _mapNameKo = {
+    'Baltic_Main': '에란겔',
+    'Erangel_Main': '에란겔',
+    'Erangel': '에란겔',
+    'Desert_Main': '미라마',
+    'Miramar': '미라마',
+    'Savage_Main': '사녹',
+    'Sanhok': '사녹',
+    'DihorOtok_Main': '비켄디',
+    'Vikendi': '비켄디',
+    'Tiger_Main': '태고',
+    'Taego': '태고',
+    'Kiki_Main': '데스턴',
+    'Deston': '데스턴',
+    'Neon_Main': '론도',
+    'Rondo': '론도',
+    'Summerland_Main': '카라킨',
+    'Karakin': '카라킨',
+    'Chimera_Main': '파라모',
+    'Paramo': '파라모',
+    'Heaven_Main': '헤이븐',
+    'Haven': '헤이븐',
+  };
+
+  static String normalizeMapName(String? raw) {
+    if (raw == null || raw.isEmpty) return '에란겔';
+    return _mapNameKo[raw] ?? raw.replaceAll('_Main', '');
+  }
+
+  static String normalizeModeName(String? rawMode, {bool isCasual = false}) {
+    if (isCasual) return '캐주얼 스쿼드';
+    if (rawMode == null || rawMode.isEmpty) return '스쿼드';
+    final lower = rawMode.toLowerCase();
+    if (lower == 'solo') return '솔로';
+    if (lower == 'solo-fpp') return '솔로 FPP';
+    if (lower == 'duo') return '듀오';
+    if (lower == 'duo-fpp') return '듀오 FPP';
+    if (lower == 'squad' || lower == 'normal') return '스쿼드';
+    if (lower == 'squad-fpp') return '스쿼드 FPP';
+    if (lower == 'tdm') return '팀 데스매치';
+    return rawMode;
+  }
+
+  factory MatchRecord.fromMap(Map<String, dynamic> d, {String? docId}) {
+    final mId = d['matchId'] as String? ?? d['id'] as String? ?? docId ?? '';
+    final sec = (d['timeSurvivedSec'] as num?)?.toInt() ??
+        (((d['timeSurvivedMin'] as num?)?.toInt() ?? 0) * 60);
+
+    DateTime played = DateTime.now();
+    final rawPlayed = d['playedAt'] ?? d['matchCreatedAt'] ?? d['processedAt'];
+    if (rawPlayed is DateTime) {
+      played = rawPlayed;
+    } else if (rawPlayed is String) {
+      played = DateTime.tryParse(rawPlayed)?.toLocal() ?? DateTime.now();
+    } else if (rawPlayed is num) {
+      played = DateTime.fromMillisecondsSinceEpoch(rawPlayed.toInt());
+    } else if (rawPlayed != null) {
+      // Firestore Timestamp 호환 (dynamic toDate() 호출)
+      try {
+        played = (rawPlayed as dynamic).toDate() as DateTime;
+      } catch (_) {}
+    }
+
+    final boxes = (d['boxesGranted'] as num?)?.toInt() ??
+        (d['boxesAwarded'] as num?)?.toInt() ??
+        0;
+    final preSignup = d['isPreSignup'] == true || d['rewardStatus'] == 'PRE_SIGNUP';
+    final casual = d['isCasual'] == true;
+    final promoted = d['verifiedPromoted'] == true;
+    final status = d['rewardStatus'] as String? ??
+        (preSignup
+            ? 'PRE_SIGNUP'
+            : (boxes > 0 || promoted ? 'REWARDED' : 'UNDER_5MIN'));
+
+    String? reject = d['rejectReason'] as String?;
+    if (reject == null && boxes == 0 && !promoted) {
+      switch (status) {
+        case 'PRE_SIGNUP':
+          reject = '가입 전 매치';
+        case 'UNVERIFIED':
+          reject = '본인 인증 전';
+        case 'UNDER_5MIN':
+          reject = '5분 미만 생존';
+        case 'DAILY_CAP':
+          reject = '일일 한도 도달';
+      }
+    }
+
+    final rawMap = d['mapName'] as String? ?? d['map'] as String?;
+    final rawMode =
+        d['modeLabel'] as String? ?? d['gameMode'] as String? ?? d['mode'] as String?;
+
+    return MatchRecord(
+      id: mId,
+      map: normalizeMapName(rawMap),
+      mode: normalizeModeName(rawMode, isCasual: casual),
+      rank: (d['winPlace'] as num?)?.toInt() ?? (d['rank'] as num?)?.toInt() ?? 99,
+      totalTeams: (d['totalTeams'] as num?)?.toInt() ?? 25,
+      kills: (d['kills'] as num?)?.toInt() ?? 0,
+      damage: (d['damage'] as num?)?.toInt() ?? 0,
+      survived: Duration(seconds: sec),
+      playedAt: played,
+      boxesAwarded: boxes,
+      partyVerified: d['partyVerified'] == true,
+      rejectReason: reject,
+      assists: (d['assists'] as num?)?.toInt() ?? 0,
+      dbnos: (d['dbnos'] as num?)?.toInt() ?? 0,
+      headshotKills: (d['headshotKills'] as num?)?.toInt() ?? 0,
+      longestKill: (d['longestKill'] as num?)?.toInt() ?? 0,
+      totalDistanceM: (d['totalDistanceM'] as num?)?.toInt() ?? 0,
+      heals: (d['heals'] as num?)?.toInt() ?? 0,
+      boosts: (d['boosts'] as num?)?.toInt() ?? 0,
+      isPreSignup: preSignup,
+      rewardStatus: status,
+      isCasual: casual,
+      verifiedPromoted: promoted,
+      platform: d['pubgPlatform'] as String? ?? 'steam',
+    );
+  }
 }
 
 class PlayerStats {

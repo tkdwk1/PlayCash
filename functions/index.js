@@ -179,6 +179,538 @@ function initWeeklyMissionsData() {
   return missions;
 }
 
+const PUBG_MAP_NAMES = {
+  Baltic_Main: "에란겔",
+  Erangel_Main: "에란겔",
+  Desert_Main: "미라마",
+  Savage_Main: "사녹",
+  DihorOtok_Main: "비켄디",
+  Tiger_Main: "태고",
+  Kiki_Main: "데스턴",
+  Neon_Main: "론도",
+  Summerland_Main: "카라킨",
+  Chimera_Main: "파라모",
+  Heaven_Main: "헤이븐",
+  Range_Main: "훈련장",
+  Boardwalk_Main: "아케이드",
+};
+
+function formatPubgMapName(rawMap) {
+  if (!rawMap) return "에란겔";
+  return PUBG_MAP_NAMES[rawMap] || String(rawMap).replace("_Main", "");
+}
+
+function formatPubgGameMode(rawMode, rawMatchType, isCasual) {
+  const m = String(rawMode || "squad").toLowerCase();
+  const t = String(rawMatchType || "official").toLowerCase();
+  if (isCasual) return "캐주얼 스쿼드";
+  const prefix = t === "competitive" ? "경쟁전 " : "";
+  if (m === "solo") return `${prefix}솔로`;
+  if (m === "solo-fpp") return `${prefix}솔로 FPP`;
+  if (m === "duo") return `${prefix}듀오`;
+  if (m === "duo-fpp") return `${prefix}듀오 FPP`;
+  if (m === "squad") return `${prefix}스쿼드`;
+  if (m === "squad-fpp") return `${prefix}스쿼드 FPP`;
+  if (m === "tdm") return "팀 데스매치";
+  if (m === "ibr") return "인텐스 배틀로얄";
+  return `${prefix}${rawMode}`;
+}
+
+function toEpochMs(val) {
+  if (!val) return null;
+  if (typeof val.toMillis === "function") return val.toMillis();
+  if (typeof val === "number") return val;
+  if (typeof val === "string") {
+    const parsed = new Date(val).getTime();
+    return Number.isNaN(parsed) ? null : parsed;
+  }
+  if (val._seconds) return val._seconds * 1000;
+  return null;
+}
+
+function getUserJoinedAtMs(userData) {
+  // 가입 또는 PUBG 연동 시각을 기준으로 보상 지급 대상(가입 이후 매치) 판정
+  const linkedMs = toEpochMs(userData?.pubgLinkedAt);
+  const createdMs = toEpochMs(userData?.createdAt);
+  if (linkedMs && createdMs) return Math.min(linkedMs, createdMs);
+  return linkedMs || createdMs || Date.now();
+}
+
+function parseMatchDetailForPlayer(matchDetail, playerId, pubgName, shard) {
+  const matchId = matchDetail?.data?.id || "";
+  const attrs = matchDetail?.data?.attributes || {};
+  const rawMapName = attrs.mapName || "Baltic_Main";
+  const mapName = formatPubgMapName(rawMapName);
+  const gameMode = String(attrs.gameMode || "squad").toLowerCase();
+  const matchType = String(attrs.matchType || "official").toLowerCase();
+  const isCasual = gameMode.includes("casual") || matchType.includes("airoyale");
+  const modeLabel = formatPubgGameMode(gameMode, matchType, isCasual);
+  const createdAtIso = attrs.createdAt || new Date().toISOString();
+  const playedAtMs = new Date(createdAtIso).getTime() || Date.now();
+
+  const included = matchDetail?.included || [];
+  const rostersCount = included.filter((i) => i.type === "roster").length || 25;
+
+  const participant = included.find(
+    (item) =>
+      item.type === "participant" &&
+      (item.attributes?.stats?.playerId === playerId ||
+        String(item.attributes?.stats?.name || "").toLowerCase() ===
+          String(pubgName || "").toLowerCase())
+  );
+
+  const stats = participant?.attributes?.stats || {};
+  const timeSurvivedSec = Math.round(stats.timeSurvived || 0);
+  const timeSurvivedMin = Math.floor(timeSurvivedSec / 60);
+  const kills = stats.kills || 0;
+  const assists = stats.assists || 0;
+  const dbnos = stats.DBNOs || 0;
+  const headshotKills = stats.headshotKills || 0;
+  const longestKill = Math.round(stats.longestKill || 0);
+  const damage = Math.round(stats.damageDealt || 0);
+  const winPlace = stats.winPlace || rostersCount;
+  const walkDistance = Math.round(stats.walkDistance || 0);
+  const rideDistance = Math.round(stats.rideDistance || 0);
+  const swimDistance = Math.round(stats.swimDistance || 0);
+  const totalDistanceM = walkDistance + rideDistance + swimDistance;
+  const heals = stats.heals || 0;
+  const boosts = stats.boosts || 0;
+
+  return {
+    matchId,
+    pubgPlatform: shard,
+    pubgName,
+    rawMapName,
+    mapName,
+    gameMode,
+    modeLabel,
+    matchType,
+    isCasual,
+    createdAtIso,
+    playedAtMs,
+    totalTeams: rostersCount,
+    timeSurvivedSec,
+    timeSurvivedMin,
+    kills,
+    assists,
+    dbnos,
+    headshotKills,
+    longestKill,
+    damage,
+    winPlace,
+    totalDistanceM,
+    heals,
+    boosts,
+  };
+}
+
+/**
+ * 유저 1명의 최근 매치 동기화 + 가입 전/후 구분 판정 + 보상/미션 지급 코어 함수
+ */
+async function syncUserMatchesCore({
+  uid,
+  userData,
+  pubgPlayer,
+  shard,
+  pubgKeys,
+  maxMatches = 12,
+}) {
+  const matchIds = (pubgPlayer?.relationships?.matches?.data || [])
+    .map((m) => m.id)
+    .filter(Boolean)
+    .slice(0, maxMatches);
+
+  if (matchIds.length === 0) {
+    return {
+      syncedCount: 0,
+      newlyRewardedBoxes: 0,
+      verifiedPromoted: false,
+      matches: [],
+    };
+  }
+
+  const joinedAtMs = getUserJoinedAtMs(userData);
+  const matchRefs = matchIds.map((mId) => db.collection("matches").doc(`${uid}_${mId}`));
+  const existingSnaps = await db.getAll(...matchRefs);
+
+  const existingById = new Map();
+  const missingIds = [];
+
+  existingSnaps.forEach((snap, idx) => {
+    const mId = matchIds[idx];
+    if (snap.exists) {
+      existingById.set(mId, snap.data());
+    } else {
+      missingIds.push(mId);
+    }
+  });
+
+  // 아직 저장되지 않은 매치들을 PUBG /matches/{id} 엔드포인트에서 병렬 조회
+  const fetchedDetails = await Promise.all(
+    missingIds.map(async (mId) => {
+      try {
+        const detailKey = getNextPubgKey(pubgKeys);
+        const matchDetailUrl = `${getPubgBaseUrl(shard)}/matches/${mId}`;
+        const detail = await fetchJson(matchDetailUrl, {
+          headers: {
+            Authorization: `Bearer ${detailKey}`,
+            Accept: "application/vnd.api+json",
+          },
+        });
+        return parseMatchDetailForPlayer(
+          detail,
+          pubgPlayer.id,
+          pubgPlayer.attributes?.name || userData.pubgName,
+          shard
+        );
+      } catch (e) {
+        logger.warn(`매치 상세 조회 실패 (${mId}):`, e.message);
+        return null;
+      }
+    })
+  );
+
+  // 시간순(오래된 매치 -> 최신 매치)으로 정렬하여 일일 상자 한도 및 미션을 순서대로 정확히 판정
+  const newParsedList = fetchedDetails
+    .filter(Boolean)
+    .sort((a, b) => a.playedAtMs - b.playedAtMs);
+
+  let totalNewlyRewardedBoxes = 0;
+  let anyVerifiedPromoted = false;
+  const userRef = db.collection("users").doc(uid);
+
+  for (const parsed of newParsedList) {
+    const matchDocRef = db.collection("matches").doc(`${uid}_${parsed.matchId}`);
+    const matchEndMs = parsed.playedAtMs + parsed.timeSurvivedSec * 1000;
+    const isPreSignup = matchEndMs < joinedAtMs;
+
+    if (isPreSignup) {
+      // 가입 이전 매치: OP.GG/DAK.GG 전적 조회용으로만 기록하고 보상/미션 지급 제외
+      const preDoc = {
+        uid,
+        matchId: parsed.matchId,
+        pubgPlatform: parsed.pubgPlatform,
+        pubgName: parsed.pubgName,
+        rawMapName: parsed.rawMapName,
+        mapName: parsed.mapName,
+        gameMode: parsed.gameMode,
+        modeLabel: parsed.modeLabel,
+        matchType: parsed.matchType,
+        isCasual: parsed.isCasual,
+        totalTeams: parsed.totalTeams,
+        timeSurvivedSec: parsed.timeSurvivedSec,
+        timeSurvivedMin: parsed.timeSurvivedMin,
+        kills: parsed.kills,
+        assists: parsed.assists,
+        dbnos: parsed.dbnos,
+        headshotKills: parsed.headshotKills,
+        longestKill: parsed.longestKill,
+        damage: parsed.damage,
+        winPlace: parsed.winPlace,
+        totalDistanceM: parsed.totalDistanceM,
+        heals: parsed.heals,
+        boosts: parsed.boosts,
+        isPreSignup: true,
+        rewardStatus: "PRE_SIGNUP",
+        rejectReason: "가입 전 매치",
+        boxesGranted: 0,
+        verifiedPromoted: false,
+        matchCreatedAt: parsed.createdAtIso,
+        playedAt: admin.firestore.Timestamp.fromMillis(parsed.playedAtMs),
+        processedAt: admin.firestore.FieldValue.serverTimestamp(),
+      };
+      await matchDocRef.set(preDoc, { merge: true });
+      existingById.set(parsed.matchId, {
+        ...preDoc,
+        playedAt: parsed.createdAtIso,
+      });
+      continue;
+    }
+
+    // 가입 이후 매치: 본인인증 승격 + 생존 상자 지급 + 미션 진행도 트랜잭션 판정
+    const now = new Date();
+    const dailyKey = getDailyPeriodKey(now);
+    const weeklyKey = getWeeklyPeriodKey(now);
+    const dailyRef = userRef.collection("daily_missions").doc(dailyKey);
+    const weeklyRef = userRef.collection("weekly_missions").doc(weeklyKey);
+
+    const txResult = await db.runTransaction(async (t) => {
+      const [userSnap, dailySnap, weeklySnap, mSnap] = await Promise.all([
+        t.get(userRef),
+        t.get(dailyRef),
+        t.get(weeklyRef),
+        t.get(matchDocRef),
+      ]);
+      if (mSnap.exists) return null; // 이미 처리됨
+      const uData = userSnap.exists ? userSnap.data() : userData || {};
+
+      let verifiedPromoted = false;
+      let boxesToGrant = 0;
+
+      // 1. 캐주얼 모드 5분 인증 확인
+      if (!uData.ownershipVerified && uData.casualVerificationStartedAt) {
+        const startMs = toEpochMs(uData.casualVerificationStartedAt) || Date.now();
+        const elapsed = Date.now() - startMs;
+        if (elapsed <= 30 * 60 * 1000 && parsed.isCasual && parsed.timeSurvivedMin >= 5) {
+          verifiedPromoted = true;
+        }
+      }
+
+      // 2. 일반 상자 계산 (생존 5분당 1개, 일일 20개 한도 내)
+      const isVerified = Boolean(uData.ownershipVerified) || verifiedPromoted;
+      let rewardStatus = "REWARDED";
+      let rejectReason = null;
+
+      if (!isVerified) {
+        boxesToGrant = 0;
+        rewardStatus = "UNVERIFIED";
+        rejectReason = "본인 인증 전";
+      } else if (parsed.timeSurvivedMin < 5) {
+        boxesToGrant = 0;
+        rewardStatus = "UNDER_5MIN";
+        rejectReason = "5분 미만 생존";
+      } else {
+        const currentToday = uData.dailyStats?.boxesFromSurvival || 0;
+        const remainingCap = Math.max(0, 20 - currentToday);
+        boxesToGrant = Math.min(Math.floor(parsed.timeSurvivedMin / 5), remainingCap);
+        if (boxesToGrant > 0) {
+          rewardStatus = verifiedPromoted ? "VERIFIED_AND_REWARDED" : "REWARDED";
+          rejectReason = null;
+        } else {
+          rewardStatus = "DAILY_CAP";
+          rejectReason = "일일 한도 도달";
+        }
+      }
+
+      const userUpdates = {
+        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      };
+      if (verifiedPromoted) {
+        userUpdates.ownershipVerified = true;
+        userUpdates.verifiedAt = admin.firestore.FieldValue.serverTimestamp();
+        userUpdates.currentPoints = admin.firestore.FieldValue.increment(30);
+      }
+      if (boxesToGrant > 0) {
+        userUpdates.currentBoxes = admin.firestore.FieldValue.increment(boxesToGrant);
+        userUpdates["dailyStats.boxesFromSurvival"] =
+          admin.firestore.FieldValue.increment(boxesToGrant);
+        const curExpiries = Array.isArray(uData.normalBoxExpiries)
+          ? [...uData.normalBoxExpiries]
+          : [];
+        const expIso = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+        for (let i = 0; i < boxesToGrant; i++) {
+          curExpiries.push(expIso);
+        }
+        userUpdates.normalBoxExpiries = curExpiries;
+      }
+      t.set(userRef, userUpdates, { merge: true });
+
+      if (verifiedPromoted) {
+        const ledgerRef = userRef.collection("ledger").doc();
+        t.set(ledgerRef, {
+          id: ledgerRef.id,
+          uid,
+          type: "SIGNUP_BONUS",
+          amount: 30,
+          balanceAfter: (uData.currentPoints || 0) + 30,
+          description: "배그 계정 본인인증 완료 축하 보너스 (+30P)",
+          createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+      }
+      if (boxesToGrant > 0) {
+        const boxLedgerRef = userRef.collection("ledger").doc();
+        t.set(boxLedgerRef, {
+          id: boxLedgerRef.id,
+          uid,
+          type: "MATCH_REWARD",
+          rewardBoxes: boxesToGrant,
+          description: `[매치 보상] ${parsed.mapName} ${parsed.timeSurvivedMin}분 생존 (+${boxesToGrant}상자)`,
+          createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+      }
+
+      // 3. P1-08: 일일 / 주간 미션 진행도 계산 (가입 이후 5분 이상 생존 매치)
+      if (parsed.timeSurvivedMin >= 5) {
+        let dailyData = dailySnap.exists
+          ? dailySnap.data()
+          : { cycleKey: dailyKey, missions: initDailyMissionsData(), allCleared: false };
+        let weeklyData = weeklySnap.exists
+          ? weeklySnap.data()
+          : {
+              cycleKey: weeklyKey,
+              missions: initWeeklyMissionsData(),
+              playedDates: [],
+              dailyClearDates: [],
+            };
+
+        const dm = dailyData.missions || initDailyMissionsData();
+        function addDaily(id, amt) {
+          if (!dm[id]) return;
+          dm[id].progress = Math.min(dm[id].target, (dm[id].progress || 0) + amt);
+          if (dm[id].progress >= dm[id].target) {
+            dm[id].completed = true;
+          }
+        }
+
+        addDaily("first_match", 1);
+        addDaily("survive_60m", parsed.timeSurvivedMin);
+        addDaily("survive_120m", parsed.timeSurvivedMin);
+        addDaily("kills_5", parsed.kills);
+        addDaily("kills_12", parsed.kills);
+        addDaily("damage_1500", parsed.damage);
+        if (parsed.winPlace <= 10) addDaily("top10_3", 1);
+        if (parsed.winPlace === 1) addDaily("win_1", 1);
+
+        const allClearedNow = Object.keys(DAILY_MISSION_CONFIG).every(
+          (id) => dm[id] && dm[id].completed
+        );
+        if (allClearedNow) {
+          dailyData.allCleared = true;
+        }
+        dailyData.missions = dm;
+
+        const wm = weeklyData.missions || initWeeklyMissionsData();
+        function addWeekly(id, amt) {
+          if (!wm[id]) return;
+          wm[id].progress = Math.min(wm[id].target, (wm[id].progress || 0) + amt);
+          if (wm[id].progress >= wm[id].target) {
+            wm[id].completed = true;
+          }
+        }
+
+        const playedDates = Array.isArray(weeklyData.playedDates)
+          ? [...weeklyData.playedDates]
+          : [];
+        if (!playedDates.includes(dailyKey)) {
+          playedDates.push(dailyKey);
+          weeklyData.playedDates = playedDates;
+          addWeekly("w_play_days_5", 1);
+        }
+
+        const dailyClearDates = Array.isArray(weeklyData.dailyClearDates)
+          ? [...weeklyData.dailyClearDates]
+          : [];
+        if (allClearedNow && !dailyClearDates.includes(dailyKey)) {
+          dailyClearDates.push(dailyKey);
+          weeklyData.dailyClearDates = dailyClearDates;
+          addWeekly("w_daily_clear_3", 1);
+        }
+
+        addWeekly("w_survive_600m", parsed.timeSurvivedMin);
+        addWeekly("w_kills_50", parsed.kills);
+        addWeekly("w_damage_10000", parsed.damage);
+        if (parsed.winPlace <= 10) addWeekly("w_top10_15", 1);
+        if (parsed.winPlace === 1) addWeekly("w_win_3", 1);
+
+        weeklyData.missions = wm;
+        dailyData.updatedAt = admin.firestore.FieldValue.serverTimestamp();
+        weeklyData.updatedAt = admin.firestore.FieldValue.serverTimestamp();
+
+        t.set(dailyRef, dailyData, { merge: true });
+        t.set(weeklyRef, weeklyData, { merge: true });
+      }
+
+      const matchDocData = {
+        uid,
+        matchId: parsed.matchId,
+        pubgPlatform: parsed.pubgPlatform,
+        pubgName: parsed.pubgName,
+        rawMapName: parsed.rawMapName,
+        mapName: parsed.mapName,
+        gameMode: parsed.gameMode,
+        modeLabel: parsed.modeLabel,
+        matchType: parsed.matchType,
+        isCasual: parsed.isCasual,
+        totalTeams: parsed.totalTeams,
+        timeSurvivedSec: parsed.timeSurvivedSec,
+        timeSurvivedMin: parsed.timeSurvivedMin,
+        kills: parsed.kills,
+        assists: parsed.assists,
+        dbnos: parsed.dbnos,
+        headshotKills: parsed.headshotKills,
+        longestKill: parsed.longestKill,
+        damage: parsed.damage,
+        winPlace: parsed.winPlace,
+        totalDistanceM: parsed.totalDistanceM,
+        heals: parsed.heals,
+        boosts: parsed.boosts,
+        isPreSignup: false,
+        rewardStatus,
+        rejectReason,
+        boxesGranted: boxesToGrant,
+        verifiedPromoted,
+        matchCreatedAt: parsed.createdAtIso,
+        playedAt: admin.firestore.Timestamp.fromMillis(parsed.playedAtMs),
+        processedAt: admin.firestore.FieldValue.serverTimestamp(),
+      };
+      t.set(matchDocRef, matchDocData);
+
+      return {
+        verifiedPromoted,
+        boxesToGrant,
+        fcmToken: uData.fcmToken || null,
+        matchDocData: {
+          ...matchDocData,
+          playedAt: parsed.createdAtIso,
+        },
+      };
+    });
+
+    if (txResult) {
+      totalNewlyRewardedBoxes += txResult.boxesToGrant || 0;
+      if (txResult.verifiedPromoted) anyVerifiedPromoted = true;
+      existingById.set(parsed.matchId, txResult.matchDocData);
+
+      if (txResult.fcmToken) {
+        if (txResult.verifiedPromoted) {
+          await sendPushSafe(userRef, txResult.fcmToken, {
+            title: "본인 계정 인증 완료!",
+            body: "캐주얼 5분 인증이 완료되어 가입 축하 +30P가 지급되었습니다.",
+            data: { type: "VERIFIED_PROMOTED", matchId: parsed.matchId },
+          });
+        }
+        if (txResult.boxesToGrant > 0) {
+          await sendPushSafe(userRef, txResult.fcmToken, {
+            title: "생존 보상 상자 도착!",
+            body: `${parsed.timeSurvivedMin}분 생존 매치로 상자 +${txResult.boxesToGrant}개를 받았어요.`,
+            data: {
+              type: "MATCH_REWARD",
+              matchId: parsed.matchId,
+              boxes: String(txResult.boxesToGrant),
+            },
+          });
+        }
+      }
+    }
+  }
+
+  // 전체 매치 목록 정렬 (최신순)
+  const allMatches = matchIds
+    .map((mId) => {
+      const m = existingById.get(mId);
+      if (!m) return null;
+      const playedMs =
+        toEpochMs(m.playedAt) ||
+        toEpochMs(m.matchCreatedAt) ||
+        toEpochMs(m.processedAt) ||
+        Date.now();
+      return {
+        ...m,
+        playedAtIso: new Date(playedMs).toISOString(),
+        playedAtMs: playedMs,
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => b.playedAtMs - a.playedAtMs);
+
+  return {
+    syncedCount: newParsedList.length,
+    newlyRewardedBoxes: totalNewlyRewardedBoxes,
+    verifiedPromoted: anyVerifiedPromoted,
+    matches: allMatches,
+  };
+}
+
 /**
  * 5분 주기 Cloud Scheduler 워커
  */
@@ -279,7 +811,7 @@ exports.syncPubgMatchesWorker = onSchedule(
         }
       }
 
-      // 4. 각 플레이어별 신규 매치 확인
+      // 4. 각 플레이어별 최근 매치 동기화 (가입 전/후 구분 판정 포함)
       for (const p of players) {
         const user = activeUsers.find(
           (u) =>
@@ -288,214 +820,224 @@ exports.syncPubgMatchesWorker = onSchedule(
         );
         if (!user) continue;
 
-        const matchIds = (p.relationships?.matches?.data || []).map((m) => m.id);
-        const latestMatchId = matchIds[0];
-        if (!latestMatchId) continue;
-
-        // 중복 처리 방지: matches 컬렉션에 이미 존재하는지 확인 (멱등성 보장)
-        const matchDocRef = db.collection("matches").doc(`${user.uid}_${latestMatchId}`);
-        const matchDoc = await matchDocRef.get();
-        if (matchDoc.exists) {
-          continue; // 이미 처리된 매치
-        }
-
-        // 5. 신규 매치 상세 조회
-        logger.info(`신규 매치 감지 [${p._shard}]: ${user.pubgName} (${latestMatchId})`);
-        const detailKey = getNextPubgKey(pubgKeys);
-        const matchDetailUrl = `${getPubgBaseUrl(p._shard)}/matches/${latestMatchId}`;
-        const matchDetail = await fetchJson(matchDetailUrl, {
-          headers: {
-            Authorization: `Bearer ${detailKey}`,
-            Accept: "application/vnd.api+json",
-          },
+        await syncUserMatchesCore({
+          uid: user.uid,
+          userData: user,
+          pubgPlayer: p,
+          shard: p._shard,
+          pubgKeys,
+          maxMatches: 5,
         });
-
-        const attrs = matchDetail?.data?.attributes || {};
-        const gameMode = (attrs.gameMode || "normal").toLowerCase();
-        const matchType = (attrs.matchType || "").toLowerCase();
-        const isCasual = gameMode.includes("casual") || matchType.includes("airoyale");
-
-        const participant = (matchDetail?.included || []).find(
-          (item) =>
-            item.type === "participant" && item.attributes?.stats?.playerId === p.id
-        );
-
-        const stats = participant?.attributes?.stats || {};
-        const timeSurvivedSec = stats.timeSurvived || 0;
-        const timeSurvivedMin = Math.floor(timeSurvivedSec / 60);
-
-        logger.info(`전적 파싱: ${user.pubgName} - 생존 ${timeSurvivedMin}분 (${timeSurvivedSec}초), 모드: ${gameMode}`);
-
-        // 6. DB 트랜잭션: 본인 인증 승격, 상자 지급 및 P1-08 미션 자동 판정
-        const now = new Date();
-        const dailyKey = getDailyPeriodKey(now);
-        const weeklyKey = getWeeklyPeriodKey(now);
-
-        const userRef = db.collection("users").doc(user.uid);
-        const dailyRef = userRef.collection("daily_missions").doc(dailyKey);
-        const weeklyRef = userRef.collection("weekly_missions").doc(weeklyKey);
-
-        const txResult = await db.runTransaction(async (t) => {
-          const [userSnap, dailySnap, weeklySnap] = await Promise.all([
-            t.get(userRef),
-            t.get(dailyRef),
-            t.get(weeklyRef),
-          ]);
-          if (!userSnap.exists) return null;
-
-          const userData = userSnap.data();
-          let verifiedPromoted = false;
-          let boxesToGrant = 0;
-
-          // 캐주얼 모드 5분 인증 확인
-          if (!userData.ownershipVerified && userData.casualVerificationStartedAt) {
-            const startMs = userData.casualVerificationStartedAt.toMillis ? userData.casualVerificationStartedAt.toMillis() : new Date(userData.casualVerificationStartedAt).getTime();
-            const elapsed = Date.now() - startMs;
-            if (elapsed <= 30 * 60 * 1000 && isCasual && timeSurvivedMin >= 5) {
-              verifiedPromoted = true;
-              t.update(userRef, {
-                ownershipVerified: true,
-                verifiedAt: admin.firestore.FieldValue.serverTimestamp(),
-                currentPoints: admin.firestore.FieldValue.increment(30),
-              });
-              logger.info(`🎉 [본인인증 완료] ${user.pubgName} 계정 승격 완료 (+30P)`);
-            }
-          }
-
-          // 일반 상자 계산 (생존 5분당 1개, 일일 20개 한도 내)
-          const isVerified = userData.ownershipVerified || verifiedPromoted;
-          if (isVerified && timeSurvivedMin >= 5) {
-            const currentToday = userData.dailyStats?.boxesFromSurvival || 0;
-            const remainingCap = Math.max(0, 20 - currentToday);
-            boxesToGrant = Math.min(Math.floor(timeSurvivedMin / 5), remainingCap);
-
-            if (boxesToGrant > 0) {
-              t.update(userRef, {
-                currentBoxes: admin.firestore.FieldValue.increment(boxesToGrant),
-                "dailyStats.boxesFromSurvival": admin.firestore.FieldValue.increment(boxesToGrant),
-              });
-              logger.info(`🎁 [상자 지급] ${user.pubgName} 상자 +${boxesToGrant}개 지급 완료`);
-            }
-          }
-
-          // P1-08: 일일 / 주간 미션 진행도 계산
-          const kills = stats.kills || 0;
-          const damage = Math.round(stats.damageDealt || 0);
-          const winPlace = stats.winPlace || 99;
-
-          let dailyData = dailySnap.exists ? dailySnap.data() : { cycleKey: dailyKey, missions: initDailyMissionsData(), allCleared: false };
-          let weeklyData = weeklySnap.exists ? weeklySnap.data() : { cycleKey: weeklyKey, missions: initWeeklyMissionsData(), playedDates: [], dailyClearDates: [] };
-
-          const dm = dailyData.missions || initDailyMissionsData();
-          function addDaily(id, amt) {
-            if (!dm[id]) return;
-            dm[id].progress = Math.min(dm[id].target, (dm[id].progress || 0) + amt);
-            if (dm[id].progress >= dm[id].target) {
-              dm[id].completed = true;
-            }
-          }
-
-          addDaily("first_match", 1);
-          addDaily("survive_60m", timeSurvivedMin);
-          addDaily("survive_120m", timeSurvivedMin);
-          addDaily("kills_5", kills);
-          addDaily("kills_12", kills);
-          addDaily("damage_1500", damage);
-          if (winPlace <= 10) addDaily("top10_3", 1);
-          if (winPlace === 1) addDaily("win_1", 1);
-
-          const allClearedNow = Object.keys(DAILY_MISSION_CONFIG).every((id) => dm[id] && dm[id].completed);
-          if (allClearedNow) {
-            dailyData.allCleared = true;
-          }
-          dailyData.missions = dm;
-
-          const wm = weeklyData.missions || initWeeklyMissionsData();
-          function addWeekly(id, amt) {
-            if (!wm[id]) return;
-            wm[id].progress = Math.min(wm[id].target, (wm[id].progress || 0) + amt);
-            if (wm[id].progress >= wm[id].target) {
-              wm[id].completed = true;
-            }
-          }
-
-          const playedDates = Array.isArray(weeklyData.playedDates) ? [...weeklyData.playedDates] : [];
-          if (!playedDates.includes(dailyKey)) {
-            playedDates.push(dailyKey);
-            weeklyData.playedDates = playedDates;
-            addWeekly("w_play_days_5", 1);
-          }
-
-          const dailyClearDates = Array.isArray(weeklyData.dailyClearDates) ? [...weeklyData.dailyClearDates] : [];
-          if (allClearedNow && !dailyClearDates.includes(dailyKey)) {
-            dailyClearDates.push(dailyKey);
-            weeklyData.dailyClearDates = dailyClearDates;
-            addWeekly("w_daily_clear_3", 1);
-          }
-
-          addWeekly("w_survive_600m", timeSurvivedMin);
-          addWeekly("w_kills_50", kills);
-          addWeekly("w_damage_10000", damage);
-          if (winPlace <= 10) addWeekly("w_top10_15", 1);
-          if (winPlace === 1) addWeekly("w_win_3", 1);
-
-          weeklyData.missions = wm;
-          dailyData.updatedAt = admin.firestore.FieldValue.serverTimestamp();
-          weeklyData.updatedAt = admin.firestore.FieldValue.serverTimestamp();
-
-          // 매치 기록 저장 (멱등성 보장)
-          t.set(matchDocRef, {
-            uid: user.uid,
-            matchId: latestMatchId,
-            pubgPlatform: p._shard,
-            pubgName: user.pubgName,
-            gameMode,
-            timeSurvivedSec,
-            timeSurvivedMin,
-            kills,
-            damage,
-            winPlace,
-            boxesGranted: boxesToGrant,
-            verifiedPromoted,
-            processedAt: admin.firestore.FieldValue.serverTimestamp(),
-          });
-
-          // 미션 문서 저장
-          t.set(dailyRef, dailyData, { merge: true });
-          t.set(weeklyRef, weeklyData, { merge: true });
-
-          return {
-            verifiedPromoted,
-            boxesToGrant,
-            fcmToken: userData.fcmToken || null,
-          };
-        });
-
-        // 7. P1-11: FCM 푸시 알림 발송 (트랜잭션 커밋 이후)
-        if (txResult && txResult.fcmToken) {
-          if (txResult.verifiedPromoted) {
-            await sendPushSafe(userRef, txResult.fcmToken, {
-              title: "본인 계정 인증 완료!",
-              body: "캐주얼 5분 인증이 완료되어 가입 축하 +30P가 지급되었습니다.",
-              data: { type: "VERIFIED_PROMOTED", matchId: latestMatchId },
-            });
-          }
-          if (txResult.boxesToGrant > 0) {
-            await sendPushSafe(userRef, txResult.fcmToken, {
-              title: "생존 보상 상자 도착!",
-              body: `${timeSurvivedMin}분 생존 매치로 상자 +${txResult.boxesToGrant}개를 받았어요.`,
-              data: {
-                type: "MATCH_REWARD",
-                matchId: latestMatchId,
-                boxes: String(txResult.boxesToGrant),
-              },
-            });
-          }
-        }
       }
     } catch (err) {
       logger.error("동기화 워커 에러:", err.message, err.stack);
     }
+  }
+);
+
+/**
+ * 가입 직후 또는 매치 기록 탭 [전적 갱신] 클릭 시 실제 PUBG API에서 최근 매치 전적을 즉시 조회·동기화하는 Callable Function
+ * - 가입(연동) 이전 매치: OP.GG/DAK.GG 전적 조회용으로만 저장 (보상 0상자, rewardStatus: PRE_SIGNUP)
+ * - 가입(연동) 이후 매치: 생존 시간/캐주얼 인증 판정하여 보상 상자 및 미션 자동 적립
+ */
+exports.syncPlayerMatches = onCall(
+  {
+    cors: true,
+    region: "us-central1",
+    memory: "256MiB",
+    timeoutSeconds: 60,
+  },
+  async (request) => {
+    const uid = request.auth?.uid;
+    if (!uid) {
+      throw new HttpsError("unauthenticated", "로그인이 필요합니다.");
+    }
+
+    const { pubgKeys } = getApiKeys();
+    const userRef = db.collection("users").doc(uid);
+    const userSnap = await userRef.get();
+    let userData = userSnap.exists ? userSnap.data() : {};
+
+    const reqName = String(request.data?.pubgName || userData.pubgName || "").trim();
+    const reqPlatform = String(
+      request.data?.pubgPlatform || userData.pubgPlatform || "steam"
+    ).toLowerCase();
+    const isInitialLink = Boolean(request.data?.isInitialLink);
+    const maxMatches = Math.min(15, Math.max(1, Number(request.data?.limit) || 12));
+
+    if (!reqName) {
+      throw new HttpsError("invalid-argument", "PUBG 닉네임이 필요합니다.");
+    }
+
+    // 닉네임 최초 연동 또는 변경 시 pubgLinkedAt 기록 (이 시점 이후 매치부터 보상 지급 판정)
+    const isNameChanged = userData.pubgName !== reqName;
+    const nowTs = admin.firestore.FieldValue.serverTimestamp();
+    const initUpdates = {
+      uid,
+      pubgName: reqName,
+      pubgPlatform: reqPlatform === "kakao" ? "kakao" : "steam",
+      updatedAt: nowTs,
+    };
+    if (!userData.createdAt) {
+      initUpdates.createdAt = nowTs;
+    }
+    if (!userData.pubgLinkedAt || isInitialLink || isNameChanged) {
+      initUpdates.pubgLinkedAt = nowTs;
+      userData = {
+        ...userData,
+        pubgName: reqName,
+        pubgPlatform: initUpdates.pubgPlatform,
+        pubgLinkedAt: { toMillis: () => Date.now() },
+      };
+    }
+    await userRef.set(initUpdates, { merge: true });
+
+    // PUBG 공식 API에서 플레이어 조회 (주 플랫폼 조회 후 404면 반대 샤드 폴백 시도)
+    const primaryShard = reqPlatform === "kakao" ? "kakao" : "steam";
+    const fallbackShard = primaryShard === "kakao" ? "steam" : "kakao";
+    let pubgPlayer = null;
+    let resolvedShard = primaryShard;
+
+    for (const shard of [primaryShard, fallbackShard]) {
+      try {
+        const pubgKey = getNextPubgKey(pubgKeys);
+        const url = `${getPubgBaseUrl(shard)}/players?filter[playerNames]=${encodeURIComponent(reqName)}`;
+        const pubgData = await fetchJson(url, {
+          headers: {
+            Authorization: `Bearer ${pubgKey}`,
+            Accept: "application/vnd.api+json",
+          },
+        });
+        if (pubgData?.data && pubgData.data.length > 0) {
+          pubgPlayer = pubgData.data[0];
+          resolvedShard = shard;
+          break;
+        }
+      } catch (e) {
+        logger.info(`PUBG 플레이어 조회 (${shard}, ${reqName}): ${e.message}`);
+      }
+    }
+
+    if (!pubgPlayer) {
+      return {
+        success: true,
+        playerFound: false,
+        pubgName: reqName,
+        pubgPlatform: primaryShard,
+        syncedCount: 0,
+        newlyRewardedBoxes: 0,
+        matches: [],
+        message:
+          "PUBG 공식 서버에서 해당 닉네임을 찾을 수 없습니다. (영어 대·소문자를 정확히 구분합니다)",
+      };
+    }
+
+    // 샤드가 반대 플랫폼에서 발견된 경우 플랫폼 정보도 보정
+    if (resolvedShard !== primaryShard) {
+      await userRef.set({ pubgPlatform: resolvedShard }, { merge: true });
+    }
+
+    const syncRes = await syncUserMatchesCore({
+      uid,
+      userData,
+      pubgPlayer,
+      shard: resolvedShard,
+      pubgKeys,
+      maxMatches,
+    });
+
+    // 최근 매치 기반 OP.GG / DAK.GG 요약 통계 계산
+    const mList = syncRes.matches || [];
+    const totalMatches = mList.length;
+    let totalKills = 0;
+    let totalAssists = 0;
+    let totalDamage = 0;
+    let totalRank = 0;
+    let winCount = 0;
+    let top10Count = 0;
+    let totalSurvivedSec = 0;
+
+    for (const m of mList) {
+      totalKills += Number(m.kills || 0);
+      totalAssists += Number(m.assists || 0);
+      totalDamage += Number(m.damage || 0);
+      const r = Number(m.winPlace || 99);
+      totalRank += r;
+      if (r === 1) winCount++;
+      if (r <= 10) top10Count++;
+      totalSurvivedSec += Number(m.timeSurvivedSec || 0);
+    }
+
+    const deaths = Math.max(1, totalMatches - winCount);
+    const kda = totalMatches > 0 ? Number(((totalKills + totalAssists) / deaths).toFixed(2)) : 0;
+    const avgDamage = totalMatches > 0 ? Math.round(totalDamage / totalMatches) : 0;
+    const avgRank = totalMatches > 0 ? Number((totalRank / totalMatches).toFixed(1)) : 0;
+    const top10Rate = totalMatches > 0 ? Number(((top10Count / totalMatches) * 100).toFixed(1)) : 0;
+    const avgSurvivedMin =
+      totalMatches > 0 ? Math.round(totalSurvivedSec / totalMatches / 60) : 0;
+
+    const summaryStats = {
+      nickname: pubgPlayer.attributes?.name || reqName,
+      pubgAccountId: pubgPlayer.id,
+      platform: resolvedShard,
+      totalMatches,
+      winCount,
+      top10Count,
+      top10Rate,
+      kda,
+      avgDamage,
+      avgRank,
+      avgSurvivedMin,
+      syncedAt: new Date().toISOString(),
+    };
+
+    await userRef.set(
+      {
+        pubgAccountId: pubgPlayer.id,
+        pubgStats: summaryStats,
+        lastMatchSyncAt: admin.firestore.FieldValue.serverTimestamp(),
+      },
+      { merge: true }
+    );
+
+    return {
+      success: true,
+      playerFound: true,
+      pubgName: pubgPlayer.attributes?.name || reqName,
+      pubgPlatform: resolvedShard,
+      syncedCount: syncRes.syncedCount,
+      newlyRewardedBoxes: syncRes.newlyRewardedBoxes,
+      verifiedPromoted: syncRes.verifiedPromoted,
+      stats: summaryStats,
+      matches: mList.map((m) => ({
+        matchId: m.matchId,
+        mapName: m.mapName,
+        modeLabel: m.modeLabel,
+        gameMode: m.gameMode,
+        matchType: m.matchType,
+        isCasual: m.isCasual,
+        winPlace: m.winPlace,
+        totalTeams: m.totalTeams,
+        kills: m.kills,
+        assists: m.assists,
+        dbnos: m.dbnos,
+        headshotKills: m.headshotKills,
+        longestKill: m.longestKill,
+        damage: m.damage,
+        timeSurvivedSec: m.timeSurvivedSec,
+        timeSurvivedMin: m.timeSurvivedMin,
+        totalDistanceM: m.totalDistanceM,
+        heals: m.heals,
+        boosts: m.boosts,
+        isPreSignup: m.isPreSignup,
+        rewardStatus: m.rewardStatus,
+        rejectReason: m.rejectReason,
+        boxesGranted: m.boxesGranted,
+        verifiedPromoted: m.verifiedPromoted,
+        playedAt: m.playedAtIso,
+        pubgPlatform: m.pubgPlatform,
+      })),
+    };
   }
 );
 

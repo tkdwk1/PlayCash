@@ -6,147 +6,1073 @@ import '../theme/app_theme.dart';
 import '../utils/format.dart';
 import '../widgets/common.dart';
 
-class MatchesScreen extends StatelessWidget {
+enum _MatchFilter { all, rewarded, preSignup, top10 }
+
+class MatchesScreen extends StatefulWidget {
   const MatchesScreen({super.key});
+
+  @override
+  State<MatchesScreen> createState() => _MatchesScreenState();
+}
+
+class _MatchesScreenState extends State<MatchesScreen> {
+  _MatchFilter _filter = _MatchFilter.all;
+  bool _didAutoTrigger = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_didAutoTrigger) {
+      _didAutoTrigger = true;
+      final s = AppScope.read(context);
+      if (s.matches.isEmpty &&
+          s.pubgNickname != null &&
+          !s.isSyncingMatches &&
+          !s.boxRewardService.isMock) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            s.refreshPubgMatches(isInitialLink: false);
+          }
+        });
+      }
+    }
+  }
+
+  List<MatchRecord> _filteredMatches(List<MatchRecord> all) {
+    switch (_filter) {
+      case _MatchFilter.all:
+        return all;
+      case _MatchFilter.rewarded:
+        return all.where((m) => m.isRewarded).toList();
+      case _MatchFilter.preSignup:
+        return all.where((m) => m.isPreSignup).toList();
+      case _MatchFilter.top10:
+        return all.where((m) => m.rank <= 10).toList();
+    }
+  }
+
+  Future<void> _showEditNicknameDialog(BuildContext context, AppState s) async {
+    final controller = TextEditingController(text: s.pubgNickname ?? '');
+    PubgPlatform selectedPlatform = s.pubgPlatform;
+    String? errText;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setModalState) {
+            return AlertDialog(
+              backgroundColor: AppColors.surface,
+              title: const Text(
+                'PUBG 전적 닉네임 변경 · 조회',
+                style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18),
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text(
+                    'PUBG 공식 API는 영어 대·소문자를 정확히 구분합니다.\n인게임 닉네임을 입력하면 최근 매치 전적을 즉시 불러옵니다.',
+                    style: TextStyle(color: AppColors.textSecondary, fontSize: 12.5, height: 1.4),
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: ChoiceChip(
+                          label: const Text('Steam 서버'),
+                          selected: selectedPlatform == PubgPlatform.steam,
+                          onSelected: (_) =>
+                              setModalState(() => selectedPlatform = PubgPlatform.steam),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: ChoiceChip(
+                          label: const Text('Kakao 서버'),
+                          selected: selectedPlatform == PubgPlatform.kakao,
+                          onSelected: (_) =>
+                              setModalState(() => selectedPlatform = PubgPlatform.kakao),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: controller,
+                    autofocus: true,
+                    decoration: InputDecoration(
+                      labelText: 'PUBG 인게임 닉네임',
+                      hintText: '예시) Inonix',
+                      prefixIcon: const Icon(Icons.person_search),
+                      errorText: errText,
+                    ),
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  child: const Text('취소'),
+                ),
+                FilledButton.icon(
+                  onPressed: () {
+                    final nick = controller.text.trim();
+                    if (nick.length < 3) {
+                      setModalState(() => errText = '닉네임을 3자 이상 입력해주세요.');
+                      return;
+                    }
+                    Navigator.of(ctx).pop();
+                    s.updatePubgNicknameAndSync(nick, platform: selectedPlatform);
+                  },
+                  icon: const Icon(Icons.sync, size: 18),
+                  label: const Text('전적 조회 및 변경'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
-    final st = s.myStats;
+    final allMatches = s.matches;
+    final filtered = _filteredMatches(allMatches);
+    final rewardedCount = allMatches.where((m) => m.isRewarded).length;
+    final preSignupCount = allMatches.where((m) => m.isPreSignup).length;
+    final top10Count = allMatches.where((m) => m.rank <= 10).length;
+
     return Scaffold(
-      appBar: AppBar(title: const Text('매치 기록')),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-        children: [
-          if (st != null)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        const CircleAvatar(
-                          backgroundColor: AppColors.orange,
-                          child: Icon(Icons.person, color: Colors.white),
-                        ),
-                        const SizedBox(width: 12),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(st.nickname,
-                                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-                            Text('스쿼드 FPP · ${st.tier}',
-                                style: const TextStyle(color: AppColors.textSecondary, fontSize: 12)),
-                          ],
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceAround,
-                      children: [
-                        StatColumn(label: 'KDA', value: st.kda.toStringAsFixed(2)),
-                        StatColumn(label: '평균 딜량', value: '${st.avgDamage}'),
-                        StatColumn(label: '최근 20판 평균', value: '#${st.avgRank.toStringAsFixed(1)}'),
-                      ],
-                    ),
-                  ],
-                ),
+      appBar: AppBar(
+        title: const Text('매치 기록'),
+        actions: [
+          IconButton(
+            tooltip: 'PUBG 닉네임 변경/검색',
+            icon: const Icon(Icons.manage_search),
+            onPressed: s.isSyncingMatches ? null : () => _showEditNicknameDialog(context, s),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: FilledButton.tonalIcon(
+              onPressed: s.isSyncingMatches
+                  ? null
+                  : () => s.refreshPubgMatches(isInitialLink: false),
+              icon: s.isSyncingMatches
+                  ? const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.refresh, size: 16),
+              label: Text(
+                s.isSyncingMatches ? '조회 중' : '전적 갱신',
+                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
               ),
             ),
-          const SectionTitle('감지된 매치'),
-          if (s.matches.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 40),
-              child: Column(
+          ),
+        ],
+      ),
+      body: RefreshIndicator(
+        onRefresh: () => s.refreshPubgMatches(isInitialLink: false),
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
+          children: [
+            _PlayerTrackerDashboard(
+              state: s,
+              onEditNickname: () => _showEditNicknameDialog(context, s),
+            ),
+            const SizedBox(height: 14),
+
+            // 필터 탭 바 (OP.GG / DAK.GG + PlayCash 보상 판정 필터)
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
                 children: [
-                  Icon(Icons.sports_esports, size: 48, color: AppColors.border),
-                  SizedBox(height: 12),
-                  Text('아직 감지된 매치가 없어요.\n홈에서 "게임 시작 감지"로 체험해보세요.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: AppColors.textSecondary, height: 1.5)),
+                  _FilterChipButton(
+                    label: '전체 (${allMatches.length})',
+                    selected: _filter == _MatchFilter.all,
+                    color: AppColors.blue,
+                    onTap: () => setState(() => _filter = _MatchFilter.all),
+                  ),
+                  const SizedBox(width: 8),
+                  _FilterChipButton(
+                    label: '보상 지급됨 ($rewardedCount)',
+                    selected: _filter == _MatchFilter.rewarded,
+                    color: AppColors.teal,
+                    icon: Icons.inventory_2_outlined,
+                    onTap: () => setState(() => _filter = _MatchFilter.rewarded),
+                  ),
+                  const SizedBox(width: 8),
+                  _FilterChipButton(
+                    label: '가입 전 전적 ($preSignupCount)',
+                    selected: _filter == _MatchFilter.preSignup,
+                    color: AppColors.textSecondary,
+                    icon: Icons.history,
+                    onTap: () => setState(() => _filter = _MatchFilter.preSignup),
+                  ),
+                  const SizedBox(width: 8),
+                  _FilterChipButton(
+                    label: 'TOP 10 / 치킨 ($top10Count)',
+                    selected: _filter == _MatchFilter.top10,
+                    color: AppColors.gold,
+                    icon: Icons.emoji_events_outlined,
+                    onTap: () => setState(() => _filter = _MatchFilter.top10),
+                  ),
                 ],
               ),
             ),
-          ...s.matches.map((m) => Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: _MatchTile(m: m),
-              )),
-        ],
+
+            const SectionTitle('감지된 매치'),
+
+            if (s.isSyncingMatches && allMatches.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 44),
+                child: Column(
+                  children: [
+                    const CircularProgressIndicator(),
+                    const SizedBox(height: 16),
+                    Text(
+                      'PUBG 공식 서버(${s.pubgPlatform.label})에서\n[${s.pubgNickname ?? ""}] 님의 최근 매치 전적을 불러오는 중입니다...',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: AppColors.textSecondary, height: 1.5),
+                    ),
+                  ],
+                ),
+              )
+            else if (filtered.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 36),
+                child: Column(
+                  children: [
+                    const Icon(Icons.sports_esports, size: 48, color: AppColors.border),
+                    const SizedBox(height: 12),
+                    Text(
+                      allMatches.isEmpty
+                          ? '아직 감지된 매치가 없어요.\n상단 [전적 갱신]을 누르거나 홈에서 "게임 시작 감지"로 체험해보세요.'
+                          : '선택한 필터에 해당하는 매치 기록이 없습니다.',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: AppColors.textSecondary, height: 1.5),
+                    ),
+                    const SizedBox(height: 14),
+                    if (allMatches.isEmpty)
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 8,
+                        alignment: WrapAlignment.center,
+                        children: [
+                          FilledButton.icon(
+                            onPressed: s.isSyncingMatches
+                                ? null
+                                : () => s.refreshPubgMatches(isInitialLink: false),
+                            icon: const Icon(Icons.sync, size: 18),
+                            label: const Text('실제 PUBG API 전적 불러오기'),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: () => _showEditNicknameDialog(context, s),
+                            icon: const Icon(Icons.edit, size: 16),
+                            label: const Text('닉네임 변경'),
+                          ),
+                        ],
+                      ),
+                  ],
+                ),
+              )
+            else
+              ...filtered.map(
+                (m) => Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: _MatchTile(
+                    m: m,
+                    onTap: () => _showMatchDetailSheet(context, m),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PlayerTrackerDashboard extends StatelessWidget {
+  const _PlayerTrackerDashboard({
+    required this.state,
+    required this.onEditNickname,
+  });
+
+  final AppState state;
+  final VoidCallback onEditNickname;
+
+  @override
+  Widget build(BuildContext context) {
+    final st = state.myStats;
+    final matches = state.matches;
+    final total = matches.length;
+
+    int wins = 0;
+    int top10s = 0;
+    int totalKills = 0;
+    int totalAssists = 0;
+    int totalDmg = 0;
+    int totalSurvivedMin = 0;
+    int totalBoxesFromMatches = 0;
+
+    for (final m in matches) {
+      if (m.rank == 1) wins++;
+      if (m.rank <= 10) top10s++;
+      totalKills += m.kills;
+      totalAssists += m.assists;
+      totalDmg += m.damage;
+      totalSurvivedMin += m.survived.inMinutes;
+      totalBoxesFromMatches += m.boxesAwarded;
+    }
+
+    final kda = total > 0
+        ? ((totalKills + totalAssists) / (total - wins > 0 ? total - wins : 1))
+            .toStringAsFixed(2)
+        : (st?.kda.toStringAsFixed(2) ?? '0.00');
+    final avgDmg = total > 0 ? '${(totalDmg / total).round()}' : '${st?.avgDamage ?? 0}';
+    final avgRank = total > 0
+        ? '#${(matches.fold<int>(0, (a, b) => a + b.rank) / total).toStringAsFixed(1)}'
+        : '#${st?.avgRank.toStringAsFixed(1) ?? "-"}';
+    final top10Rate =
+        total > 0 ? '${((top10s / total) * 100).toStringAsFixed(0)}%' : '${st?.top10Rate.toStringAsFixed(0) ?? 0}%';
+    final avgSurvived = total > 0 ? '${(totalSurvivedMin / total).round()}분' : '-';
+
+    final isKakao = state.pubgPlatform == PubgPlatform.kakao;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // 상단 프로필 헤더
+            Row(
+              children: [
+                CircleAvatar(
+                  radius: 22,
+                  backgroundColor: isKakao
+                      ? const Color(0xFFFEE500).withValues(alpha: 0.2)
+                      : AppColors.blue.withValues(alpha: 0.2),
+                  backgroundImage: (!isKakao && state.steamAvatarUrl != null)
+                      ? NetworkImage(state.steamAvatarUrl!)
+                      : null,
+                  child: (!isKakao && state.steamAvatarUrl != null)
+                      ? null
+                      : Icon(
+                          Icons.sports_esports,
+                          color: isKakao ? const Color(0xFFFEE500) : AppColors.blue,
+                        ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              state.pubgNickname ?? st?.nickname ?? '플레이어',
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w900,
+                                fontSize: 17,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          TagChip(
+                            isKakao ? 'KAKAO' : 'STEAM',
+                            color: isKakao ? AppColors.gold : AppColors.blue,
+                          ),
+                          const SizedBox(width: 4),
+                          TagChip(
+                            state.ownershipVerified ? '본인인증 완료' : '미인증',
+                            color: state.ownershipVerified
+                                ? AppColors.teal
+                                : AppColors.orange,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        '최근 $total전 · 치킨 $wins회 · TOP10 $top10s회 ${st != null ? "· ${st.tier}" : ""}',
+                        style: const TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: '닉네임 변경',
+                  onPressed: onEditNickname,
+                  icon: const Icon(Icons.edit_outlined, size: 18, color: AppColors.textSecondary),
+                ),
+              ],
+            ),
+
+            if (state.isSyncingMatches) ...[
+              const SizedBox(height: 12),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: const LinearProgressIndicator(minHeight: 3),
+              ),
+            ] else if (state.matchSyncNotice != null) ...[
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                decoration: BoxDecoration(
+                  color: state.lastSyncPlayerFound == false
+                      ? AppColors.coral.withValues(alpha: 0.12)
+                      : AppColors.surfaceHigh,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: state.lastSyncPlayerFound == false
+                        ? AppColors.coral.withValues(alpha: 0.4)
+                        : AppColors.border,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      state.lastSyncPlayerFound == false
+                          ? Icons.warning_amber_rounded
+                          : Icons.check_circle_outline,
+                      size: 16,
+                      color: state.lastSyncPlayerFound == false
+                          ? AppColors.coral
+                          : AppColors.teal,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        state.matchSyncNotice!,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: state.lastSyncPlayerFound == false
+                              ? AppColors.coral
+                              : AppColors.textSecondary,
+                        ),
+                      ),
+                    ),
+                    if (state.lastSyncPlayerFound == false)
+                      TextButton(
+                        onPressed: onEditNickname,
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        child: const Text('닉네임 수정', style: TextStyle(fontSize: 11.5)),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+
+            const SizedBox(height: 14),
+            // OP.GG / DAK.GG 2단 스탯 그리드
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceHigh,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Column(
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+                    children: [
+                      StatColumn(label: 'KDA', value: kda),
+                      StatColumn(label: '평균 딜량', value: avgDmg),
+                      StatColumn(label: '최근 20판 평균', value: avgRank),
+                    ],
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+                    child: Divider(height: 1, color: AppColors.border),
+                  ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+                    children: [
+                      StatColumn(label: 'TOP 10 비율', value: top10Rate),
+                      StatColumn(label: '평균 생존', value: avgSurvived),
+                      StatColumn(label: '매치 획득 상자', value: '+$totalBoxesFromMatches개'),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                const Icon(Icons.verified_user_outlined, size: 14, color: AppColors.teal),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    '가입 이전 매치는 전적 조회용으로 표시되며, 보상은 가입 이후 플레이한 매치부터 지급됩니다.',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: AppColors.textSecondary.withValues(alpha: 0.9),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FilterChipButton extends StatelessWidget {
+  const _FilterChipButton({
+    required this.label,
+    required this.selected,
+    required this.color,
+    required this.onTap,
+    this.icon,
+  });
+
+  final String label;
+  final bool selected;
+  final Color color;
+  final VoidCallback onTap;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(20),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: selected ? color.withValues(alpha: 0.2) : AppColors.surface,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: selected ? color : AppColors.border,
+            width: selected ? 1.4 : 1,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icon != null) ...[
+              Icon(
+                icon,
+                size: 14,
+                color: selected ? color : AppColors.textSecondary,
+              ),
+              const SizedBox(width: 5),
+            ],
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                color: selected ? AppColors.textPrimary : AppColors.textSecondary,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
 class _MatchTile extends StatelessWidget {
-  const _MatchTile({required this.m});
+  const _MatchTile({
+    required this.m,
+    required this.onTap,
+  });
 
   final MatchRecord m;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final color = m.rank == 1
+    final rankColor = m.rank == 1
         ? AppColors.gold
         : m.rank <= 10
             ? AppColors.teal
             : AppColors.textSecondary;
-    return AccentCard(
-      color: color,
-      child: Row(
-        children: [
-          SizedBox(
-            width: 56,
-            child: Column(
+
+    final survivedMin = m.survived.inMinutes;
+    final survivedSec = m.survived.inSeconds % 60;
+
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: AccentCard(
+        color: rankColor,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Text('#${m.rank}',
-                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: color)),
-                Text('/${m.totalTeams}',
-                    style: const TextStyle(fontSize: 11, color: AppColors.textSecondary)),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Text('${m.map} · ${m.mode}',
-                        style: const TextStyle(fontWeight: FontWeight.w700)),
-                    if (m.partyVerified) ...[
-                      const SizedBox(width: 6),
-                      const TagChip('파티 검증', color: AppColors.teal),
+                // 1. 좌측 등수 배지 (OP.GG / DAK.GG 스타일)
+                SizedBox(
+                  width: 58,
+                  child: Column(
+                    children: [
+                      if (m.rank == 1)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                          margin: const EdgeInsets.only(bottom: 2),
+                          decoration: BoxDecoration(
+                            color: AppColors.gold.withValues(alpha: 0.2),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: const Text(
+                            'CHICKEN',
+                            style: TextStyle(
+                              fontSize: 9,
+                              fontWeight: FontWeight.w900,
+                              color: AppColors.gold,
+                            ),
+                          ),
+                        )
+                      else if (m.rank <= 10)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                          margin: const EdgeInsets.only(bottom: 2),
+                          decoration: BoxDecoration(
+                            color: AppColors.teal.withValues(alpha: 0.18),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: const Text(
+                            'TOP 10',
+                            style: TextStyle(
+                              fontSize: 9,
+                              fontWeight: FontWeight.w900,
+                              color: AppColors.teal,
+                            ),
+                          ),
+                        ),
+                      Text(
+                        '#${m.rank}',
+                        style: TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w900,
+                          color: rankColor,
+                        ),
+                      ),
+                      Text(
+                        '/${m.totalTeams}',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
                     ],
-                  ],
+                  ),
                 ),
-                const SizedBox(height: 4),
-                Text('${m.kills}킬 · 딜량 ${m.damage} · 생존 ${m.survived.inMinutes}분',
-                    style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
-                Text(fmtTime(m.playedAt),
-                    style: const TextStyle(fontSize: 11, color: AppColors.textSecondary)),
+                const SizedBox(width: 10),
+
+                // 2. 중앙 맵 · 모드 · 전투 지표 요약
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            '${m.map} · ${m.mode}',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 14,
+                            ),
+                          ),
+                          if (m.partyVerified)
+                            const TagChip('파티 부스터', color: AppColors.teal),
+                          if (m.isCasual)
+                            const TagChip('캐주얼', color: AppColors.purple),
+                        ],
+                      ),
+                      const SizedBox(height: 5),
+                      Text(
+                        '${m.kills}킬 · 딜량 ${m.damage} · 생존 $survivedMin분',
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '어시 ${m.assists} · 기절 ${m.dbnos} · HS ${m.headshotKills} · ${fmtTime(m.playedAt)}',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+
+                // 3. 우측 PlayCash 보상 판정 상태 배지
+                _RewardStatusBadge(match: m, survivedSec: survivedSec),
               ],
             ),
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Row(
-                children: [
-                  const Icon(Icons.inventory_2, size: 16, color: AppColors.blue),
-                  const SizedBox(width: 4),
-                  Text('+${m.boxesAwarded}',
-                      style: const TextStyle(fontWeight: FontWeight.w800)),
-                ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RewardStatusBadge extends StatelessWidget {
+  const _RewardStatusBadge({
+    required this.match,
+    required this.survivedSec,
+  });
+
+  final MatchRecord match;
+  final int survivedSec;
+
+  @override
+  Widget build(BuildContext context) {
+    if (match.isPreSignup) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceHigh,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: const Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.history, size: 14, color: AppColors.textSecondary),
+                SizedBox(width: 4),
+                Text(
+                  '가입 전 매치',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+            SizedBox(height: 2),
+            Text(
+              '전적 조회 전용',
+              style: TextStyle(fontSize: 10, color: AppColors.textSecondary),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (match.boxesAwarded > 0 || match.verifiedPromoted) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        decoration: BoxDecoration(
+          color: AppColors.teal.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: AppColors.teal.withValues(alpha: 0.45)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.inventory_2, size: 15, color: AppColors.teal),
+                const SizedBox(width: 4),
+                Text(
+                  '+${match.boxesAwarded}',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w900,
+                    fontSize: 14,
+                    color: AppColors.teal,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 2),
+            Text(
+              match.verifiedPromoted ? '인증완료 +30P' : '보상 지급완료',
+              style: const TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w800,
+                color: AppColors.teal,
               ),
-              if (m.rejectReason != null)
-                const Text('보상 제외', style: TextStyle(fontSize: 11, color: AppColors.coral)),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: AppColors.coral.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.coral.withValues(alpha: 0.35)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          const Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.info_outline, size: 14, color: AppColors.coral),
+              SizedBox(width: 4),
+              Text(
+                '보상 제외',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.coral,
+                ),
+              ),
             ],
+          ),
+          const SizedBox(height: 2),
+          Text(
+            match.rejectReason ?? '조건 미달',
+            style: const TextStyle(fontSize: 10, color: AppColors.coral),
           ),
         ],
       ),
+    );
+  }
+}
+
+void _showMatchDetailSheet(BuildContext context, MatchRecord m) {
+  final rankColor = m.rank == 1
+      ? AppColors.gold
+      : m.rank <= 10
+          ? AppColors.teal
+          : AppColors.blue;
+
+  final min = m.survived.inMinutes;
+  final sec = m.survived.inSeconds % 60;
+  final distKm = (m.totalDistanceM / 1000).toStringAsFixed(2);
+
+  showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: AppColors.surface,
+    isScrollControlled: true,
+    useSafeArea: true,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+    ),
+    builder: (ctx) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.border,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: rankColor.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: rankColor.withValues(alpha: 0.5)),
+                  ),
+                  child: Text(
+                    '#${m.rank} / ${m.totalTeams}',
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w900,
+                      color: rankColor,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${m.map} · ${m.mode}',
+                        style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '플레이 시각: ${fmtTime(m.playedAt)}',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 18),
+
+            // DAK.GG 스타일 상세 전투 기록 그리드
+            const Text(
+              '전투 상세 기록 (DAK.GG / PUBG 공식 API)',
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.textSecondary),
+            ),
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceHigh,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Column(
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+                    children: [
+                      StatColumn(label: '킬 / 어시 / 기절', value: '${m.kills} / ${m.assists} / ${m.dbnos}'),
+                      StatColumn(label: '총 피해량(ADR)', value: fmtNum(m.damage)),
+                      StatColumn(label: '생존 시간', value: '$min분 $sec초'),
+                    ],
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 10),
+                    child: Divider(height: 1, color: AppColors.border),
+                  ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+                    children: [
+                      StatColumn(label: '헤드샷 / 최장거리', value: '${m.headshotKills} / ${m.longestKill}m'),
+                      StatColumn(label: '총 이동 거리', value: '${distKm}km'),
+                      StatColumn(label: '회복 / 부스트', value: '${m.heals} / ${m.boosts}회'),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // PlayCash 보상 판정 상세 영수증
+            const Text(
+              'PlayCash 보상 판정 확인',
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.textSecondary),
+            ),
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: m.isPreSignup
+                    ? AppColors.surfaceHigh
+                    : (m.isRewarded
+                        ? AppColors.teal.withValues(alpha: 0.1)
+                        : AppColors.coral.withValues(alpha: 0.1)),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: m.isPreSignup
+                      ? AppColors.border
+                      : (m.isRewarded
+                          ? AppColors.teal.withValues(alpha: 0.4)
+                          : AppColors.coral.withValues(alpha: 0.4)),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _ReceiptRow(
+                    label: '매치 시점 판정',
+                    value: m.isPreSignup ? '가입 이전 플레이 (보상 대상 아님)' : '가입 이후 플레이 ✓',
+                    valueColor: m.isPreSignup ? AppColors.textSecondary : AppColors.teal,
+                  ),
+                  const SizedBox(height: 6),
+                  _ReceiptRow(
+                    label: '생존 시간 기준 (5분당 1상자)',
+                    value: '$min분 $sec초 생존',
+                    valueColor: min >= 5 ? AppColors.textPrimary : AppColors.coral,
+                  ),
+                  const SizedBox(height: 6),
+                  _ReceiptRow(
+                    label: '최종 보상 지급 상태',
+                    value: m.isPreSignup
+                        ? '가입 전 전적 조회 전용 (0상자)'
+                        : (m.boxesAwarded > 0
+                            ? '일반 상자 +${m.boxesAwarded}개 지급 완료'
+                            : '미지급 (${m.rejectReason ?? "조건 미달"})'),
+                    valueColor: m.isRewarded ? AppColors.teal : AppColors.coral,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 18),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('확인'),
+            ),
+          ],
+        ),
+      );
+    },
+  );
+}
+
+class _ReceiptRow extends StatelessWidget {
+  const _ReceiptRow({
+    required this.label,
+    required this.value,
+    required this.valueColor,
+  });
+
+  final String label;
+  final String value;
+  final Color valueColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+        ),
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w800,
+            color: valueColor,
+          ),
+        ),
+      ],
     );
   }
 }

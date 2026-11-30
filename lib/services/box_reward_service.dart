@@ -82,6 +82,7 @@ class BoxRewardService {
   Future<Map<String, dynamic>?> _callFunction(
     String functionName, [
     Map<String, dynamic>? data,
+    Duration timeout = const Duration(seconds: 8),
   ]) async {
     if (isMock) return null;
 
@@ -103,7 +104,7 @@ class BoxRewardService {
             },
             body: jsonEncode({'data': data ?? {}}),
           )
-          .timeout(const Duration(seconds: 8));
+          .timeout(timeout);
 
       if (response.statusCode >= 200 && response.statusCode < 300) {
         final decoded = jsonDecode(response.body) as Map<String, dynamic>;
@@ -216,6 +217,26 @@ class BoxRewardService {
       'action': action,
       if (extra != null) ...extra,
     });
+  }
+
+  /// 가입 직후 또는 매치 기록 탭 [전적 갱신] 시 실제 PUBG 공식 API에서 최근 매치 전적을 즉시 조회·동기화
+  Future<Map<String, dynamic>?> syncPlayerMatchesOnServer({
+    String? pubgName,
+    String? pubgPlatform,
+    bool isInitialLink = false,
+    int limit = 12,
+  }) async {
+    if (isMock) return null;
+    return await _callFunction(
+      'syncPlayerMatches',
+      {
+        if (pubgName != null) 'pubgName': pubgName,
+        if (pubgPlatform != null) 'pubgPlatform': pubgPlatform,
+        'isInitialLink': isInitialLink,
+        'limit': limit,
+      },
+      const Duration(seconds: 20),
+    );
   }
 
   /// P2-12: 서버 Cloud Functions를 통한 유저 계정 및 모든 Firestore 데이터 영구 삭제

@@ -5,6 +5,7 @@ import 'package:playcash/data/mock_data.dart';
 import 'package:playcash/main.dart';
 import 'package:playcash/models/models.dart';
 import 'package:playcash/models/steam_profile.dart';
+import 'package:playcash/screens/matches_screen.dart';
 import 'package:playcash/screens/profile_screen.dart';
 import 'package:playcash/services/steam_service.dart';
 import 'package:playcash/state/app_state.dart';
@@ -249,5 +250,90 @@ void main() {
     expect(state.points, 0);
     expect(state.normalBoxes, 0);
     expect(state.goldenBoxes, 0);
+  });
+
+  testWidgets('OP.GG/DAK.GG 스타일 매치 기록: 가입 전 전적과 가입 후 보상 매치가 구분 표시되고 상세 영수증이 열린다',
+      (tester) async {
+    final state = AppState();
+    state.debugSkipOnboarding();
+
+    final preMatch = MatchRecord.fromMap({
+      'matchId': 'pre-1',
+      'mapName': 'Baltic_Main',
+      'gameMode': 'squad-fpp',
+      'winPlace': 2,
+      'totalTeams': 25,
+      'kills': 5,
+      'assists': 2,
+      'dbnos': 4,
+      'headshotKills': 2,
+      'longestKill': 185,
+      'damage': 620,
+      'timeSurvivedSec': 1520,
+      'totalDistanceM': 4200,
+      'isPreSignup': true,
+      'rewardStatus': 'PRE_SIGNUP',
+      'boxesGranted': 0,
+      'playedAt': DateTime.now().subtract(const Duration(hours: 5)).toIso8601String(),
+    });
+
+    final postMatch = MatchRecord.fromMap({
+      'matchId': 'post-1',
+      'mapName': 'Tiger_Main',
+      'gameMode': 'squad',
+      'winPlace': 1,
+      'totalTeams': 25,
+      'kills': 8,
+      'assists': 3,
+      'dbnos': 6,
+      'headshotKills': 4,
+      'longestKill': 240,
+      'damage': 940,
+      'timeSurvivedSec': 1800,
+      'totalDistanceM': 5500,
+      'isPreSignup': false,
+      'rewardStatus': 'REWARDED',
+      'boxesGranted': 6,
+      'playedAt': DateTime.now().subtract(const Duration(minutes: 20)).toIso8601String(),
+    });
+
+    expect(preMatch.map, '에란겔');
+    expect(preMatch.mode, '스쿼드 FPP');
+    expect(preMatch.isPreSignup, isTrue);
+    expect(preMatch.isRewarded, isFalse);
+
+    expect(postMatch.map, '태고');
+    expect(postMatch.isPreSignup, isFalse);
+    expect(postMatch.isRewarded, isTrue);
+    expect(postMatch.boxesAwarded, 6);
+
+    state.matches.addAll([postMatch, preMatch]);
+
+    await tester.pumpWidget(
+      AppScope(
+        state: state,
+        child: const MaterialApp(
+          home: MatchesScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 가입 전 매치 배지와 보상 지급완료 배지가 모두 표시됨
+    expect(find.text('가입 전 매치'), findsOneWidget);
+    expect(find.text('보상 지급완료'), findsOneWidget);
+    expect(find.text('+6'), findsOneWidget);
+
+    // '가입 전 전적 (1)' 필터 탭 클릭 시 가입 전 매치만 노출
+    await tester.tap(find.text('가입 전 전적 (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('가입 전 매치'), findsOneWidget);
+    expect(find.text('보상 지급완료'), findsNothing);
+
+    // 매치 카드 클릭 시 DAK.GG 전투 상세 기록 & PlayCash 보상 판정 영수증 바텀시트 오픈
+    await tester.tap(find.text('가입 전 매치'));
+    await tester.pumpAndSettle();
+    expect(find.text('전투 상세 기록 (DAK.GG / PUBG 공식 API)'), findsOneWidget);
+    expect(find.text('가입 이전 플레이 (보상 대상 아님)'), findsOneWidget);
   });
 }

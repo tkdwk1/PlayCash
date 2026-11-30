@@ -1671,6 +1671,8 @@ class _PubgStepState extends State<_PubgStep> {
           decoration: InputDecoration(
             labelText: 'PUBG 닉네임 *',
             hintText: '예시)Chicken_Hunter',
+            helperText: '※ 영어 대·소문자를 정확히 구분합니다. 연결 즉시 최근 전적이 자동 조회되며, 보상은 가입 이후 플레이한 매치부터 지급됩니다.',
+            helperMaxLines: 2,
             prefixIcon: const Icon(Icons.person_search),
             errorText: _nickError,
             errorMaxLines: 2,
@@ -1679,7 +1681,7 @@ class _PubgStepState extends State<_PubgStep> {
         const SizedBox(height: 24),
         FilledButton(
           onPressed: _loading ? null : _verify,
-          child: Text(_loading ? '검증 중...' : '연결하고 시작하기'),
+          child: Text(_loading ? '전적 서버 연결 중...' : '연결하고 시작하기'),
         ),
       ],
     );

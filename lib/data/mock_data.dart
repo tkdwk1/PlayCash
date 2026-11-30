@@ -36,8 +36,12 @@ class MockData {
     const totalTeams = 25;
     final rank = min(totalTeams, 1 + (pow(r.nextDouble(), 1.6) * totalTeams).floor());
     final kills = r.nextInt(rank <= 5 ? 9 : 5);
-    final damage = kills * 85 + r.nextInt(160);
+    final assists = r.nextInt(4);
+    final dbnos = max(kills, kills + r.nextInt(2));
+    final headshots = kills > 0 ? r.nextInt(kills + 1) : 0;
+    final damage = kills * 85 + assists * 35 + r.nextInt(160);
     final tooShort = minutes < minMinutes;
+    final awarded = tooShort ? 0 : timeBoxesAwarded;
     return MatchRecord(
       id: 'match-${DateTime.now().millisecondsSinceEpoch}',
       map: maps[r.nextInt(maps.length)],
@@ -48,9 +52,20 @@ class MockData {
       damage: damage,
       survived: Duration(minutes: min(minutes, 35)),
       playedAt: DateTime.now(),
-      boxesAwarded: tooShort ? 0 : timeBoxesAwarded,
+      boxesAwarded: awarded,
       partyVerified: partyVerified,
       rejectReason: tooShort ? '최소 생존 시간($minMinutes분) 미달' : null,
+      assists: assists,
+      dbnos: dbnos,
+      headshotKills: headshots,
+      longestKill: kills > 0 ? 40 + r.nextInt(280) : 0,
+      totalDistanceM: minutes * 180 + r.nextInt(600),
+      heals: 1 + r.nextInt(6),
+      boosts: 1 + r.nextInt(5),
+      isPreSignup: false,
+      rewardStatus: tooShort
+          ? 'UNDER_5MIN'
+          : (awarded > 0 ? 'REWARDED' : 'DAILY_CAP'),
     );
   }
 

@@ -499,6 +499,65 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  bool isSyncingMatches = false;
+  DateTime? lastMatchSyncAt;
+  String? matchSyncNotice;
+  bool? lastSyncPlayerFound;
+
+  /// 실제 매치 기록을 기반으로 내 OP.GG / DAK.GG 요약 스탯(`myStats`) 재산출
+  void _recomputeMyStatsFromMatches() {
+    final nick = pubgNickname;
+    if (nick == null || nick.isEmpty) return;
+    if (matches.isEmpty) {
+      myStats ??= MockData.playerFor(nick, _rng);
+      return;
+    }
+
+    final total = matches.length;
+    var kills = 0;
+    var assists = 0;
+    var dmg = 0;
+    var rankSum = 0;
+    var wins = 0;
+    var top10s = 0;
+
+    for (final m in matches) {
+      kills += m.kills;
+      assists += m.assists;
+      dmg += m.damage;
+      rankSum += m.rank;
+      if (m.rank == 1) wins++;
+      if (m.rank <= 10) top10s++;
+    }
+
+    final deaths = max(1, total - wins);
+    final kda = (kills + assists) / deaths;
+    final avgDmg = (dmg / total).round();
+    final avgRank = rankSum / total;
+    final top10Rate = (top10s / total) * 100.0;
+
+    String tier;
+    if (avgDmg >= 350 || kda >= 3.5) {
+      tier = '다이아 II';
+    } else if (avgDmg >= 250 || kda >= 2.2) {
+      tier = '플래티넘 III';
+    } else if (avgDmg >= 160 || kda >= 1.3) {
+      tier = '골드 I';
+    } else {
+      tier = '실버 I';
+    }
+
+    myStats = PlayerStats(
+      nickname: nick,
+      tier: tier,
+      kda: double.parse(kda.toStringAsFixed(2)),
+      avgDamage: avgDmg,
+      avgRank: double.parse(avgRank.toStringAsFixed(1)),
+      mainRole: myStats?.mainRole ?? '올라운더',
+      top10Rate: double.parse(top10Rate.toStringAsFixed(1)),
+    );
+  }
+
   /// Firestore `matches` 컬렉션에서 최근 매치 기록 복원
   Future<void> _fetchServerMatches(String uid) async {
     try {
@@ -512,24 +571,16 @@ class AppState extends ChangeNotifier {
       if (snap.docs.isNotEmpty) {
         for (final doc in snap.docs) {
           final d = doc.data();
-          final mId = d['matchId'] as String? ?? doc.id;
-          if (matches.any((m) => m.id == mId)) continue;
-          final sec = (d['timeSurvivedSec'] as num?)?.toInt() ??
-              (((d['timeSurvivedMin'] as num?)?.toInt() ?? 0) * 60);
-          matches.add(MatchRecord(
-            id: mId,
-            map: d['mapName'] as String? ?? 'Erangel',
-            mode: d['gameMode'] as String? ?? '솔로',
-            rank: (d['winPlace'] as num?)?.toInt() ?? 99,
-            totalTeams: 25,
-            kills: (d['kills'] as num?)?.toInt() ?? 0,
-            damage: (d['damage'] as num?)?.toInt() ?? 0,
-            survived: Duration(seconds: sec),
-            playedAt: (d['processedAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
-            boxesAwarded: (d['boxesGranted'] as num?)?.toInt() ?? 0,
-          ));
+          final record = MatchRecord.fromMap(d, docId: doc.id);
+          final idx = matches.indexWhere((m) => m.id == record.id);
+          if (idx >= 0) {
+            matches[idx] = record;
+          } else {
+            matches.add(record);
+          }
         }
         matches.sort((a, b) => b.playedAt.compareTo(a.playedAt));
+        _recomputeMyStatsFromMatches();
         notifyListeners();
       }
     } catch (e) {
@@ -647,6 +698,11 @@ class AppState extends ChangeNotifier {
     _listenToUserDoc();
     await _persistSession();
     notifyListeners();
+
+    // 저장된 매치가 아직 없고 PUBG 닉네임이 연동되어 있으면 실제 PUBG API 전적 자동 조회
+    if (matches.isEmpty && pubgNickname != null && !boxRewardService.isMock) {
+      unawaited(refreshPubgMatches(isInitialLink: false));
+    }
   }
 
   void _restoreMissionsFromPrefs(SharedPreferences prefs) {
@@ -1065,7 +1121,7 @@ class AppState extends ChangeNotifier {
   }
 
   /// PUBG 닉네임 연결 (1단계 온보딩 완료 -> 홈 화면 진입)
-  /// 정식 인증은 캐주얼 모드 5분 플레이 시 완료됨 (미인증 시 적립·파티 제한)
+  /// 가입 완료 즉시 실제 PUBG API에서 이전 매치 전적을 자동 조회하며, 보상 지급은 가입 이후 매치부터 판정
   Future<bool> verifyPubgNickname(String nickname) async {
     await Future<void>.delayed(const Duration(milliseconds: 1200));
     if (nickname.trim().length < 3) return false;
@@ -1086,7 +1142,147 @@ class AppState extends ChangeNotifier {
 
     await _persistSession();
     notifyListeners();
+
+    // 가입 직후 실제 PUBG API에서 최근 매치 전적을 비동기 즉시 동기화 (OP.GG / DAK.GG 전적 조회)
+    if (!boxRewardService.isMock) {
+      unawaited(refreshPubgMatches(
+        overrideNickname: pubgNickname,
+        isInitialLink: true,
+      ));
+    }
     return true;
+  }
+
+  /// 매치 기록 탭에서 닉네임 변경 및 즉시 PUBG API 전적 조회
+  Future<bool> updatePubgNicknameAndSync(
+    String newNickname, {
+    PubgPlatform? platform,
+  }) async {
+    final trimmed = newNickname.trim();
+    if (trimmed.length < 3) return false;
+    pubgNickname = trimmed;
+    if (platform != null) {
+      pubgPlatform = platform;
+    }
+    matches.clear();
+    myStats = MockData.playerFor(pubgNickname!, _rng);
+    notifyListeners();
+
+    try {
+      await authRepository.linkPubgAccount(
+        steamId: steamId ?? '',
+        pubgNickname: pubgNickname!,
+        pubgPlatform: pubgPlatform.shard,
+        kakaoId: kakaoId,
+      );
+    } catch (_) {}
+
+    await _persistSession();
+    await refreshPubgMatches(
+      overrideNickname: pubgNickname,
+      isInitialLink: true,
+    );
+    return true;
+  }
+
+  /// 실제 PUBG 공식 API에서 최근 매치 기록을 조회·갱신하고 가입 이후 매치 보상을 판정
+  Future<int> refreshPubgMatches({
+    String? overrideNickname,
+    bool isInitialLink = false,
+  }) async {
+    final targetNick = (overrideNickname ?? pubgNickname)?.trim();
+    if (targetNick == null || targetNick.isEmpty) return 0;
+    if (isSyncingMatches) return matches.length;
+
+    isSyncingMatches = true;
+    matchSyncNotice = null;
+    notifyListeners();
+
+    try {
+      if (boxRewardService.isMock) {
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        lastMatchSyncAt = _now();
+        isSyncingMatches = false;
+        notifyListeners();
+        return matches.length;
+      }
+
+      final res = await boxRewardService.syncPlayerMatchesOnServer(
+        pubgName: targetNick,
+        pubgPlatform: pubgPlatform.shard,
+        isInitialLink: isInitialLink,
+        limit: 12,
+      );
+
+      if (res != null && res['success'] == true) {
+        final found = res['playerFound'] == true;
+        lastSyncPlayerFound = found;
+        lastMatchSyncAt = _now();
+
+        if (!found) {
+          matchSyncNotice = res['message'] as String? ??
+              'PUBG 공식 서버에서 [$targetNick] 닉네임을 찾을 수 없습니다. (영어 대·소문자 확인)';
+        } else {
+          final canonical = res['pubgName'] as String?;
+          if (canonical != null && canonical.isNotEmpty) {
+            pubgNickname = canonical;
+          }
+          final resolvedShard = res['pubgPlatform'] as String?;
+          if (resolvedShard != null) {
+            pubgPlatform = PubgPlatform.fromShard(resolvedShard);
+          }
+
+          final rawList = res['matches'];
+          if (rawList is List) {
+            for (final item in rawList) {
+              if (item is Map) {
+                final map = Map<String, dynamic>.from(item);
+                final record = MatchRecord.fromMap(map);
+                final idx = matches.indexWhere((m) => m.id == record.id);
+                if (idx >= 0) {
+                  matches[idx] = record;
+                } else {
+                  matches.add(record);
+                }
+              }
+            }
+            matches.sort((a, b) => b.playedAt.compareTo(a.playedAt));
+          }
+
+          _recomputeMyStatsFromMatches();
+
+          final newlyBoxes = (res['newlyRewardedBoxes'] as num?)?.toInt() ?? 0;
+          final promoted = res['verifiedPromoted'] == true;
+          if (newlyBoxes > 0) {
+            matchSyncNotice = '신규 매치 보상으로 상자 +$newlyBoxes개가 지급되었습니다!';
+          } else if (promoted) {
+            matchSyncNotice = '캐주얼 5분 생존이 확인되어 본인 인증이 완료되었습니다! (+30P)';
+          } else if (matches.isEmpty) {
+            matchSyncNotice = '최근 14일 이내에 플레이한 공식 매치 기록이 없습니다.';
+          } else {
+            matchSyncNotice = 'PUBG 공식 서버에서 최근 매치 ${matches.length}건을 불러왔습니다.';
+          }
+
+          final uid = authRepository.firebaseUid;
+          if (uid != null && (newlyBoxes > 0 || promoted)) {
+            unawaited(Future.wait([
+              _fetchServerMissions(uid),
+              _fetchServerLedgerLogs(uid),
+            ]));
+          }
+          await _persistSession();
+        }
+      } else {
+        matchSyncNotice = '전적 서버 응답이 지연되고 있습니다. 잠시 후 다시 시도해주세요.';
+      }
+    } catch (e) {
+      debugPrint('[AppState] refreshPubgMatches error: $e');
+      matchSyncNotice = '전적 조회 중 오류가 발생했습니다.';
+    } finally {
+      isSyncingMatches = false;
+      notifyListeners();
+    }
+    return matches.length;
   }
 
   StreamSubscription<dynamic>? _userDocSub;
@@ -1188,7 +1384,7 @@ class AppState extends ChangeNotifier {
         }
       }, onError: (_) {});
 
-      // Firestore matches 컬렉션 실시간 구독 (서버 워커가 감지/기록한 매치 실시간 반영)
+      // Firestore matches 컬렉션 실시간 구독 (서버 워커 및 전적 갱신이 기록한 매치 실시간 반영)
       _matchesSub?.cancel();
       _matchesSub = FirebaseFirestore.instance
           .collection('matches')
@@ -1197,30 +1393,23 @@ class AppState extends ChangeNotifier {
           .listen((snap) {
         var matchUpdated = false;
         for (final change in snap.docChanges) {
-          if (change.type == DocumentChangeType.added) {
+          if (change.type == DocumentChangeType.added ||
+              change.type == DocumentChangeType.modified) {
             final d = change.doc.data();
             if (d == null) continue;
-            final mId = d['matchId'] as String? ?? change.doc.id;
-            if (matches.any((m) => m.id == mId)) continue;
-
-            final sec = d['timeSurvivedSec'] as int? ?? ((d['timeSurvivedMin'] as int? ?? 0) * 60);
-            final match = MatchRecord(
-              id: mId,
-              map: d['mapName'] as String? ?? 'Erangel',
-              mode: d['gameMode'] as String? ?? 'normal',
-              rank: d['winPlace'] as int? ?? 99,
-              totalTeams: 25,
-              kills: d['kills'] as int? ?? 0,
-              damage: d['damage'] as int? ?? 0,
-              survived: Duration(seconds: sec),
-              playedAt: (d['processedAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
-              boxesAwarded: d['boxesGranted'] as int? ?? 0,
-            );
-            matches.insert(0, match);
+            final record = MatchRecord.fromMap(d, docId: change.doc.id);
+            final idx = matches.indexWhere((m) => m.id == record.id);
+            if (idx >= 0) {
+              matches[idx] = record;
+            } else {
+              matches.add(record);
+            }
             matchUpdated = true;
           }
         }
         if (matchUpdated) {
+          matches.sort((a, b) => b.playedAt.compareTo(a.playedAt));
+          _recomputeMyStatsFromMatches();
           notifyListeners();
         }
       }, onError: (_) {});

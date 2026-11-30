@@ -643,6 +643,7 @@ class FirebaseAuthRepository implements AuthRepository {
           if (steamId.isNotEmpty) 'steamId64': steamId,
           if (kakaoId != null && kakaoId.isNotEmpty) 'kakaoId': kakaoId,
           'verificationStatus': 'provisional',
+          'pubgLinkedAt': FieldValue.serverTimestamp(),
           'updatedAt': FieldValue.serverTimestamp(),
         }, SetOptions(merge: true)).timeout(const Duration(seconds: 3));
       } catch (e) {

@@ -331,3 +331,26 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
 3. **검증**:
    - `flutter analyze`: 경고/에러 0건 (`No issues found!`)
    - `flutter test`: 36개 단위/위젯 테스트 100% 통과 (`All tests passed!`)
+
+### 2026-11-30: 가입 즉시 실제 PUBG API 매치 전적 자동 조회 (OP.GG / DAK.GG 스타일 전적 & 가입 전/후 보상 판정 영수증 UI)
+1. **서버 실제 PUBG API 전적 조회 및 가입 전/후 보상 판정 (`functions/index.js` — `syncPlayerMatches` 신설 및 배포)**:
+   - **가입(연동) 시각 기준 보상 판정 (`getUserJoinedAtMs`, `syncUserMatchesCore`)**:
+     - 유저의 가입/배그 닉네임 연동 시각(`pubgLinkedAt` / `createdAt`) 이전에 종료된 매치(`matchEndMs < joinedAtMs`)는 **`isPreSignup: true`, `rewardStatus: "PRE_SIGNUP"`, `boxesGranted: 0`, `rejectReason: "가입 전 매치"`**로 분류하여 OP.GG/DAK.GG 전적 조회용으로만 Firestore `matches`에 기록하고 상자·미션·인증 보상은 지급하지 않도록 분리.
+     - 가입(연동) 이후 완료된 매치(`matchEndMs >= joinedAtMs`)만 캐주얼 5분 본인인증 승격(+30P), 생존 5분당 1상자(일일 20개 한도), 일일/주간 미션 진행도를 자동 판정·지급.
+   - **병렬 매치 상세 파싱 및 한글 맵/모드 매핑 (`parseMatchDetailForPlayer`)**:
+     - PUBG `/players?filter[playerNames]=...` 조회(주 플랫폼 404 시 반대 샤드 자동 폴백) 후 최근 매치 ID(최대 12~15건)를 `/matches/{id}`에서 병렬 조회.
+     - 에란겔·미라마·태고·사녹·론도·비켄디·데스턴·카라킨 등 한글 맵 변환 및 스쿼드/솔로/듀오/FPP/경쟁전/캐주얼 모드 변환.
+     - 킬, 어시스트, 기절(`DBNOs`), 헤드샷, 최장거리 킬(`longestKill`), 피해량(`damage`), 생존 시간(분/초), 총 이동 거리(`walk+ride+swim`), 회복/부스트 횟수 및 최근 전적 요약(`pubgStats`) 계산.
+   - `syncPlayerMatches(us-central1)` 및 `syncPubgMatchesWorker(us-central1)` Cloud Functions 클라우드 배포 완료.
+2. **클라이언트 가입/로그인 즉시 전적 동기화 연동 (`lib/models/models.dart`, `lib/services/box_reward_service.dart`, `lib/state/app_state.dart`)**:
+   - `MatchRecord` 모델에 OP.GG/DAK.GG 확장 전투 지표(`assists`, `dbnos`, `headshotKills`, `longestKill`, `totalDistanceM`, `heals`, `boosts`) 및 보상 판정 필드(`isPreSignup`, `rewardStatus`, `isCasual`, `verifiedPromoted`, `isRewarded`)와 `MatchRecord.fromMap` 추가.
+   - 온보딩 마지막 단계(`verifyPubgNickname`) 완료 즉시 `refreshPubgMatches(isInitialLink: true)`를 자동 호출하여 홈/매치 기록 진입 즉시 이전에 플레이했던 실제 배그 매치들이 갱신되도록 구현.
+   - 실제 조회된 매치 리스트를 기반으로 내 KDA, 평균 딜량, 평균 등수, TOP 10 비율을 실시간 재산출(`_recomputeMyStatsFromMatches`).
+3. **OP.GG / DAK.GG 스타일 매치 기록 & 보상 확인 UI 전면 개편 (`lib/screens/matches_screen.dart`)**:
+   - **전적 요약 대시보드 (`_PlayerTrackerDashboard`)**: 플랫폼 배지(`STEAM`/`KAKAO`), 본인인증 상태 배지, 6대 핵심 지표(KDA · 평균 딜량 · 평균 등수 · TOP 10 비율 · 평균 생존 · 매치 획득 상자), `[전적 갱신]` 및 `[닉네임 변경/검색]` 다이얼로그 제공.
+   - **4종 필터 탭**: `전체` | `보상 지급됨` | `가입 전 전적` | `TOP 10 / 치킨` 필터링 지원.
+   - **매치 카드 & 상세 영수증 바텀시트 (`_MatchTile`, `_showMatchDetailSheet`)**:
+     - 우측에 **`보상 지급완료 (+N 상자)`**, **`가입 전 매치 (전적 조회 전용)`**, **`보상 제외 (5분 미만 생존 / 본인 인증 전 / 일일 한도 도달)`** 배지를 명확히 구분 표시.
+     - 매치 카드 탭 시 DAK.GG 상세 전투 기록(킬/어시/기절, ADR, 생존 시간, 헤드샷/최장거리, 이동 거리, 회복/부스트)과 **PlayCash 보상 판정 확인 영수증** 바텀시트 노출.
+4. **검증**:
+   - `test/widget_test.dart`에 OP.GG/DAK.GG 가입 전 전적 vs 가입 후 보상 매치 구분 및 상세 영수증 위젯 테스트 추가 (총 37개 테스트).
