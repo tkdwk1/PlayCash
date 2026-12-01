@@ -246,6 +246,10 @@ class MatchRecord {
           reject = '5분 미만 생존';
         case 'DAILY_CAP':
           reject = '일일 한도 도달';
+        case 'ABUSE_FLAGGED':
+          reject = '비정상 플레이 감지 (보상 보류)';
+        case 'BANNED':
+          reject = '제재된 계정';
       }
     }
 

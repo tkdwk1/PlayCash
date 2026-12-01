@@ -20,6 +20,9 @@ class AdminUserSummary {
     this.isBanned = false,
     this.banReason,
     this.bannedAt,
+    this.isFlaggedAbuse = false,
+    this.abuseScore = 0,
+    this.abuseFlags = const [],
   });
 
   final String uid;
@@ -35,6 +38,9 @@ class AdminUserSummary {
   final bool isBanned;
   final String? banReason;
   final DateTime? bannedAt;
+  final bool isFlaggedAbuse;
+  final int abuseScore;
+  final List<String> abuseFlags;
 
   AdminUserSummary copyWith({
     int? currentPoints,
@@ -58,11 +64,15 @@ class AdminUserSummary {
       isBanned: isBanned ?? this.isBanned,
       banReason: clearBanReason ? null : (banReason ?? this.banReason),
       bannedAt: clearBannedAt ? null : (bannedAt ?? this.bannedAt),
+      isFlaggedAbuse: isFlaggedAbuse,
+      abuseScore: abuseScore,
+      abuseFlags: abuseFlags,
     );
   }
 
   factory AdminUserSummary.fromJson(Map<String, dynamic> json) {
     final bannedAtStr = json['bannedAt'] as String?;
+    final rawFlags = json['abuseFlags'] as List<dynamic>? ?? const [];
     return AdminUserSummary(
       uid: json['uid'] as String? ?? '',
       username: json['username'] as String?,
@@ -77,6 +87,9 @@ class AdminUserSummary {
       isBanned: json['isBanned'] == true,
       banReason: json['banReason'] as String?,
       bannedAt: bannedAtStr != null ? DateTime.tryParse(bannedAtStr) : null,
+      isFlaggedAbuse: json['isFlaggedAbuse'] == true,
+      abuseScore: (json['abuseScore'] as num?)?.toInt() ?? 0,
+      abuseFlags: rawFlags.map((e) => e.toString()).toList(),
     );
   }
 }
@@ -449,5 +462,31 @@ class AdminService {
 
     final res = await _callFunction('adminGetEconomySummary', {'days': days});
     return AdminEconomySummary.fromJson(res);
+  }
+
+  /// P2-09: 어뷰징 의심 계정 목록 조회
+  Future<List<AdminUserSummary>> listFlaggedUsers({int limit = 15}) async {
+    if (isMock) {
+      return const [
+        AdminUserSummary(
+          uid: 'mock_flagged_001',
+          username: 'afk_farmer',
+          pubgName: 'AFK_Bot_99',
+          pubgPlatform: 'steam',
+          currentPoints: 340,
+          ownershipVerified: true,
+          isFlaggedAbuse: true,
+          abuseScore: 45,
+          abuseFlags: ['SUICIDE_ZERO_ACTIVITY', 'RAPID_REPEAT_MATCHES'],
+        ),
+      ];
+    }
+
+    final res = await _callFunction('adminListFlaggedUsers', {'limit': limit});
+    final raw = res['users'] as List<dynamic>? ?? const [];
+    return raw
+        .whereType<Map>()
+        .map((e) => AdminUserSummary.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
   }
 }

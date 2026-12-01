@@ -549,6 +549,7 @@ function parseMatchDetailForPlayer(matchDetail, playerId, pubgName, shard) {
   const totalDistanceM = walkDistance + rideDistance + swimDistance;
   const heals = stats.heals || 0;
   const boosts = stats.boosts || 0;
+  const deathType = String(stats.deathType || "unknown").toLowerCase();
 
   return {
     matchId,
@@ -576,7 +577,57 @@ function parseMatchDetailForPlayer(matchDetail, playerId, pubgName, shard) {
     totalDistanceM,
     heals,
     boosts,
+    deathType,
     teammates,
+  };
+}
+
+/**
+ * [P2-09] 어뷰징 1차 신호 판정
+ * - 자살/낙사 + 무활동(0킬·0딜)
+ * - 5분 이상 생존했으나 이동 150m 미만 + 무활동(잠수 파밍 의심)
+ * - 1시간 내 4판 이상 연속 무활동 반복 매치
+ */
+function evaluateMatchAbuseSignals(parsed, existingMatches = []) {
+  const flags = [];
+  let scoreDelta = 0;
+
+  const isZeroActivity =
+    Number(parsed.kills || 0) === 0 && Number(parsed.damage || 0) === 0;
+
+  if (parsed.deathType === "suicide" && isZeroActivity) {
+    flags.push("SUICIDE_ZERO_ACTIVITY");
+    scoreDelta += 20;
+  }
+
+  if (
+    Number(parsed.timeSurvivedMin || 0) >= 5 &&
+    isZeroActivity &&
+    Number(parsed.totalDistanceM || 0) < 150
+  ) {
+    flags.push("ZERO_ACTIVITY_AFK");
+    scoreDelta += 15;
+  }
+
+  if (isZeroActivity && Array.isArray(existingMatches) && existingMatches.length > 0) {
+    const windowMs = 60 * 60 * 1000;
+    const recentZeroCount = existingMatches.filter((m) => {
+      if (!m || m.matchId === parsed.matchId) return false;
+      const mMs = toEpochMs(m.playedAt) || toEpochMs(m.matchCreatedAt) || 0;
+      const withinWindow =
+        mMs > 0 && Math.abs((parsed.playedAtMs || Date.now()) - mMs) <= windowMs;
+      return withinWindow && Number(m.kills || 0) === 0 && Number(m.damage || 0) === 0;
+    }).length;
+    if (recentZeroCount >= 3) {
+      flags.push("RAPID_REPEAT_MATCHES");
+      scoreDelta += 25;
+    }
+  }
+
+  return {
+    flags,
+    scoreDelta,
+    blockReward: flags.length > 0,
   };
 }
 
@@ -814,11 +865,18 @@ async function syncUserMatchesCore({
       let rewardStatus = "REWARDED";
       let rejectReason = null;
 
+      const abuse = evaluateMatchAbuseSignals(parsed, Array.from(existingById.values()));
+
       if (uData.isBanned === true) {
         verifiedPromoted = false;
         boxesToGrant = 0;
         rewardStatus = "BANNED";
         rejectReason = "제재된 계정";
+      } else if (abuse.blockReward) {
+        verifiedPromoted = false;
+        boxesToGrant = 0;
+        rewardStatus = "ABUSE_FLAGGED";
+        rejectReason = "비정상 플레이 감지 (보상 보류)";
       } else if (!isVerified) {
         boxesToGrant = 0;
         rewardStatus = "UNVERIFIED";
@@ -843,6 +901,12 @@ async function syncUserMatchesCore({
       const userUpdates = {
         updatedAt: admin.firestore.FieldValue.serverTimestamp(),
       };
+      if (abuse.flags.length > 0) {
+        userUpdates.isFlaggedAbuse = true;
+        userUpdates.abuseScore = admin.firestore.FieldValue.increment(abuse.scoreDelta);
+        userUpdates.abuseFlags = admin.firestore.FieldValue.arrayUnion(...abuse.flags);
+        userUpdates.lastAbuseFlagAt = admin.firestore.FieldValue.serverTimestamp();
+      }
       if (verifiedPromoted) {
         userUpdates.ownershipVerified = true;
         userUpdates.verifiedAt = admin.firestore.FieldValue.serverTimestamp();
@@ -994,6 +1058,8 @@ async function syncUserMatchesCore({
         heals: parsed.heals,
         boosts: parsed.boosts,
         teammates: parsed.teammates,
+        deathType: parsed.deathType || "unknown",
+        abuseFlags: abuse.flags,
         isPreSignup: false,
         rewardStatus,
         rejectReason,
@@ -2758,6 +2824,9 @@ exports.adminLookupUser = onCall(
         isBanned: Boolean(d.isBanned),
         banReason: d.banReason || null,
         bannedAt: bannedAtMs ? new Date(bannedAtMs).toISOString() : null,
+        isFlaggedAbuse: Boolean(d.isFlaggedAbuse),
+        abuseScore: Number(d.abuseScore || 0),
+        abuseFlags: Array.isArray(d.abuseFlags) ? d.abuseFlags : [],
       },
       ledger,
     };
@@ -3139,5 +3208,50 @@ exports.adminGetEconomySummary = onCall(
       },
       daily,
     };
+  }
+);
+
+/**
+ * [P2-09] 운영자용 어뷰징 의심 계정 목록 조회
+ */
+exports.adminListFlaggedUsers = onCall(
+  {
+    cors: true,
+    region: "us-central1",
+    memory: "256MiB",
+    timeoutSeconds: 30,
+  },
+  async (request) => {
+    await verifyAdmin(request);
+
+    const limit = Math.min(30, Math.max(1, Number(request.data?.limit) || 15));
+    const snap = await db
+      .collection("users")
+      .where("isFlaggedAbuse", "==", true)
+      .limit(limit)
+      .get();
+
+    const users = snap.docs
+      .map((doc) => {
+        const d = doc.data() || {};
+        return {
+          uid: doc.id,
+          username: d.username || null,
+          pubgName: d.pubgName || null,
+          pubgPlatform: d.pubgPlatform || "steam",
+          currentPoints: Number(d.currentPoints || 0),
+          currentBoxes: Number(d.currentBoxes || 0),
+          currentGoldenBoxes: Number(d.currentGoldenBoxes || 0),
+          ownershipVerified: Boolean(d.ownershipVerified),
+          isBanned: Boolean(d.isBanned),
+          banReason: d.banReason || null,
+          isFlaggedAbuse: true,
+          abuseScore: Number(d.abuseScore || 0),
+          abuseFlags: Array.isArray(d.abuseFlags) ? d.abuseFlags : [],
+        };
+      })
+      .sort((a, b) => b.abuseScore - a.abuseScore);
+
+    return { success: true, users };
   }
 );

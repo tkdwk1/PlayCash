@@ -202,8 +202,9 @@ service cloud.firestore {
       let roleOk = !('role' in data);
       let bannedOk = !('isBanned' in data) || data.isBanned == false;
       let banMetaOk = !('banReason' in data) && !('bannedAt' in data) && !('bannedBy' in data);
+      let abuseMetaOk = !('isFlaggedAbuse' in data) && !('abuseScore' in data) && !('abuseFlags' in data) && !('lastAbuseFlagAt' in data);
       return pointsOk && boxesOk && goldenOk && ownershipOk && statsOk
-          && roleOk && bannedOk && banMetaOk;
+          && roleOk && bannedOk && banMetaOk && abuseMetaOk;
     }
 
     // 클라이언트가 허용된 타입/범위의 필드만 작성하도록 검증 (P1-12)
@@ -244,6 +245,10 @@ service cloud.firestore {
         'banReason',
         'bannedAt',
         'bannedBy',
+        'isFlaggedAbuse',
+        'abuseScore',
+        'abuseFlags',
+        'lastAbuseFlagAt',
       ].toSet();
       return !changedKeys.hasAny(forbiddenKeys)
           && hasValidClientFields(request.resource.data);

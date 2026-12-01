@@ -31,6 +31,7 @@ class _AdminScreenState extends State<AdminScreen> {
   String? _errorMessage;
   bool _isPermissionError = false;
   AdminEconomySummary? _economy;
+  List<AdminUserSummary> _flaggedUsers = const [];
   AdminUserSummary? _user;
   List<AdminLedgerItem> _ledger = const [];
 
@@ -39,6 +40,17 @@ class _AdminScreenState extends State<AdminScreen> {
     super.initState();
     _service = widget.adminService ?? AdminService();
     _loadEconomySummary();
+    _loadFlaggedUsers();
+  }
+
+  Future<void> _loadFlaggedUsers() async {
+    try {
+      final list = await _service.listFlaggedUsers();
+      if (!mounted) return;
+      setState(() => _flaggedUsers = list);
+    } on AdminServiceException {
+      // 권한 미설정 시 조용히 스킵
+    }
   }
 
   Future<void> _loadEconomySummary() async {
@@ -318,6 +330,62 @@ class _AdminScreenState extends State<AdminScreen> {
           ),
           const SizedBox(height: 12),
 
+          // 0-b. 어뷰징 의심 계정 목록 (P2-09)
+          if (_flaggedUsers.isNotEmpty) ...[
+            AccentCard(
+              color: AppColors.orange,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.warning_amber_rounded,
+                          size: 17, color: AppColors.orange),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          '어뷰징 의심 계정 (${_flaggedUsers.length}명)',
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.orange,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  for (final f in _flaggedUsers) ...[
+                    ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                        '${f.pubgName ?? f.username ?? f.uid} (위험도 ${f.abuseScore})',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      subtitle: Text(
+                        f.abuseFlags.join(' · '),
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                      trailing: const Icon(Icons.chevron_right, size: 18),
+                      onTap: () {
+                        _queryCtrl.text = f.uid;
+                        _lookup(overrideQuery: f.uid);
+                      },
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+
           // 1. 유저 검색 카드
           Card(
             child: Padding(
@@ -455,8 +523,21 @@ class _AdminScreenState extends State<AdminScreen> {
                       ),
                       if (u.role == 'admin')
                         const TagChip('ADMIN', color: AppColors.purple),
+                      if (u.isFlaggedAbuse)
+                        TagChip('어뷰징 의심 (${u.abuseScore}점)', color: AppColors.orange),
                     ],
                   ),
+                  if (u.isFlaggedAbuse && u.abuseFlags.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 5,
+                      runSpacing: 5,
+                      children: [
+                        for (final flag in u.abuseFlags)
+                          TagChip(flag, color: AppColors.coral),
+                      ],
+                    ),
+                  ],
                   if (u.isBanned && u.banReason != null) ...[
                     const SizedBox(height: 10),
                     Container(
