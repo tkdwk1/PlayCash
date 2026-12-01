@@ -1,0 +1,379 @@
+import 'dart:convert';
+
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+
+/// P1-13: 어드민 유저 조회 결과 모델
+class AdminUserSummary {
+  const AdminUserSummary({
+    required this.uid,
+    this.username,
+    this.pubgName,
+    this.pubgPlatform = 'steam',
+    this.phone,
+    this.role = 'user',
+    this.currentPoints = 0,
+    this.currentBoxes = 0,
+    this.currentGoldenBoxes = 0,
+    this.ownershipVerified = false,
+    this.isBanned = false,
+    this.banReason,
+    this.bannedAt,
+  });
+
+  final String uid;
+  final String? username;
+  final String? pubgName;
+  final String pubgPlatform;
+  final String? phone;
+  final String role;
+  final int currentPoints;
+  final int currentBoxes;
+  final int currentGoldenBoxes;
+  final bool ownershipVerified;
+  final bool isBanned;
+  final String? banReason;
+  final DateTime? bannedAt;
+
+  AdminUserSummary copyWith({
+    int? currentPoints,
+    bool? isBanned,
+    String? banReason,
+    bool clearBanReason = false,
+    DateTime? bannedAt,
+    bool clearBannedAt = false,
+  }) {
+    return AdminUserSummary(
+      uid: uid,
+      username: username,
+      pubgName: pubgName,
+      pubgPlatform: pubgPlatform,
+      phone: phone,
+      role: role,
+      currentPoints: currentPoints ?? this.currentPoints,
+      currentBoxes: currentBoxes,
+      currentGoldenBoxes: currentGoldenBoxes,
+      ownershipVerified: ownershipVerified,
+      isBanned: isBanned ?? this.isBanned,
+      banReason: clearBanReason ? null : (banReason ?? this.banReason),
+      bannedAt: clearBannedAt ? null : (bannedAt ?? this.bannedAt),
+    );
+  }
+
+  factory AdminUserSummary.fromJson(Map<String, dynamic> json) {
+    final bannedAtStr = json['bannedAt'] as String?;
+    return AdminUserSummary(
+      uid: json['uid'] as String? ?? '',
+      username: json['username'] as String?,
+      pubgName: json['pubgName'] as String?,
+      pubgPlatform: json['pubgPlatform'] as String? ?? 'steam',
+      phone: json['phone'] as String?,
+      role: json['role'] as String? ?? 'user',
+      currentPoints: (json['currentPoints'] as num?)?.toInt() ?? 0,
+      currentBoxes: (json['currentBoxes'] as num?)?.toInt() ?? 0,
+      currentGoldenBoxes: (json['currentGoldenBoxes'] as num?)?.toInt() ?? 0,
+      ownershipVerified: json['ownershipVerified'] == true,
+      isBanned: json['isBanned'] == true,
+      banReason: json['banReason'] as String?,
+      bannedAt: bannedAtStr != null ? DateTime.tryParse(bannedAtStr) : null,
+    );
+  }
+}
+
+/// P1-13: 어드민 원장(Ledger) 조회 항목
+class AdminLedgerItem {
+  const AdminLedgerItem({
+    required this.id,
+    required this.type,
+    required this.amount,
+    required this.balanceAfter,
+    required this.description,
+    this.adminUid,
+    this.createdAt,
+  });
+
+  final String id;
+  final String type;
+  final int amount;
+  final int balanceAfter;
+  final String description;
+  final String? adminUid;
+  final DateTime? createdAt;
+
+  factory AdminLedgerItem.fromJson(Map<String, dynamic> json) {
+    final createdStr = json['createdAt'] as String?;
+    return AdminLedgerItem(
+      id: json['id'] as String? ?? '',
+      type: json['type'] as String? ?? 'UNKNOWN',
+      amount: (json['amount'] as num?)?.toInt() ?? 0,
+      balanceAfter: (json['balanceAfter'] as num?)?.toInt() ?? 0,
+      description: json['description'] as String? ?? '',
+      adminUid: json['adminUid'] as String?,
+      createdAt: createdStr != null ? DateTime.tryParse(createdStr) : null,
+    );
+  }
+}
+
+/// P1-13: 어드민 유저 조회 응답
+class AdminLookupResult {
+  const AdminLookupResult({
+    required this.found,
+    this.user,
+    this.ledger = const [],
+    this.message,
+  });
+
+  final bool found;
+  final AdminUserSummary? user;
+  final List<AdminLedgerItem> ledger;
+  final String? message;
+}
+
+/// P1-13: 어드민 API 예외
+class AdminServiceException implements Exception {
+  const AdminServiceException(this.message, {this.code});
+
+  final String message;
+  final String? code;
+
+  @override
+  String toString() => message;
+}
+
+/// P1-13: 운영자 어드민 최소판 서비스 (유저 조회 · 포인트 수동 조정 · 제재)
+class AdminService {
+  AdminService({
+    FirebaseAuth? auth,
+    this.isMock = false,
+  }) : _injectedAuth = auth;
+
+  AdminService.mock({AdminUserSummary? initialUser})
+      : _injectedAuth = null,
+        isMock = true,
+        _mockUser = initialUser ??
+            const AdminUserSummary(
+              uid: 'mock_uid_001',
+              username: 'demo_user',
+              pubgName: 'TGLTN',
+              pubgPlatform: 'steam',
+              phone: '01012345678',
+              role: 'user',
+              currentPoints: 1250,
+              currentBoxes: 4,
+              currentGoldenBoxes: 1,
+              ownershipVerified: true,
+              isBanned: false,
+            );
+
+  final FirebaseAuth? _injectedAuth;
+  final bool isMock;
+
+  AdminUserSummary? _mockUser;
+  final List<AdminLedgerItem> _mockLedger = [];
+
+  static const String _functionsBaseUrl =
+      'https://us-central1-playcash-app.cloudfunctions.net';
+
+  FirebaseAuth? get _auth {
+    if (isMock) return null;
+    if (_injectedAuth != null) return _injectedAuth;
+    try {
+      return FirebaseAuth.instance;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<Map<String, dynamic>> _callFunction(
+    String functionName,
+    Map<String, dynamic> data,
+  ) async {
+    final user = _auth?.currentUser;
+    if (user == null) {
+      throw const AdminServiceException(
+        '로그인이 필요합니다.',
+        code: 'unauthenticated',
+      );
+    }
+
+    try {
+      final token = await user.getIdToken();
+      final uri = Uri.parse('$_functionsBaseUrl/$functionName');
+      final response = await http
+          .post(
+            uri,
+            headers: {
+              'Content-Type': 'application/json',
+              if (token != null) 'Authorization': 'Bearer $token',
+            },
+            body: jsonEncode({'data': data}),
+          )
+          .timeout(const Duration(seconds: 15));
+
+      final body = response.body.isNotEmpty
+          ? jsonDecode(response.body) as Map<String, dynamic>
+          : <String, dynamic>{};
+
+      if (response.statusCode == 200) {
+        final result = body['result'] ?? body['data'];
+        if (result is Map<String, dynamic>) return result;
+        return <String, dynamic>{};
+      }
+
+      final err = body['error'];
+      if (err is Map) {
+        final msg = err['message'] as String? ?? '서버 오류가 발생했습니다.';
+        final status = err['status'] as String?;
+        throw AdminServiceException(msg, code: status);
+      }
+      throw AdminServiceException(
+        '요청 실패 (HTTP ${response.statusCode})',
+        code: 'http-${response.statusCode}',
+      );
+    } on AdminServiceException {
+      rethrow;
+    } catch (e) {
+      debugPrint('[AdminService] $functionName error: $e');
+      throw AdminServiceException('네트워크 오류가 발생했습니다: $e');
+    }
+  }
+
+  /// UID, PUBG 닉네임, 아이디 또는 전화번호로 유저 조회
+  Future<AdminLookupResult> lookupUser(String query) async {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) {
+      throw const AdminServiceException('검색어를 입력해주세요.');
+    }
+
+    if (isMock) {
+      final u = _mockUser;
+      if (u != null &&
+          (u.uid == trimmed ||
+              u.pubgName?.toLowerCase() == trimmed.toLowerCase() ||
+              u.username?.toLowerCase() == trimmed.toLowerCase())) {
+        return AdminLookupResult(
+          found: true,
+          user: u,
+          ledger: List<AdminLedgerItem>.unmodifiable(_mockLedger),
+        );
+      }
+      return const AdminLookupResult(
+        found: false,
+        message: '일치하는 유저를 찾을 수 없습니다.',
+      );
+    }
+
+    final res = await _callFunction('adminLookupUser', {'query': trimmed});
+    final found = res['found'] == true;
+    if (!found) {
+      return AdminLookupResult(
+        found: false,
+        message: res['message'] as String? ?? '일치하는 유저를 찾을 수 없습니다.',
+      );
+    }
+
+    final userMap = res['user'] as Map<String, dynamic>? ?? <String, dynamic>{};
+    final rawLedger = res['ledger'] as List<dynamic>? ?? const [];
+    final ledger = rawLedger
+        .whereType<Map>()
+        .map((e) => AdminLedgerItem.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
+
+    return AdminLookupResult(
+      found: true,
+      user: AdminUserSummary.fromJson(userMap),
+      ledger: ledger,
+    );
+  }
+
+  /// 포인트 수동 지급 / 차감 (서버 원장 감사 로그 기록)
+  Future<int> adjustPoints({
+    required String targetUid,
+    required int delta,
+    required String reason,
+  }) async {
+    if (delta == 0) {
+      throw const AdminServiceException('조정 포인트는 0이 될 수 없습니다.');
+    }
+    if (reason.trim().length < 2) {
+      throw const AdminServiceException('조정 사유를 2자 이상 입력해주세요.');
+    }
+
+    if (isMock) {
+      final u = _mockUser;
+      if (u == null || u.uid != targetUid) {
+        throw const AdminServiceException('대상 유저를 찾을 수 없습니다.');
+      }
+      final next = (u.currentPoints + delta).clamp(0, 1 << 30);
+      final actualDelta = next - u.currentPoints;
+      _mockUser = u.copyWith(currentPoints: next);
+      _mockLedger.insert(
+        0,
+        AdminLedgerItem(
+          id: 'mock_${_mockLedger.length + 1}',
+          type: 'ADMIN_ADJUST',
+          amount: actualDelta,
+          balanceAfter: next,
+          description: '[운영자 조정] ${reason.trim()}',
+          adminUid: 'mock_admin',
+          createdAt: DateTime.now(),
+        ),
+      );
+      return next;
+    }
+
+    final res = await _callFunction('adminAdjustPoints', {
+      'targetUid': targetUid,
+      'delta': delta,
+      'reason': reason.trim(),
+    });
+    return (res['newPoints'] as num?)?.toInt() ?? 0;
+  }
+
+  /// 유저 제재 / 제재 해제
+  Future<void> setUserBan({
+    required String targetUid,
+    required bool isBanned,
+    required String reason,
+  }) async {
+    if (isBanned && reason.trim().length < 2) {
+      throw const AdminServiceException('제재 사유를 2자 이상 입력해주세요.');
+    }
+
+    if (isMock) {
+      final u = _mockUser;
+      if (u == null || u.uid != targetUid) {
+        throw const AdminServiceException('대상 유저를 찾을 수 없습니다.');
+      }
+      _mockUser = u.copyWith(
+        isBanned: isBanned,
+        banReason: isBanned ? reason.trim() : null,
+        clearBanReason: !isBanned,
+        bannedAt: isBanned ? DateTime.now() : null,
+        clearBannedAt: !isBanned,
+      );
+      _mockLedger.insert(
+        0,
+        AdminLedgerItem(
+          id: 'mock_${_mockLedger.length + 1}',
+          type: isBanned ? 'ADMIN_BAN' : 'ADMIN_UNBAN',
+          amount: 0,
+          balanceAfter: u.currentPoints,
+          description: isBanned
+              ? '[운영자 제재] ${reason.trim()}'
+              : '[운영자 제재 해제] ${reason.trim().isEmpty ? "해제 처리" : reason.trim()}',
+          adminUid: 'mock_admin',
+          createdAt: DateTime.now(),
+        ),
+      );
+      return;
+    }
+
+    await _callFunction('adminSetUserBan', {
+      'targetUid': targetUid,
+      'isBanned': isBanned,
+      'reason': reason.trim(),
+    });
+  }
+}

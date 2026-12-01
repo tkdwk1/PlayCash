@@ -814,7 +814,12 @@ async function syncUserMatchesCore({
       let rewardStatus = "REWARDED";
       let rejectReason = null;
 
-      if (!isVerified) {
+      if (uData.isBanned === true) {
+        verifiedPromoted = false;
+        boxesToGrant = 0;
+        rewardStatus = "BANNED";
+        rejectReason = "제재된 계정";
+      } else if (!isVerified) {
         boxesToGrant = 0;
         rewardStatus = "UNVERIFIED";
         rejectReason = "본인 인증 전";
@@ -1468,6 +1473,8 @@ exports.openBox = onCall(
         t.set(userRef, data);
       }
 
+      assertNotBanned(data);
+
       const currentBoxes = data.currentBoxes || 0;
       if (currentBoxes <= 0) {
         throw new HttpsError("failed-precondition", "개봉 가능한 상자가 없습니다.");
@@ -1563,6 +1570,8 @@ exports.openGoldenBox = onCall(
         t.set(userRef, data);
       }
 
+      assertNotBanned(data);
+
       const currentGoldenBoxes = data.currentGoldenBoxes || 0;
       if (currentGoldenBoxes <= 0) {
         throw new HttpsError("failed-precondition", "개봉 가능한 황금상자가 없습니다.");
@@ -1638,6 +1647,8 @@ exports.claimAdBonus = onCall(
         };
         t.set(userRef, data);
       }
+
+      assertNotBanned(data);
 
       const newPoints = (data.currentPoints || 0) + bonusAmount;
 
@@ -1716,6 +1727,7 @@ exports.claimMissionReward = onCall(
         };
         t.set(userRef, uData);
       }
+      assertNotBanned(uData);
       if (!mSnap.exists) {
         throw new HttpsError("not-found", "미션 데이터를 찾을 수 없습니다.");
       }
@@ -1823,6 +1835,7 @@ exports.claimAllMissions = onCall(
         };
         t.set(userRef, uData);
       }
+      assertNotBanned(uData);
 
       let totalBoxes = 0;
       const claimedList = [];
@@ -2543,5 +2556,317 @@ exports.resetPasswordByPhone = onCall(
       logger.error("[resetPasswordByPhone] 에러:", e);
       throw new HttpsError("internal", "비밀번호 변경에 실패했습니다: " + e.message);
     }
+  }
+);
+
+// ══════════════════════════════════════════════════════════════════
+// P1-13: 운영자 어드민 최소판 (유저 조회, 포인트 수동 조정, 제재)
+// ══════════════════════════════════════════════════════════════════
+
+/**
+ * 제재된 계정의 보상 수령/개봉 요청 차단 헬퍼
+ */
+function assertNotBanned(userData) {
+  if (userData && userData.isBanned === true) {
+    const reason = userData.banReason ? ` (사유: ${userData.banReason})` : "";
+    throw new HttpsError(
+      "permission-denied",
+      `제재된 계정입니다. 보상 수령 및 상자 개봉이 제한됩니다.${reason}`
+    );
+  }
+}
+
+/**
+ * 운영자 권한 검증 헬퍼
+ * - Firebase Custom Claim `admin === true`
+ * - 또는 Firestore `users/{uid}.role === "admin"`
+ * - 또는 환경변수 `ADMIN_UIDS` (쉼표 구분 UID 목록)
+ */
+async function verifyAdmin(request) {
+  const uid = request.auth?.uid;
+  if (!uid) {
+    throw new HttpsError("unauthenticated", "로그인이 필요합니다.");
+  }
+
+  if (request.auth?.token?.admin === true) {
+    return uid;
+  }
+
+  const envUids = String(process.env.ADMIN_UIDS || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (envUids.includes(uid)) {
+    return uid;
+  }
+
+  const callerSnap = await db.collection("users").doc(uid).get();
+  if (callerSnap.exists && callerSnap.data()?.role === "admin") {
+    return uid;
+  }
+
+  throw new HttpsError(
+    "permission-denied",
+    "운영자 권한이 필요합니다. (Firestore users/{uid}.role = 'admin' 설정 필요)"
+  );
+}
+
+/**
+ * [P1-13] 운영자 유저 조회
+ * - UID, PUBG 닉네임, 아이디(usernameLower), 전화번호(phoneClean) 순으로 조회
+ * - 유저 요약 정보 + 최근 원장(ledger) 10건 반환
+ */
+exports.adminLookupUser = onCall(
+  {
+    cors: true,
+    region: "us-central1",
+    memory: "256MiB",
+    timeoutSeconds: 30,
+  },
+  async (request) => {
+    await verifyAdmin(request);
+
+    const rawQuery = String(request.data?.query || "").trim();
+    if (!rawQuery) {
+      throw new HttpsError("invalid-argument", "조회할 UID, PUBG 닉네임, 아이디 또는 전화번호를 입력해주세요.");
+    }
+
+    let targetDoc = null;
+
+    // 1. UID 직접 조회
+    const byId = await db.collection("users").doc(rawQuery).get();
+    if (byId.exists) {
+      targetDoc = byId;
+    }
+
+    // 2. PUBG 닉네임 조회
+    if (!targetDoc) {
+      const byPubg = await db
+        .collection("users")
+        .where("pubgName", "==", rawQuery)
+        .limit(1)
+        .get();
+      if (!byPubg.empty) targetDoc = byPubg.docs[0];
+    }
+
+    // 3. 아이디(usernameLower) 조회
+    if (!targetDoc) {
+      const byUser = await db
+        .collection("users")
+        .where("usernameLower", "==", rawQuery.toLowerCase())
+        .limit(1)
+        .get();
+      if (!byUser.empty) targetDoc = byUser.docs[0];
+    }
+
+    // 4. 전화번호(phoneClean) 조회
+    if (!targetDoc) {
+      const digits = rawQuery.replace(/[^0-9]/g, "");
+      if (digits.length >= 8) {
+        const byPhone = await db
+          .collection("users")
+          .where("phoneClean", "==", digits)
+          .limit(1)
+          .get();
+        if (!byPhone.empty) targetDoc = byPhone.docs[0];
+      }
+    }
+
+    if (!targetDoc) {
+      return { success: true, found: false, message: "일치하는 유저를 찾을 수 없습니다." };
+    }
+
+    const d = targetDoc.data() || {};
+    const targetUid = targetDoc.id;
+
+    // 최근 원장 10건 조회
+    let ledger = [];
+    try {
+      const ledgerSnap = await db
+        .collection("users")
+        .doc(targetUid)
+        .collection("ledger")
+        .orderBy("createdAt", "desc")
+        .limit(10)
+        .get();
+      ledger = ledgerSnap.docs.map((doc) => {
+        const ld = doc.data() || {};
+        const tsMs = toEpochMs(ld.createdAt);
+        return {
+          id: doc.id,
+          type: String(ld.type || "UNKNOWN"),
+          amount: Number(ld.amount || 0),
+          balanceAfter: Number(ld.balanceAfter || 0),
+          description: String(ld.description || ""),
+          adminUid: ld.adminUid || null,
+          createdAt: tsMs ? new Date(tsMs).toISOString() : null,
+        };
+      });
+    } catch (e) {
+      logger.warn(`[adminLookupUser] 원장 조회 경고 (${targetUid}):`, e.message);
+    }
+
+    const bannedAtMs = toEpochMs(d.bannedAt);
+    return {
+      success: true,
+      found: true,
+      user: {
+        uid: targetUid,
+        username: d.username || null,
+        pubgName: d.pubgName || null,
+        pubgPlatform: d.pubgPlatform || "steam",
+        phone: d.phone || null,
+        role: d.role || "user",
+        currentPoints: Number(d.currentPoints || 0),
+        currentBoxes: Number(d.currentBoxes || 0),
+        currentGoldenBoxes: Number(d.currentGoldenBoxes || 0),
+        ownershipVerified: Boolean(d.ownershipVerified),
+        isBanned: Boolean(d.isBanned),
+        banReason: d.banReason || null,
+        bannedAt: bannedAtMs ? new Date(bannedAtMs).toISOString() : null,
+      },
+      ledger,
+    };
+  }
+);
+
+/**
+ * [P1-13] 운영자 포인트 수동 조정 (지급 / 차감 + 원장 감사 로그 기록)
+ */
+exports.adminAdjustPoints = onCall(
+  {
+    cors: true,
+    region: "us-central1",
+    memory: "256MiB",
+    timeoutSeconds: 30,
+  },
+  async (request) => {
+    const adminUid = await verifyAdmin(request);
+
+    const targetUid = String(request.data?.targetUid || "").trim();
+    const delta = Math.trunc(Number(request.data?.delta || 0));
+    const reason = String(request.data?.reason || "").trim();
+
+    if (!targetUid) {
+      throw new HttpsError("invalid-argument", "대상 유저 UID가 필요합니다.");
+    }
+    if (!Number.isFinite(delta) || delta === 0 || Math.abs(delta) > 1000000) {
+      throw new HttpsError("invalid-argument", "조정 포인트는 0이 아닌 -1,000,000 ~ +1,000,000 범위여야 합니다.");
+    }
+    if (reason.length < 2 || reason.length > 200) {
+      throw new HttpsError("invalid-argument", "조정 사유를 2~200자로 입력해주세요.");
+    }
+
+    const targetRef = db.collection("users").doc(targetUid);
+    const ledgerRef = targetRef.collection("ledger").doc();
+
+    return await db.runTransaction(async (t) => {
+      const snap = await t.get(targetRef);
+      if (!snap.exists) {
+        throw new HttpsError("not-found", "대상 유저를 찾을 수 없습니다.");
+      }
+
+      const d = snap.data() || {};
+      const previousPoints = Number(d.currentPoints || 0);
+      const newPoints = Math.max(0, previousPoints + delta);
+      const actualDelta = newPoints - previousPoints;
+
+      t.update(targetRef, {
+        currentPoints: newPoints,
+        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+
+      t.set(ledgerRef, {
+        id: ledgerRef.id,
+        uid: targetUid,
+        type: "ADMIN_ADJUST",
+        amount: actualDelta,
+        balanceAfter: newPoints,
+        description: `[운영자 조정] ${reason}`,
+        adminUid,
+        createdAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+
+      logger.info(`[adminAdjustPoints] admin=${adminUid} target=${targetUid} delta=${actualDelta} reason=${reason}`);
+      return {
+        success: true,
+        targetUid,
+        previousPoints,
+        newPoints,
+        delta: actualDelta,
+      };
+    });
+  }
+);
+
+/**
+ * [P1-13] 운영자 유저 제재 / 제재 해제 + 원장 감사 로그 기록
+ */
+exports.adminSetUserBan = onCall(
+  {
+    cors: true,
+    region: "us-central1",
+    memory: "256MiB",
+    timeoutSeconds: 30,
+  },
+  async (request) => {
+    const adminUid = await verifyAdmin(request);
+
+    const targetUid = String(request.data?.targetUid || "").trim();
+    const isBanned = Boolean(request.data?.isBanned);
+    const reason = String(request.data?.reason || "").trim();
+
+    if (!targetUid) {
+      throw new HttpsError("invalid-argument", "대상 유저 UID가 필요합니다.");
+    }
+    if (targetUid === adminUid && isBanned) {
+      throw new HttpsError("failed-precondition", "본인 운영자 계정은 제재할 수 없습니다.");
+    }
+    if (isBanned && (reason.length < 2 || reason.length > 200)) {
+      throw new HttpsError("invalid-argument", "제재 사유를 2~200자로 입력해주세요.");
+    }
+
+    const targetRef = db.collection("users").doc(targetUid);
+    const ledgerRef = targetRef.collection("ledger").doc();
+
+    return await db.runTransaction(async (t) => {
+      const snap = await t.get(targetRef);
+      if (!snap.exists) {
+        throw new HttpsError("not-found", "대상 유저를 찾을 수 없습니다.");
+      }
+
+      const d = snap.data() || {};
+      const currentPoints = Number(d.currentPoints || 0);
+      const resolvedReason = isBanned ? reason : null;
+
+      t.update(targetRef, {
+        isBanned,
+        banReason: resolvedReason,
+        bannedAt: isBanned ? admin.firestore.FieldValue.serverTimestamp() : null,
+        bannedBy: isBanned ? adminUid : null,
+        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+
+      t.set(ledgerRef, {
+        id: ledgerRef.id,
+        uid: targetUid,
+        type: isBanned ? "ADMIN_BAN" : "ADMIN_UNBAN",
+        amount: 0,
+        balanceAfter: currentPoints,
+        description: isBanned
+          ? `[운영자 제재] ${reason}`
+          : `[운영자 제재 해제] ${reason || "해제 처리"}`,
+        adminUid,
+        createdAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+
+      logger.info(`[adminSetUserBan] admin=${adminUid} target=${targetUid} isBanned=${isBanned}`);
+      return {
+        success: true,
+        targetUid,
+        isBanned,
+        banReason: resolvedReason,
+      };
+    });
   }
 );
