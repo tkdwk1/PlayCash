@@ -69,6 +69,9 @@ class AnalyticsService {
   static Future<void> logPopupAdShown({String placement = 'box_open'}) =>
       logEvent('popup_ad_shown', params: {'placement': placement});
 
+  static Future<void> logRewardedAdShown({required String placement}) =>
+      logEvent('rewarded_ad_shown', params: {'placement': placement});
+
   static Future<void> logRewardedAdCompleted({
     required String placement,
     required int rewardPoints,
@@ -82,10 +85,18 @@ class AnalyticsService {
     String eventName, {
     Map<String, Object?> params = const {},
   }) async {
+    final sanitized = <String, Object?>{};
+    params.forEach((k, v) {
+      if (v is double && (!v.isFinite)) return;
+      if (v is String || v is num || v is bool) {
+        sanitized[k] = v;
+      }
+    });
+
     _recentEvents.add(
       AnalyticsEventRecord(
         eventName: eventName,
-        params: Map<String, Object?>.unmodifiable(params),
+        params: Map<String, Object?>.unmodifiable(sanitized),
         timestamp: DateTime.now(),
       ),
     );
@@ -101,7 +112,7 @@ class AnalyticsService {
       final token = await user.getIdToken();
       if (token == null) return;
 
-      await http
+      final res = await http
           .post(
             Uri.parse('$_functionsBaseUrl/logAnalyticsEvent'),
             headers: {
@@ -111,11 +122,17 @@ class AnalyticsService {
             body: jsonEncode({
               'data': {
                 'eventName': eventName,
-                'params': params,
+                'params': sanitized,
               },
             }),
           )
           .timeout(const Duration(seconds: 6));
+
+      if (res.statusCode != 200) {
+        debugPrint(
+          '[Analytics] logEvent($eventName) HTTP ${res.statusCode}: ${res.body}',
+        );
+      }
     } catch (e) {
       debugPrint('[Analytics] logEvent($eventName) notice: $e');
     }

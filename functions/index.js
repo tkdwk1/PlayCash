@@ -1093,6 +1093,13 @@ async function syncUserMatchesCore({
           boxesEarned: txResult.boxesToGrant || 0,
           pointsAwarded: txResult.verifiedPromoted ? 30 : 0,
         }).catch(() => {});
+        if (txResult.boxesToGrant > 0) {
+          recordAnalyticsEvent(uid, "box_earned", {
+            count: txResult.boxesToGrant,
+            source: "match_survival",
+            matchId: parsed.matchId,
+          }).catch(() => {});
+        }
       }
 
       if (txResult.fcmToken) {
@@ -1773,6 +1780,10 @@ exports.claimAdBonus = onCall(
       pointsAwarded: bonusAmount,
       rewardedAdsCompleted: 1,
     }).catch(() => {});
+    recordAnalyticsEvent(uid, "rewarded_ad_completed", {
+      placement: "ad_offer_bonus",
+      rewardPoints: bonusAmount,
+    }).catch(() => {});
 
     return result;
   }
@@ -1808,7 +1819,7 @@ exports.claimMissionReward = onCall(
     const missionRef = db.collection("users").doc(uid).collection(subCol).doc(cycleKey);
     const userRef = db.collection("users").doc(uid);
 
-    return await db.runTransaction(async (t) => {
+    const txResult = await db.runTransaction(async (t) => {
       const [mSnap, uSnap] = await Promise.all([t.get(missionRef), t.get(userRef)]);
       let uData = uSnap.exists ? uSnap.data() : null;
       if (!uData) {
@@ -1882,6 +1893,20 @@ exports.claimMissionReward = onCall(
         newBoxes: currentBoxes,
       };
     });
+
+    if (txResult?.rewardBoxes > 0) {
+      recordDailyEconomyMetric({
+        uid,
+        boxesEarned: txResult.rewardBoxes,
+      }).catch(() => {});
+      recordAnalyticsEvent(uid, "box_earned", {
+        count: txResult.rewardBoxes,
+        source: `mission_${period}`,
+        missionId,
+      }).catch(() => {});
+    }
+
+    return txResult;
   }
 );
 
@@ -1906,7 +1931,7 @@ exports.claimAllMissions = onCall(
     const now = new Date();
     const userRef = db.collection("users").doc(uid);
 
-    return await db.runTransaction(async (t) => {
+    const txResult = await db.runTransaction(async (t) => {
       // 모든 Read를 먼저 실행한 뒤 Write 수행 (Firestore 트랜잭션 규칙 준수)
       const missionRefs = periodsToProcess.map((p) => {
         const cycleKey = p === "daily" ? getDailyPeriodKey(now) : getWeeklyPeriodKey(now);
@@ -2007,6 +2032,20 @@ exports.claimAllMissions = onCall(
         claimedMissions: claimedList,
       };
     });
+
+    if (txResult?.totalBoxes > 0) {
+      recordDailyEconomyMetric({
+        uid,
+        boxesEarned: txResult.totalBoxes,
+      }).catch(() => {});
+      recordAnalyticsEvent(uid, "box_earned", {
+        count: txResult.totalBoxes,
+        source: "mission_claim_all",
+        claimedCount: txResult.claimedCount || 0,
+      }).catch(() => {});
+    }
+
+    return txResult;
   }
 );
 
@@ -3072,6 +3111,33 @@ async function recordDailyEconomyMetric({
 }
 
 /**
+ * [P2-07] 서버 내부에서 analytics_events 원본 이벤트 1건 기록 (NaN/Infinity 방어 포함)
+ */
+async function recordAnalyticsEvent(uid, eventName, rawParams = {}) {
+  if (!uid || !ALLOWED_ANALYTICS_EVENTS.has(eventName)) return;
+  const safeParams = {};
+  if (rawParams && typeof rawParams === "object") {
+    for (const [k, v] of Object.entries(rawParams).slice(0, 12)) {
+      if (typeof v === "string") {
+        safeParams[String(k).slice(0, 40)] = v.slice(0, 120);
+      } else if (typeof v === "number" && Number.isFinite(v)) {
+        safeParams[String(k).slice(0, 40)] = v;
+      } else if (typeof v === "boolean") {
+        safeParams[String(k).slice(0, 40)] = v;
+      }
+    }
+  }
+  const dateKey = getKstDateKey();
+  await db.collection("analytics_events").add({
+    uid,
+    eventName,
+    params: safeParams,
+    dateKey,
+    createdAt: admin.firestore.FieldValue.serverTimestamp(),
+  });
+}
+
+/**
  * [P2-07] 클라이언트 이벤트 로깅 (세션/리텐션/광고 노출·완료/상자 이벤트)
  */
 exports.logAnalyticsEvent = onCall(
@@ -3096,29 +3162,15 @@ exports.logAnalyticsEvent = onCall(
       request.data?.params && typeof request.data.params === "object"
         ? request.data.params
         : {};
-    const safeParams = {};
-    for (const [k, v] of Object.entries(rawParams).slice(0, 12)) {
-      if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") {
-        safeParams[String(k).slice(0, 40)] =
-          typeof v === "string" ? v.slice(0, 120) : v;
-      }
-    }
+    await recordAnalyticsEvent(uid, eventName, rawParams);
 
+    // rewarded_ad_completed는 서버 보상 함수(claimAdBonus/openGoldenBox/syncDemoState)에서
+    // 1회 정확히 집계하므로 여기서는 중복 증가시키지 않음
     const dateKey = getKstDateKey();
-    await db.collection("analytics_events").add({
-      uid,
-      eventName,
-      params: safeParams,
-      dateKey,
-      createdAt: admin.firestore.FieldValue.serverTimestamp(),
-    });
-
     if (eventName === "session_start" || eventName === "retention_ping") {
       await recordDailyEconomyMetric({ uid, sessions: 1 });
     } else if (eventName === "popup_ad_shown") {
       await recordDailyEconomyMetric({ uid, popupAdsShown: 1 });
-    } else if (eventName === "rewarded_ad_completed") {
-      await recordDailyEconomyMetric({ uid, rewardedAdsCompleted: 1 });
     }
 
     return { success: true, dateKey, eventName };

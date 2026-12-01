@@ -23,19 +23,28 @@ void main() {
         goldenDropped: false,
       );
       await AnalyticsService.logPopupAdShown();
+      await AnalyticsService.logRewardedAdShown(placement: 'golden_box');
       await AnalyticsService.logRewardedAdCompleted(
         placement: 'golden_box',
         rewardPoints: 15,
       );
+      await AnalyticsService.logEvent(
+        'retention_ping',
+        params: {'badNaN': double.nan, 'badInf': double.infinity, 'ok': true},
+      );
 
       final events = AnalyticsService.recentEvents;
-      expect(events.length, 5);
+      expect(events.length, 7);
       expect(events[0].eventName, 'session_start');
       expect(events[0].params['platform'], 'steam');
       expect(events[1].eventName, 'box_earned');
       expect(events[2].eventName, 'box_opened');
       expect(events[3].eventName, 'popup_ad_shown');
-      expect(events[4].eventName, 'rewarded_ad_completed');
+      expect(events[4].eventName, 'rewarded_ad_shown');
+      expect(events[5].eventName, 'rewarded_ad_completed');
+      expect(events[6].params.containsKey('badNaN'), isFalse);
+      expect(events[6].params.containsKey('badInf'), isFalse);
+      expect(events[6].params['ok'], isTrue);
     });
 
     test('AdminEconomySummary.fromJson이 지급액·추정 광고수익·지급률을 정확히 파싱한다', () {

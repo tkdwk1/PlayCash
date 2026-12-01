@@ -34,6 +34,7 @@ Future<void> showBoxOpenDialog(
   // expiry 지정 = 상자 목록 시트에서 특정 상자 1개 개봉 (개봉 후 목록으로 복귀)
   final single = expiry != null;
   if (golden) {
+    unawaited(AnalyticsService.logRewardedAdShown(placement: 'golden_box'));
     final watched = await showRewardedAd(
       context,
       seconds: Economy.goldenAdSeconds,
@@ -43,6 +44,14 @@ Future<void> showBoxOpenDialog(
 
     // 광고 시청 직후 딜레이 없이 0ms로 다이얼로그 즉시 오픈 + 병렬 비동기 서버 개봉
     final goldenFuture = s.openGoldenBoxAsync(expiry: expiry);
+    unawaited(
+      goldenFuture.then(
+        (pts) => AnalyticsService.logRewardedAdCompleted(
+          placement: 'golden_box',
+          rewardPoints: pts,
+        ),
+      ),
+    );
     await showDialog<void>(
       context: context,
       barrierDismissible: false,
@@ -566,6 +575,7 @@ Future<void> _showAdOffer(BuildContext context) async {
   );
   if (accept != true || !context.mounted) return;
   final s = AppScope.read(context);
+  unawaited(AnalyticsService.logRewardedAdShown(placement: 'ad_offer_bonus'));
   final ok = await showRewardedAd(
     context,
     seconds: Economy.bonusAdSeconds,
