@@ -1109,10 +1109,15 @@ void _showMatchDetailSheet(
   final min = m.survived.inMinutes;
   final sec = m.survived.inSeconds % 60;
   final distKm = (m.totalDistanceM / 1000).toStringAsFixed(2);
-  final maxSquadDamage = [
-    m.damage,
-    ...m.teammates.map((t) => t.damage),
-  ].fold<int>(1, (acc, v) => v > acc ? v : acc);
+  final dpm = min > 0 ? (m.damage / min).round() : m.damage;
+  final topPercent =
+      ((m.rank / (m.totalTeams > 0 ? m.totalTeams : 1)) * 100).clamp(1, 100).round();
+
+  final allDamages = [m.damage, ...m.teammates.map((t) => t.damage)];
+  final maxSquadDamage = allDamages.fold<int>(1, (acc, v) => v > acc ? v : acc);
+  final totalSquadDamage = allDamages.fold<int>(0, (acc, v) => acc + v);
+  final totalSquadKills =
+      m.kills + m.teammates.fold<int>(0, (acc, t) => acc + t.kills);
 
   showModalBottomSheet<void>(
     context: context,
@@ -1120,252 +1125,425 @@ void _showMatchDetailSheet(
     isScrollControlled: true,
     useSafeArea: true,
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
     builder: (ctx) {
-      return SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+      final maxHeight = MediaQuery.of(ctx).size.height * 0.88;
+      return ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxHeight),
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppColors.border,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: rankColor.withValues(alpha: 0.16),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: rankColor.withValues(alpha: 0.5)),
-                  ),
-                  child: Text(
-                    '#${m.rank} / ${m.totalTeams}',
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w900,
-                      color: rankColor,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '${m.map} · ${m.mode}',
-                        style: const TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '플레이 시각: ${fmtTime(m.playedAt)}',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 18),
-
-            // DAK.GG 스타일 상세 전투 기록 그리드
-            const Text(
-              '전투 상세 기록 (DAK.GG / PUBG 공식 API)',
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.textSecondary),
-            ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
             Container(
-              padding: const EdgeInsets.all(14),
+              width: 42,
+              height: 4,
               decoration: BoxDecoration(
-                color: AppColors.surfaceHigh,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.border),
-              ),
-              child: Column(
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _MatchKpiCell(
-                          label: '킬',
-                          value: '${m.kills}',
-                          valueSize: 20,
-                          valueColor: m.kills >= 3
-                              ? AppColors.gold
-                              : (m.kills > 0 ? AppColors.coral : AppColors.textPrimary),
-                        ),
-                      ),
-                      _kpiDivider(height: 30),
-                      Expanded(
-                        child: _MatchKpiCell(
-                          label: '어시',
-                          value: '${m.assists}',
-                          valueSize: 20,
-                          valueColor: m.assists > 0 ? AppColors.blue : AppColors.textPrimary,
-                        ),
-                      ),
-                      _kpiDivider(height: 30),
-                      Expanded(
-                        child: _MatchKpiCell(
-                          label: '기절',
-                          value: '${m.dbnos}',
-                          valueSize: 20,
-                          valueColor: m.dbnos > 0 ? AppColors.purple : AppColors.textPrimary,
-                        ),
-                      ),
-                      _kpiDivider(height: 30),
-                      Expanded(
-                        child: _MatchKpiCell(
-                          label: '딜량',
-                          value: fmtNum(m.damage),
-                          valueSize: 20,
-                          valueColor: m.damage >= 400
-                              ? AppColors.gold
-                              : (m.damage >= 200 ? AppColors.orange : AppColors.textPrimary),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 12),
-                    child: Divider(height: 1, color: AppColors.border),
-                  ),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
-                    children: [
-                      StatColumn(label: '생존 시간', value: '$min분 $sec초'),
-                      StatColumn(label: '헤드샷 / 최장', value: '${m.headshotKills} / ${m.longestKill}m'),
-                      StatColumn(label: '이동 / 회복', value: '${distKm}km · ${m.heals + m.boosts}'),
-                    ],
-                  ),
-                ],
+                color: AppColors.border,
+                borderRadius: BorderRadius.circular(2),
               ),
             ),
-            const SizedBox(height: 16),
-
-            // 우리 팀 스쿼드 목록 (본인 + 팀원 전적)
-            Text(
-              m.teammates.isEmpty
-                  ? '함께 플레이한 팀원 (솔로 / 단독 플레이)'
-                  : '함께 플레이한 팀원 목록 (총 ${m.teammates.length + 1}명)',
-              style: const TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w800,
-                color: AppColors.textSecondary,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: AppColors.surfaceHigh,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.border),
-              ),
-              child: Column(
-                children: [
-                  _SquadMemberRow(
-                    name: myNickname,
-                    isMe: true,
-                    kills: m.kills,
-                    assists: m.assists,
-                    dbnos: m.dbnos,
-                    damage: m.damage,
-                    maxDamage: maxSquadDamage,
-                    survivedMin: min,
-                  ),
-                  for (final t in m.teammates) ...[
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 9),
-                      child: Divider(height: 1, color: AppColors.border),
+            const SizedBox(height: 12),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(18, 2, 18, 18),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // 1. 상단 히어로 배너 (등수 · 맵/모드 · 시각 · 보상 요약)
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [
+                            rankColor.withValues(alpha: 0.18),
+                            AppColors.surfaceHigh,
+                          ],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: rankColor.withValues(alpha: 0.45)),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                            decoration: BoxDecoration(
+                              color: AppColors.bg.withValues(alpha: 0.55),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: rankColor.withValues(alpha: 0.5)),
+                            ),
+                            child: Column(
+                              children: [
+                                if (m.rank == 1)
+                                  const Text(
+                                    'CHICKEN',
+                                    style: TextStyle(
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.w900,
+                                      color: AppColors.gold,
+                                    ),
+                                  )
+                                else if (m.rank <= 10)
+                                  const Text(
+                                    'TOP 10',
+                                    style: TextStyle(
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.w900,
+                                      color: AppColors.teal,
+                                    ),
+                                  ),
+                                Text(
+                                  '#${m.rank}',
+                                  style: TextStyle(
+                                    fontSize: 24,
+                                    fontWeight: FontWeight.w900,
+                                    color: rankColor,
+                                    height: 1.05,
+                                  ),
+                                ),
+                                Text(
+                                  '/ ${m.totalTeams}팀',
+                                  style: const TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '${m.map} · ${m.mode}',
+                                  style: const TextStyle(
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w900,
+                                    color: AppColors.textPrimary,
+                                  ),
+                                ),
+                                const SizedBox(height: 5),
+                                Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.schedule,
+                                      size: 13,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      '플레이 시각: ${fmtTime(m.playedAt)}',
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        color: AppColors.textSecondary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 7),
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 4,
+                                  children: [
+                                    TagChip(
+                                      m.platform == 'kakao' ? 'Kakao' : 'Steam',
+                                      color: m.platform == 'kakao'
+                                          ? AppColors.gold
+                                          : AppColors.blue,
+                                    ),
+                                    if (m.isCasual)
+                                      const TagChip('캐주얼', color: AppColors.purple),
+                                    if (m.partyVerified)
+                                      const TagChip('파티 부스터', color: AppColors.teal),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                    _SquadMemberRow(
-                      name: t.name,
-                      isMe: false,
-                      kills: t.kills,
-                      assists: t.assists,
-                      dbnos: t.dbnos,
-                      damage: t.damage,
-                      maxDamage: maxSquadDamage,
-                      survivedMin: t.survived.inMinutes,
+                    const SizedBox(height: 18),
+
+                    // 2. DAK.GG 스타일 상세 전투 기록 (2x2 대형 카드 + 3칸 보조 지표)
+                    const Row(
+                      children: [
+                        Icon(Icons.analytics_outlined, size: 15, color: AppColors.blue),
+                        SizedBox(width: 6),
+                        Text(
+                          '전투 상세 기록 (DAK.GG / PUBG 공식 API)',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _DetailStatCard(
+                            icon: Icons.gps_fixed,
+                            label: '킬 (KILLS)',
+                            value: '${m.kills}',
+                            subLabel: '헤드샷 ${m.headshotKills}회',
+                            accentColor: m.kills >= 3
+                                ? AppColors.gold
+                                : (m.kills > 0 ? AppColors.coral : AppColors.textSecondary),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _DetailStatCard(
+                            icon: Icons.handshake_outlined,
+                            label: '어시스트 (ASSISTS)',
+                            value: '${m.assists}',
+                            subLabel: '기절(DBNO) ${m.dbnos}회',
+                            accentColor:
+                                m.assists > 0 ? AppColors.blue : AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _DetailStatCard(
+                            icon: Icons.local_fire_department_outlined,
+                            label: '총 피해량 (DMG)',
+                            value: fmtNum(m.damage),
+                            subLabel: '분당 $dpm 딜',
+                            accentColor: m.damage >= 400
+                                ? AppColors.gold
+                                : (m.damage >= 200
+                                    ? AppColors.orange
+                                    : AppColors.textPrimary),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _DetailStatCard(
+                            icon: Icons.timer_outlined,
+                            label: '생존 시간',
+                            value: '$min분 $sec초',
+                            subLabel: '상위 $topPercent%',
+                            accentColor:
+                                min >= 5 ? AppColors.teal : AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 8),
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceHigh,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: _MatchKpiCell(
+                              label: '최장 킬 거리',
+                              value: '${m.longestKill}m',
+                              valueSize: 14.5,
+                              valueColor: m.longestKill > 0
+                                  ? AppColors.blue
+                                  : AppColors.textSecondary,
+                            ),
+                          ),
+                          _kpiDivider(height: 26),
+                          Expanded(
+                            child: _MatchKpiCell(
+                              label: '총 이동 거리',
+                              value: '${distKm}km',
+                              valueSize: 14.5,
+                              valueColor: AppColors.textPrimary,
+                            ),
+                          ),
+                          _kpiDivider(height: 26),
+                          Expanded(
+                            child: _MatchKpiCell(
+                              label: '회복 / 부스트',
+                              value: '${m.heals} / ${m.boosts}',
+                              valueSize: 14.5,
+                              valueColor: AppColors.teal,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+
+                    // 3. 우리 팀 스쿼드 목록 (본인 + 팀원 전적)
+                    Row(
+                      children: [
+                        const Icon(Icons.groups_outlined, size: 16, color: AppColors.blue),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            m.teammates.isEmpty
+                                ? '함께 플레이한 팀원 (솔로 / 단독 플레이)'
+                                : '함께 플레이한 팀원 목록 (총 ${m.teammates.length + 1}명)',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        ),
+                        if (m.teammates.isNotEmpty)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: AppColors.surfaceHigh,
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: AppColors.border),
+                            ),
+                            child: Text(
+                              '팀 합계 $totalSquadKills킬 · ${fmtNum(totalSquadDamage)}딜',
+                              style: const TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Column(
+                      children: [
+                        _SquadMemberRow(
+                          name: myNickname,
+                          isMe: true,
+                          isMvp: m.teammates.isNotEmpty &&
+                              m.damage > 0 &&
+                              m.damage == maxSquadDamage,
+                          kills: m.kills,
+                          assists: m.assists,
+                          dbnos: m.dbnos,
+                          damage: m.damage,
+                          maxDamage: maxSquadDamage,
+                          totalSquadDamage: totalSquadDamage,
+                          survivedMin: min,
+                        ),
+                        for (final t in m.teammates) ...[
+                          const SizedBox(height: 8),
+                          _SquadMemberRow(
+                            name: t.name,
+                            isMe: false,
+                            isMvp: t.damage > 0 && t.damage == maxSquadDamage,
+                            kills: t.kills,
+                            assists: t.assists,
+                            dbnos: t.dbnos,
+                            damage: t.damage,
+                            maxDamage: maxSquadDamage,
+                            totalSquadDamage: totalSquadDamage,
+                            survivedMin: t.survived.inMinutes,
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 18),
+
+                    // 4. PlayCash 보상 판정 상세 영수증
+                    const Row(
+                      children: [
+                        Icon(Icons.receipt_long_outlined, size: 15, color: AppColors.teal),
+                        SizedBox(width: 6),
+                        Text(
+                          'PlayCash 보상 판정 확인',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: m.isPreSignup
+                            ? AppColors.surfaceHigh
+                            : (m.isRewarded
+                                ? AppColors.teal.withValues(alpha: 0.1)
+                                : AppColors.coral.withValues(alpha: 0.1)),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: m.isPreSignup
+                              ? AppColors.border
+                              : (m.isRewarded
+                                  ? AppColors.teal.withValues(alpha: 0.4)
+                                  : AppColors.coral.withValues(alpha: 0.4)),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _ReceiptRow(
+                            label: '매치 시점 판정',
+                            value: m.isPreSignup
+                                ? '가입 이전 플레이 (보상 대상 아님)'
+                                : '가입 이후 플레이 ✓',
+                            valueColor:
+                                m.isPreSignup ? AppColors.textSecondary : AppColors.teal,
+                          ),
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 8),
+                            child: Divider(height: 1, color: AppColors.border),
+                          ),
+                          _ReceiptRow(
+                            label: '생존 시간 기준 (5분당 1상자)',
+                            value: '$min분 $sec초 생존',
+                            valueColor: min >= 5 ? AppColors.textPrimary : AppColors.coral,
+                          ),
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 8),
+                            child: Divider(height: 1, color: AppColors.border),
+                          ),
+                          _ReceiptRow(
+                            label: '최종 보상 지급 상태',
+                            value: m.isPreSignup
+                                ? '가입 전 전적 조회 전용 (0상자)'
+                                : (m.boxesAwarded > 0
+                                    ? '일반 상자 +${m.boxesAwarded}개 지급 완료'
+                                    : '미지급 (${m.rejectReason ?? "조건 미달"})'),
+                            valueColor: m.isRewarded ? AppColors.teal : AppColors.coral,
+                          ),
+                        ],
+                      ),
                     ),
                   ],
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-
-            // PlayCash 보상 판정 상세 영수증
-            const Text(
-              'PlayCash 보상 판정 확인',
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.textSecondary),
-            ),
-            const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: m.isPreSignup
-                    ? AppColors.surfaceHigh
-                    : (m.isRewarded
-                        ? AppColors.teal.withValues(alpha: 0.1)
-                        : AppColors.coral.withValues(alpha: 0.1)),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: m.isPreSignup
-                      ? AppColors.border
-                      : (m.isRewarded
-                          ? AppColors.teal.withValues(alpha: 0.4)
-                          : AppColors.coral.withValues(alpha: 0.4)),
                 ),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _ReceiptRow(
-                    label: '매치 시점 판정',
-                    value: m.isPreSignup ? '가입 이전 플레이 (보상 대상 아님)' : '가입 이후 플레이 ✓',
-                    valueColor: m.isPreSignup ? AppColors.textSecondary : AppColors.teal,
-                  ),
-                  const SizedBox(height: 6),
-                  _ReceiptRow(
-                    label: '생존 시간 기준 (5분당 1상자)',
-                    value: '$min분 $sec초 생존',
-                    valueColor: min >= 5 ? AppColors.textPrimary : AppColors.coral,
-                  ),
-                  const SizedBox(height: 6),
-                  _ReceiptRow(
-                    label: '최종 보상 지급 상태',
-                    value: m.isPreSignup
-                        ? '가입 전 전적 조회 전용 (0상자)'
-                        : (m.boxesAwarded > 0
-                            ? '일반 상자 +${m.boxesAwarded}개 지급 완료'
-                            : '미지급 (${m.rejectReason ?? "조건 미달"})'),
-                    valueColor: m.isRewarded ? AppColors.teal : AppColors.coral,
-                  ),
-                ],
-              ),
             ),
-            const SizedBox(height: 18),
-            FilledButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('확인'),
+            // 하단 고정 확인 버튼
+            Container(
+              padding: const EdgeInsets.fromLTRB(18, 10, 18, 16),
+              decoration: const BoxDecoration(
+                color: AppColors.surface,
+                border: Border(top: BorderSide(color: AppColors.border)),
+              ),
+              child: SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  child: const Text('확인'),
+                ),
+              ),
             ),
           ],
         ),
@@ -1469,131 +1647,256 @@ class _MiniStatPill extends StatelessWidget {
   }
 }
 
+class _DetailStatCard extends StatelessWidget {
+  const _DetailStatCard({
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.subLabel,
+    required this.accentColor,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+  final String subLabel;
+  final Color accentColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(13, 11, 13, 11),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceHigh,
+        borderRadius: BorderRadius.circular(13),
+        border: Border.all(color: accentColor.withValues(alpha: 0.32)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 14, color: accentColor),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w900,
+              color: accentColor,
+              height: 1.1,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            subLabel,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textSecondary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _SquadMemberRow extends StatelessWidget {
   const _SquadMemberRow({
     required this.name,
     required this.isMe,
+    required this.isMvp,
     required this.kills,
     required this.assists,
     required this.dbnos,
     required this.damage,
     required this.maxDamage,
+    required this.totalSquadDamage,
     required this.survivedMin,
   });
 
   final String name;
   final bool isMe;
+  final bool isMvp;
   final int kills;
   final int assists;
   final int dbnos;
   final int damage;
   final int maxDamage;
+  final int totalSquadDamage;
   final int survivedMin;
 
   @override
   Widget build(BuildContext context) {
     final dmgRatio = maxDamage > 0 ? (damage / maxDamage).clamp(0.0, 1.0) : 0.0;
-    final barColor = isMe ? AppColors.blue : AppColors.orange;
+    final dmgSharePct =
+        totalSquadDamage > 0 ? ((damage / totalSquadDamage) * 100).round() : 0;
+    final barColor = isMvp ? AppColors.gold : (isMe ? AppColors.blue : AppColors.orange);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Icon(
-              isMe ? Icons.person : Icons.person_outline,
-              size: 16,
-              color: isMe ? AppColors.blue : AppColors.textSecondary,
-            ),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Row(
-                children: [
-                  Flexible(
-                    child: Text(
-                      name,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: isMe ? FontWeight.w900 : FontWeight.w700,
-                        color: isMe ? AppColors.blue : AppColors.textPrimary,
-                      ),
-                    ),
-                  ),
-                  if (isMe) ...[
-                    const SizedBox(width: 5),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                      decoration: BoxDecoration(
-                        color: AppColors.blue.withValues(alpha: 0.2),
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: const Text(
-                        'ME',
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: isMe
+            ? AppColors.blue.withValues(alpha: 0.1)
+            : AppColors.surfaceHigh,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: isMe
+              ? AppColors.blue.withValues(alpha: 0.45)
+              : AppColors.border,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                isMe ? Icons.person : Icons.person_outline,
+                size: 16,
+                color: isMe ? AppColors.blue : AppColors.textSecondary,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        name,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 9.5,
-                          fontWeight: FontWeight.w900,
-                          color: AppColors.blue,
+                          fontSize: 13.5,
+                          fontWeight: isMe ? FontWeight.w900 : FontWeight.w700,
+                          color: isMe ? AppColors.blue : AppColors.textPrimary,
                         ),
                       ),
                     ),
+                    if (isMe) ...[
+                      const SizedBox(width: 5),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                        decoration: BoxDecoration(
+                          color: AppColors.blue.withValues(alpha: 0.22),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: const Text(
+                          'ME',
+                          style: TextStyle(
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w900,
+                            color: AppColors.blue,
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (isMvp) ...[
+                      const SizedBox(width: 5),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                        decoration: BoxDecoration(
+                          color: AppColors.gold.withValues(alpha: 0.22),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: const Text(
+                          '딜 1위',
+                          style: TextStyle(
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w900,
+                            color: AppColors.gold,
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              '생존 $survivedMin분',
-              style: const TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: AppColors.textSecondary,
+              const SizedBox(width: 8),
+              Text(
+                '생존 $survivedMin분',
+                style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textSecondary,
+                ),
               ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        Row(
-          children: [
-            _MiniStatPill(
-              label: '킬',
-              value: '$kills',
-              color: kills > 0 ? AppColors.coral : AppColors.textSecondary,
-            ),
-            const SizedBox(width: 6),
-            _MiniStatPill(
-              label: '어시',
-              value: '$assists',
-              color: assists > 0 ? AppColors.blue : AppColors.textSecondary,
-            ),
-            const SizedBox(width: 6),
-            _MiniStatPill(
-              label: '기절',
-              value: '$dbnos',
-              color: dbnos > 0 ? AppColors.purple : AppColors.textSecondary,
-            ),
-            const Spacer(),
-            Text(
-              '${fmtNum(damage)} 딜',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w900,
-                color: damage >= 300 ? AppColors.orange : AppColors.textPrimary,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 5),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(4),
-          child: LinearProgressIndicator(
-            value: dmgRatio,
-            minHeight: 5,
-            backgroundColor: AppColors.surface,
-            valueColor: AlwaysStoppedAnimation<Color>(barColor.withValues(alpha: 0.8)),
+            ],
           ),
-        ),
-      ],
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              _MiniStatPill(
+                label: '킬',
+                value: '$kills',
+                color: kills > 0 ? AppColors.coral : AppColors.textSecondary,
+              ),
+              const SizedBox(width: 6),
+              _MiniStatPill(
+                label: '어시',
+                value: '$assists',
+                color: assists > 0 ? AppColors.blue : AppColors.textSecondary,
+              ),
+              const SizedBox(width: 6),
+              _MiniStatPill(
+                label: '기절',
+                value: '$dbnos',
+                color: dbnos > 0 ? AppColors.purple : AppColors.textSecondary,
+              ),
+              const Spacer(),
+              Text(
+                '${fmtNum(damage)} 딜',
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w900,
+                  color: isMvp
+                      ? AppColors.gold
+                      : (damage >= 300 ? AppColors.orange : AppColors.textPrimary),
+                ),
+              ),
+              if (totalSquadDamage > 0) ...[
+                const SizedBox(width: 4),
+                Text(
+                  '($dmgSharePct%)',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 6),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: dmgRatio,
+              minHeight: 6,
+              backgroundColor: AppColors.surface,
+              valueColor: AlwaysStoppedAnimation<Color>(barColor.withValues(alpha: 0.85)),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
