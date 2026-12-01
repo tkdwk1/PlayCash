@@ -375,6 +375,10 @@ class AppState extends ChangeNotifier {
   static const _prefWeeklyMissions = 'playcash_weekly_missions';
   static const _prefDailyCycleKey = 'playcash_daily_cycle_key';
   static const _prefWeeklyCycleKey = 'playcash_weekly_cycle_key';
+  static const _prefPubgTier = 'playcash_pubg_tier';
+  static const _prefPubgRp = 'playcash_pubg_rp';
+  static const _prefPubgBestTier = 'playcash_pubg_best_tier';
+  static const _prefPubgRankedMode = 'playcash_pubg_ranked_mode';
 
   String _cycleKey(DateTime dt) {
     // dt는 UTC 시점이므로 KST 벽시계 오프셋(+9시간)을 더해 정확한 한국 날짜 키 생성 (서버 getDailyPeriodKey와 동일 일치)
@@ -504,12 +508,45 @@ class AppState extends ChangeNotifier {
   String? matchSyncNotice;
   bool? lastSyncPlayerFound;
 
-  /// 실제 매치 기록을 기반으로 내 OP.GG / DAK.GG 요약 스탯(`myStats`) 재산출
+  /// 서버 `pubgStats` 객체(공식 경쟁전 티어·RP·전적 요약)를 `myStats`에 반영
+  void _applyServerPubgStats(Map<String, dynamic>? statsMap) {
+    final nick = pubgNickname;
+    if (statsMap == null || nick == null || nick.isEmpty) return;
+    final serverTier = statsMap['tier'] as String?;
+    final hasTierField = serverTier != null && serverTier.trim().isNotEmpty;
+    final prev = myStats;
+    myStats = PlayerStats(
+      nickname: (statsMap['nickname'] as String?) ?? nick,
+      tier: hasTierField ? serverTier.trim() : (prev?.tier ?? '언랭크'),
+      kda: (statsMap['kda'] as num?)?.toDouble() ?? prev?.kda ?? 0.0,
+      avgDamage: (statsMap['avgDamage'] as num?)?.toInt() ?? prev?.avgDamage ?? 0,
+      avgRank: (statsMap['avgRank'] as num?)?.toDouble() ?? prev?.avgRank ?? 0.0,
+      mainRole: prev?.mainRole ?? '올라운더',
+      top10Rate: (statsMap['top10Rate'] as num?)?.toDouble() ?? prev?.top10Rate ?? 0.0,
+      rankPoint: (statsMap['rankPoint'] as num?)?.toInt() ?? prev?.rankPoint,
+      bestTier: (statsMap['bestTier'] as String?) ?? prev?.bestTier,
+      rankedMode: (statsMap['rankedMode'] as String?) ?? prev?.rankedMode,
+      isOfficialTier: hasTierField || (prev?.isOfficialTier ?? false),
+    );
+  }
+
+  /// 실제 매치 기록을 기반으로 내 OP.GG / DAK.GG 요약 스탯(`myStats`) 재산출 (공식 티어는 유지)
   void _recomputeMyStatsFromMatches() {
     final nick = pubgNickname;
     if (nick == null || nick.isEmpty) return;
+    final prev = myStats;
     if (matches.isEmpty) {
-      myStats ??= MockData.playerFor(nick, _rng);
+      if (prev == null) {
+        myStats = boxRewardService.isMock
+            ? MockData.playerFor(nick, _rng)
+            : PlayerStats(
+                nickname: nick,
+                tier: '언랭크',
+                kda: 0.0,
+                avgDamage: 0,
+                avgRank: 0.0,
+              );
+      }
       return;
     }
 
@@ -536,25 +573,22 @@ class AppState extends ChangeNotifier {
     final avgRank = rankSum / total;
     final top10Rate = (top10s / total) * 100.0;
 
-    String tier;
-    if (avgDmg >= 350 || kda >= 3.5) {
-      tier = '다이아 II';
-    } else if (avgDmg >= 250 || kda >= 2.2) {
-      tier = '플래티넘 III';
-    } else if (avgDmg >= 160 || kda >= 1.3) {
-      tier = '골드 I';
-    } else {
-      tier = '실버 I';
-    }
+    final resolvedTier = (prev != null && prev.isOfficialTier)
+        ? prev.tier
+        : (boxRewardService.isMock ? (prev?.tier ?? '골드 1') : '언랭크');
 
     myStats = PlayerStats(
       nickname: nick,
-      tier: tier,
+      tier: resolvedTier,
       kda: double.parse(kda.toStringAsFixed(2)),
       avgDamage: avgDmg,
       avgRank: double.parse(avgRank.toStringAsFixed(1)),
-      mainRole: myStats?.mainRole ?? '올라운더',
+      mainRole: prev?.mainRole ?? '올라운더',
       top10Rate: double.parse(top10Rate.toStringAsFixed(1)),
+      rankPoint: prev?.rankPoint,
+      bestTier: prev?.bestTier,
+      rankedMode: prev?.rankedMode,
+      isOfficialTier: prev?.isOfficialTier ?? false,
     );
   }
 
@@ -687,7 +721,32 @@ class AppState extends ChangeNotifier {
     }
 
     if (pubgNickname != null) {
-      myStats = MockData.playerFor(pubgNickname!, _rng);
+      final rawPubgStats = data['pubgStats'];
+      if (rawPubgStats is Map) {
+        _applyServerPubgStats(Map<String, dynamic>.from(rawPubgStats));
+      } else if (isSameUid && prefs.getString(_prefPubgTier) != null) {
+        myStats = PlayerStats(
+          nickname: pubgNickname!,
+          tier: prefs.getString(_prefPubgTier)!,
+          kda: 0.0,
+          avgDamage: 0,
+          avgRank: 0.0,
+          rankPoint: prefs.getInt(_prefPubgRp),
+          bestTier: prefs.getString(_prefPubgBestTier),
+          rankedMode: prefs.getString(_prefPubgRankedMode),
+          isOfficialTier: true,
+        );
+      } else {
+        myStats = boxRewardService.isMock
+            ? MockData.playerFor(pubgNickname!, _rng)
+            : PlayerStats(
+                nickname: pubgNickname!,
+                tier: '언랭크',
+                kda: 0.0,
+                avgDamage: 0,
+                avgRank: 0.0,
+              );
+      }
     }
 
     // 서버 미션 진행도 / 원장 / 매치 기록 즉시 조회
@@ -701,8 +760,11 @@ class AppState extends ChangeNotifier {
     await _persistSession();
     notifyListeners();
 
-    // 저장된 매치가 아직 없고 PUBG 닉네임이 연동되어 있으면 실제 PUBG API 전적 자동 조회
-    if (matches.isEmpty && pubgNickname != null && !boxRewardService.isMock) {
+    // 저장된 매치가 없거나 공식 경쟁전 티어·팀원 목록 메타데이터가 아직 없으면 실제 PUBG API 전적 자동 조회
+    final needsPubgRefresh = matches.isEmpty ||
+        myStats?.isOfficialTier != true ||
+        matches.any((m) => m.id.length == 36 && !m.hasTeammateMeta);
+    if (needsPubgRefresh && pubgNickname != null && !boxRewardService.isMock) {
       unawaited(refreshPubgMatches(isInitialLink: false));
     }
   }
@@ -837,7 +899,30 @@ class AppState extends ChangeNotifier {
             } catch (_) {}
           }
         }
-        myStats = MockData.playerFor(pubgNickname!, _rng);
+        final savedTier = prefs.getString(_prefPubgTier);
+        if (savedTier != null && savedTier.isNotEmpty) {
+          myStats = PlayerStats(
+            nickname: pubgNickname!,
+            tier: savedTier,
+            kda: 0.0,
+            avgDamage: 0,
+            avgRank: 0.0,
+            rankPoint: prefs.getInt(_prefPubgRp),
+            bestTier: prefs.getString(_prefPubgBestTier),
+            rankedMode: prefs.getString(_prefPubgRankedMode),
+            isOfficialTier: true,
+          );
+        } else {
+          myStats = boxRewardService.isMock
+              ? MockData.playerFor(pubgNickname!, _rng)
+              : PlayerStats(
+                  nickname: pubgNickname!,
+                  tier: '언랭크',
+                  kda: 0.0,
+                  avgDamage: 0,
+                  avgRank: 0.0,
+                );
+        }
 
         // Firestore 실시간 리스너 연결 (서버 매치 감지 및 상자 동기화)
         _listenToUserDoc();
@@ -849,7 +934,14 @@ class AppState extends ChangeNotifier {
             _fetchServerMissions(effectiveUid),
             _fetchServerLedgerLogs(effectiveUid),
             _fetchServerMatches(effectiveUid),
-          ]));
+          ]).then((_) {
+            final needsPubgRefresh = matches.isEmpty ||
+                myStats?.isOfficialTier != true ||
+                matches.any((m) => m.id.length == 36 && !m.hasTeammateMeta);
+            if (needsPubgRefresh && pubgNickname != null && !boxRewardService.isMock) {
+              unawaited(refreshPubgMatches(isInitialLink: false));
+            }
+          }));
         }
 
         // Firestore users/{uid} 문서 존재 보장 (서버 미션/상자 통신 404 원천 방지)
@@ -934,6 +1026,21 @@ class AppState extends ChangeNotifier {
       await prefs.setString(_prefDailyMissions, jsonEncode(_missionsToMap(dailyMissions)));
       await prefs.setString(_prefWeeklyCycleKey, _cycleKey(_weeklyStart));
       await prefs.setString(_prefWeeklyMissions, jsonEncode(_missionsToMap(weeklyMissions)));
+
+      // PUBG 공식 티어 캐시 보존
+      final st = myStats;
+      if (st != null && st.isOfficialTier) {
+        await prefs.setString(_prefPubgTier, st.tier);
+        if (st.rankPoint != null) {
+          await prefs.setInt(_prefPubgRp, st.rankPoint!);
+        }
+        if (st.bestTier != null) {
+          await prefs.setString(_prefPubgBestTier, st.bestTier!);
+        }
+        if (st.rankedMode != null) {
+          await prefs.setString(_prefPubgRankedMode, st.rankedMode!);
+        }
+      }
     } catch (e) {
       debugPrint('[AppState] _persistSession notice: $e');
     }
@@ -1130,7 +1237,15 @@ class AppState extends ChangeNotifier {
     pubgNickname = nickname.trim();
     ownershipVerified = false; // 캐주얼 모드 인증 전까지 미인증 상태
     playtimeCrossChecked = false;
-    myStats = MockData.playerFor(pubgNickname!, _rng);
+    myStats = boxRewardService.isMock
+        ? MockData.playerFor(pubgNickname!, _rng)
+        : PlayerStats(
+            nickname: pubgNickname!,
+            tier: '티어 조회 중...',
+            kda: 0.0,
+            avgDamage: 0,
+            avgRank: 0.0,
+          );
 
     try {
       await authRepository.linkPubgAccount(
@@ -1167,7 +1282,15 @@ class AppState extends ChangeNotifier {
       pubgPlatform = platform;
     }
     matches.clear();
-    myStats = MockData.playerFor(pubgNickname!, _rng);
+    myStats = boxRewardService.isMock
+        ? MockData.playerFor(pubgNickname!, _rng)
+        : PlayerStats(
+            nickname: pubgNickname!,
+            tier: '티어 조회 중...',
+            kda: 0.0,
+            avgDamage: 0,
+            avgRank: 0.0,
+          );
     notifyListeners();
 
     try {
@@ -1232,6 +1355,11 @@ class AppState extends ChangeNotifier {
           final resolvedShard = res['pubgPlatform'] as String?;
           if (resolvedShard != null) {
             pubgPlatform = PubgPlatform.fromShard(resolvedShard);
+          }
+
+          final rawStats = res['stats'];
+          if (rawStats is Map) {
+            _applyServerPubgStats(Map<String, dynamic>.from(rawStats));
           }
 
           final rawList = res['matches'];
@@ -1378,6 +1506,20 @@ class AppState extends ChangeNotifier {
         if (serverPoints > points) {
           points = serverPoints;
           changed = true;
+        }
+
+        // 4. 서버 pubgStats (공식 경쟁전 티어·RP) 업데이트 시
+        final rawPubgStats = data['pubgStats'];
+        if (rawPubgStats is Map) {
+          final statsMap = Map<String, dynamic>.from(rawPubgStats);
+          final serverTier = statsMap['tier'] as String?;
+          if (serverTier != null &&
+              serverTier.isNotEmpty &&
+              (myStats?.tier != serverTier || myStats?.isOfficialTier != true)) {
+            _applyServerPubgStats(statsMap);
+            _recomputeMyStatsFromMatches();
+            changed = true;
+          }
         }
 
         if (changed) {

@@ -42,6 +42,25 @@ class MockData {
     final damage = kills * 85 + assists * 35 + r.nextInt(160);
     final tooShort = minutes < minMinutes;
     final awarded = tooShort ? 0 : timeBoxesAwarded;
+    const sampleMates = ['K98_Lover', '밤까마귀', '자기장러너', 'Pan_Master', 'FlareGun'];
+    final mateCount = mode.contains('스쿼드')
+        ? 3
+        : mode.contains('듀오')
+            ? 1
+            : 0;
+    final mates = List.generate(mateCount, (i) {
+      final mk = r.nextInt(5);
+      final ma = r.nextInt(4);
+      return MatchTeammate(
+        name: sampleMates[(i + r.nextInt(sampleMates.length)) % sampleMates.length],
+        kills: mk,
+        assists: ma,
+        dbnos: mk + r.nextInt(2),
+        headshotKills: mk > 0 ? r.nextInt(mk + 1) : 0,
+        damage: mk * 80 + ma * 30 + r.nextInt(140),
+        survived: Duration(minutes: max(1, min(minutes, 35) - r.nextInt(4))),
+      );
+    });
     return MatchRecord(
       id: 'match-${DateTime.now().millisecondsSinceEpoch}',
       map: maps[r.nextInt(maps.length)],
@@ -62,6 +81,8 @@ class MockData {
       totalDistanceM: minutes * 180 + r.nextInt(600),
       heals: 1 + r.nextInt(6),
       boosts: 1 + r.nextInt(5),
+      teammates: mates,
+      hasTeammateMeta: true,
       isPreSignup: false,
       rewardStatus: tooShort
           ? 'UNDER_5MIN'

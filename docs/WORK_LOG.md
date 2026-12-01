@@ -51,6 +51,7 @@
 | **Step 39**<br>*(2026-11-30)* | **전화번호 기반 아이디/비밀번호 찾기 파이프라인 점검 · 5계층 안전 조회 구축 및 화면 전환 결함 해결** | • **Firestore 보안 규칙 쿼리 거부(`PERMISSION_DENIED`) 및 5계층 안전 폴백 구축 (`lib/repositories/auth_repository.dart`, `firestore.rules`)**: `users` 컬렉션의 `isOwner(userId)` 제한으로 인해 클라이언트 직접 컬렉션 쿼리가 차단되던 구조적 문제를 ① 방금 SMS 인증 완료된 Firebase Auth 세션(`email.split('@').first` 및 `users/{uid}` 소유자 직접 조회) ② `phone_index/{cleanPhone}` 단일 문서 조회 ③ `users` 컬렉션 쿼리 ④ 기기 로컬 `SharedPreferences` 캐시 ⑤ Cloud Functions HTTP 호출 5계층 다중 안전 조회 파이프라인으로 전면 개편<br>• **비밀번호 재설정(`resetPasswordByPhone`) Auth 직접 갱신 연동**: SMS 인증 완료 세션의 `current.updatePassword(newPassword)` 직접 호출 및 Firestore `updatedAt` 갱신, Cloud Functions 및 로컬 캐시 연동으로 서버 배포 여부와 무관하게 즉시 비밀번호 변경 성공 보장<br>• **아이디/비번 찾기 도중 온보딩 2단계 화면 강제 이탈 버그 해결 (`lib/screens/onboarding_screen.dart`)**: SMS 인증 완료 시 `appState.phoneVerified = true`로 인해 화면이 회원가입 2단계(`_CreateAccountStep`)로 튕겨나가던 문제를 `_authMode != 0`(로그인 및 찾기 모드)에서 `_PhoneStep`을 안정적으로 유지하도록 조건 분기 교정<br>• **비밀번호 변경 완료 후 로그인 화면 자동 복귀 & 아이디 자동 입력**: 비밀번호 재설정 완료 시 '로그인' 탭으로 자동 이동하고 변경한 아이디를 로그인 입력 필드에 자동 채움<br>• **단위 및 위젯 테스트 추가 (`test/widget_test.dart`)**: 전화번호로 아이디 찾기(정상/미등록/신규가입 번호), 비밀번호 재설정(성공/아이디 불일치), 온보딩 UI 모드 전환 및 인증→아이디 표시→비밀번호 변경→로그인 복귀 전체 위젯 테스트 추가<br>• **검증 완료**: `flutter test` **39개 테스트 100% 통과**, `flutter analyze` **0 issues (No issues found)** 달성 |
 | **Step 40**<br>*(2026-11-30)* | **가입 즉시 실제 PUBG API 매치 전적 자동 조회 및 OP.GG / DAK.GG 스타일 전적·보상 판정 UI 구현** | • **서버 전적 조회 Callable `syncPlayerMatches` 신설 (`functions/index.js`)**: 가입/연동 시각(`pubgLinkedAt`/`createdAt`) 기준으로 이전 매치는 `PRE_SIGNUP`(전적 조회 전용, 보상 0)으로, 이후 매치는 생존 상자·본인인증·미션 자동 적립으로 분리 판정<br>• **OP.GG / DAK.GG 매치 기록 대시보드 및 상세 영수증 UI (`lib/screens/matches_screen.dart`)**: 6대 핵심 스탯 대시보드, 4종 필터 탭, 상세 전투 지표 및 보상 판정 영수증 바텀시트 구현 |
 | **Step 41**<br>*(2026-12-01)* | **`matches` 컬렉션을 `users/{uid}/matches` 유저별 서브컬렉션으로 구조 개편 및 '태이고' 맵 명칭 보정** | • **유저별 서브컬렉션 전환 (`functions/index.js`, `lib/state/app_state.dart`, `firestore.rules`, `docs/BACKEND_ARCHITECTURE.md`)**: 기존 루트 `/matches/{uid}_{matchId}` 평면 나열 구조를 `ledger`·`daily_missions`·`weekly_missions`와 동일하게 **`/users/{uid}/matches/{matchId}`** 서브컬렉션으로 이전. 기존 루트 `matches` 문서를 서브컬렉션으로 자동 이관 후 삭제하는 `migrateLegacyRootMatchesOnce()` 탑재 및 회원 탈퇴(`deleteAccount`) 시 서브컬렉션 일괄 파기 반영<br>• **태이고(`Tiger_Main`) 맵 이름 오표기 보정 (`functions/index.js`, `lib/models/models.dart`)**: 기존 `"태고"` / `"Tiger_Main"` / `"Tiger"` 표기를 한국 공식 명칭인 **`"태이고"`**로 일괄 교정하고, 구버전 매치 문서의 누락 메타데이터(`rawMapName`) 자동 보강 로직 추가 |
+| **Step 42**<br>*(2026-12-01)* | **매치별 스쿼드 팀원 목록 표시 & PUBG 공식 경쟁전 티어(`/seasons` → `/ranked`) 실시간 조회 연동** | • **PUBG 공식 경쟁전 티어 & RP 실시간 조회 (`functions/index.js`, `lib/state/app_state.dart`)**: 로컬 임의 추정 티어를 제거하고, PUBG 공식 `/seasons`(6시간 메모리 캐싱) 및 `/players/{accountId}/seasons/{seasonId}/ranked` 엔드포인트를 조회해 브론즈~마스터/서바이버(크리스탈 포함)·배치 중·언랭크 및 RP·최고 티어·모드를 `users/{uid}.pubgStats`에 저장 및 반영<br>• **매치별 로스터 팀원 목록 추출 (`functions/index.js`, `lib/models/models.dart`)**: `/matches/{id}`의 `roster` 관계 데이터를 파싱해 같은 팀으로 플레이한 팀원들의 닉네임·킬·어시·기절·딜량·생존시간(`teammates`)을 추출하고, 기존 저장된 매치 문서도 자동 보강<br>• **매치 기록 UI 개편 (`lib/screens/matches_screen.dart`)**: 상단 대시보드에 공식 경쟁전 티어·RP 전용 배너(`_OfficialTierBanner`) 배치, 매치 카드에 함께 플레이한 팀원 칩(`팀원 (N): 닉네임 · N킬`) 노출, 매치 상세 바텀시트에 본인(`ME`) + 팀원 전원의 스쿼드 전투 성적표(`_SquadMemberRow`) 추가 |
 
 ---
 
@@ -371,5 +372,21 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
    - `MatchRecord.fromMap`에서 `rawMapName`을 최우선 참조하도록 개선하고, 구버전 워커가 `rawMapName` 없이 저장했던 기존 매치 문서도 전적 동기화 시 메타데이터를 자동 보강하도록 처리.
 3. **배포 및 검증**:
    - Firestore 보안 규칙(`firestore:rules`) 및 Cloud Functions(`syncPlayerMatches`, `syncPubgMatchesWorker`, `syncDemoState`, `deleteAccount`) 클라우드 배포 완료.
+   - `flutter analyze`: 경고/오류 0건 (`No issues found!`)
+   - `flutter test`: 전체 단위/위젯 테스트 100% 통과
+
+### 2026-12-01: 매치 기록 스쿼드 팀원 이름·목록 표시 & PUBG 공식 경쟁전 티어 실시간 조회 연동
+1. **PUBG 공식 경쟁전 티어 & RP 조회 (`functions/index.js` — `getCurrentSeasonId`, `fetchPlayerRankedInfo`)**:
+   - 기존 로컬 딜량/랜덤 기반 가상 티어 추정 방식을 제거하고, PUBG 공식 API의 `/shards/{shard}/seasons`(6시간 메모리 캐시로 RPM 절약)에서 현 시즌 ID를 확인한 뒤 `/players/{accountId}/seasons/{seasonId}/ranked`를 병렬 조회하도록 구현.
+   - `Bronze`~`Silver`~`Gold`~`Platinum`~`Crystal`~`Diamond`~`Master`~`Survivor` 한글 변환(`formatPubgTier`), 현재 RP(`currentRankPoint`), 최고 티어(`bestTier`), 경쟁전 모드를 추출하여 `users/{uid}.pubgStats`에 영구 저장. 현 시즌 경쟁전 기록이 없으면 정확히 **`언랭크`**(배치 진행 중이면 `배치 중 (N/5)`)로 표시.
+2. **매치별 함께 플레이한 팀원 목록 파싱 (`functions/index.js`, `lib/models/models.dart`)**:
+   - `/matches/{matchId}` 응답의 `included` 내 `roster` ↔ `participant` 관계를 매핑하여, 본인과 같은 로스터에 속한 모든 팀원의 닉네임, 킬, 어시스트, 기절, 헤드샷, 딜량, 생존 시간을 `teammates` 배열로 저장.
+   - 기존 `users/{uid}/matches` 문서 중 `teammates` 필드가 없던 과거 매치들도 전적 조회 시 자동으로 팀원 정보를 보강(`enrichIds`).
+3. **매치 기록 화면 티어 배너 & 팀원 UI 개편 (`lib/screens/matches_screen.dart`, `lib/state/app_state.dart`)**:
+   - 상단 대시보드에 공식 티어·RP·최고 티어 전용 배너(`_OfficialTierBanner`) 추가 및 로컬/실시간 리스너 동기화 연결.
+   - 매치 목록 각 카드(`_MatchTile`) 하단에 함께 플레이한 팀원 이름·킬 수 칩(`팀원 (N): 닉네임 · N킬`) 표시.
+   - 매치 카드 클릭 시 열리는 상세 바텀시트에 본인(`ME` 배지)과 팀원 전원의 전투 지표(킬/어시/기절 · 딜량 · 생존시간)를 한눈에 비교하는 **함께 플레이한 팀원 목록(`_SquadMemberRow`)** 섹션 추가.
+4. **배포 및 검증**:
+   - Cloud Functions `syncPlayerMatches`, `syncPubgMatchesWorker` (`us-central1`) 업데이트 배포 완료.
    - `flutter analyze`: 경고/오류 0건 (`No issues found!`)
    - `flutter test`: 전체 단위/위젯 테스트 100% 통과

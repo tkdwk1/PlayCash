@@ -297,9 +297,159 @@ function formatPubgGameMode(rawMode, rawMatchType, isCasual) {
   if (m === "duo-fpp") return `${prefix}듀오 FPP`;
   if (m === "squad") return `${prefix}스쿼드`;
   if (m === "squad-fpp") return `${prefix}스쿼드 FPP`;
+  if (m === "esports-squad") return "이스포츠 스쿼드";
+  if (m === "esports-squad-fpp") return "이스포츠 스쿼드 FPP";
   if (m === "tdm") return "팀 데스매치";
   if (m === "ibr") return "인텐스 배틀로얄";
   return `${prefix}${rawMode}`;
+}
+
+const PUBG_TIER_KO = {
+  Bronze: "브론즈",
+  Silver: "실버",
+  Gold: "골드",
+  Platinum: "플래티넘",
+  Crystal: "크리스탈",
+  Diamond: "다이아몬드",
+  Master: "마스터",
+  Grandmaster: "그랜드마스터",
+  Survivor: "서바이버",
+  Unranked: "언랭크",
+};
+
+const ROMAN_TO_NUM = {
+  I: "1",
+  II: "2",
+  III: "3",
+  IV: "4",
+  V: "5",
+};
+
+function formatPubgTier(tierObj, roundsPlayed = 0) {
+  const rawTier = tierObj?.tier ? String(tierObj.tier) : "Unranked";
+  if (!rawTier || rawTier === "Unranked") {
+    return roundsPlayed > 0 ? `배치 중 (${roundsPlayed}/5)` : "언랭크";
+  }
+  const ko = PUBG_TIER_KO[rawTier] || rawTier;
+  if (rawTier === "Master" || rawTier === "Survivor" || rawTier === "Grandmaster") {
+    return ko;
+  }
+  const subRaw = String(tierObj?.subTier || "").trim();
+  const sub = ROMAN_TO_NUM[subRaw] || subRaw;
+  return sub ? `${ko} ${sub}` : ko;
+}
+
+const cachedSeasonByShard = {};
+const SEASON_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6시간 캐싱 (RPM 절약)
+
+async function getCurrentSeasonId(shard, pubgKeys) {
+  const cached = cachedSeasonByShard[shard];
+  if (cached && Date.now() - cached.fetchedAtMs < SEASON_CACHE_TTL_MS) {
+    return cached.seasonId;
+  }
+  try {
+    const key = getNextPubgKey(pubgKeys);
+    const data = await fetchJson(`${getPubgBaseUrl(shard)}/seasons`, {
+      headers: {
+        Authorization: `Bearer ${key}`,
+        Accept: "application/vnd.api+json",
+      },
+    });
+    const list = Array.isArray(data?.data) ? data.data : [];
+    const current =
+      list.find((s) => s.attributes?.isCurrentSeason === true) ||
+      list.filter((s) => String(s.id || "").includes("pc-2018-")).pop();
+    if (current?.id) {
+      cachedSeasonByShard[shard] = {
+        seasonId: current.id,
+        fetchedAtMs: Date.now(),
+      };
+      return current.id;
+    }
+  } catch (e) {
+    logger.warn(`시즌 목록 조회 실패 (${shard}):`, e.message);
+  }
+  return cached?.seasonId || "division.bro.official.pc-2018-44";
+}
+
+async function fetchPlayerRankedInfo(shard, accountId, pubgKeys) {
+  try {
+    const seasonId = await getCurrentSeasonId(shard, pubgKeys);
+    const key = getNextPubgKey(pubgKeys);
+    const url = `${getPubgBaseUrl(shard)}/players/${accountId}/seasons/${seasonId}/ranked`;
+    const res = await fetchJson(url, {
+      headers: {
+        Authorization: `Bearer ${key}`,
+        Accept: "application/vnd.api+json",
+      },
+    });
+
+    const modeMap = res?.data?.attributes?.rankedGameModeStats || {};
+    let bestModeKey = null;
+    let bestModeStats = null;
+
+    for (const [modeKey, mStats] of Object.entries(modeMap)) {
+      if (!mStats || typeof mStats !== "object") continue;
+      if (!bestModeStats) {
+        bestModeKey = modeKey;
+        bestModeStats = mStats;
+        continue;
+      }
+      const curRp = Number(mStats.currentRankPoint || 0);
+      const prevRp = Number(bestModeStats.currentRankPoint || 0);
+      const curRanked = mStats.currentTier?.tier && mStats.currentTier.tier !== "Unranked";
+      const prevRanked =
+        bestModeStats.currentTier?.tier && bestModeStats.currentTier.tier !== "Unranked";
+      if (curRanked !== prevRanked) {
+        if (curRanked) {
+          bestModeKey = modeKey;
+          bestModeStats = mStats;
+        }
+      } else if (curRp > prevRp) {
+        bestModeKey = modeKey;
+        bestModeStats = mStats;
+      } else if (
+        curRp === prevRp &&
+        Number(mStats.roundsPlayed || 0) > Number(bestModeStats.roundsPlayed || 0)
+      ) {
+        bestModeKey = modeKey;
+        bestModeStats = mStats;
+      }
+    }
+
+    if (!bestModeStats) {
+      return {
+        seasonId,
+        tier: "언랭크",
+        rawTier: "Unranked",
+        rankPoint: 0,
+        bestTier: "언랭크",
+        bestRankPoint: 0,
+        rankedMode: null,
+        rankedRounds: 0,
+      };
+    }
+
+    const rounds = Number(bestModeStats.roundsPlayed || 0);
+    const tierKo = formatPubgTier(bestModeStats.currentTier, rounds);
+    const bestTierKo = formatPubgTier(bestModeStats.bestTier, rounds);
+    const rp = Number(bestModeStats.currentRankPoint || 0);
+    const bestRp = Number(bestModeStats.bestRankPoint || rp);
+
+    return {
+      seasonId,
+      tier: tierKo,
+      rawTier: String(bestModeStats.currentTier?.tier || "Unranked"),
+      rankPoint: rp,
+      bestTier: bestTierKo,
+      bestRankPoint: bestRp,
+      rankedMode: formatPubgGameMode(bestModeKey, "competitive", false),
+      rankedRounds: rounds,
+    };
+  } catch (e) {
+    logger.warn(`경쟁전 티어 조회 실패 (${shard}, ${accountId}):`, e.message);
+    return null;
+  }
 }
 
 function toEpochMs(val) {
@@ -337,6 +487,13 @@ function parseMatchDetailForPlayer(matchDetail, playerId, pubgName, shard) {
   const included = matchDetail?.included || [];
   const rostersCount = included.filter((i) => i.type === "roster").length || 25;
 
+  const participantMap = new Map();
+  for (const item of included) {
+    if (item.type === "participant" && item.id) {
+      participantMap.set(item.id, item);
+    }
+  }
+
   const participant = included.find(
     (item) =>
       item.type === "participant" &&
@@ -344,6 +501,37 @@ function parseMatchDetailForPlayer(matchDetail, playerId, pubgName, shard) {
         String(item.attributes?.stats?.name || "").toLowerCase() ===
           String(pubgName || "").toLowerCase())
   );
+
+  // 같은 팀(roster)에 속한 팀원 목록 및 개인 전투 기록 추출
+  const teammates = [];
+  if (participant?.id) {
+    const myRoster = included.find(
+      (item) =>
+        item.type === "roster" &&
+        Array.isArray(item.relationships?.participants?.data) &&
+        item.relationships.participants.data.some((rp) => rp.id === participant.id)
+    );
+    const rosterRefs = myRoster?.relationships?.participants?.data || [];
+    for (const rp of rosterRefs) {
+      if (!rp?.id || rp.id === participant.id) continue;
+      const mate = participantMap.get(rp.id);
+      const tStats = mate?.attributes?.stats;
+      if (!tStats) continue;
+      const tSec = Math.round(tStats.timeSurvived || 0);
+      teammates.push({
+        name: String(tStats.name || "알 수 없음"),
+        playerId: String(tStats.playerId || ""),
+        kills: Number(tStats.kills || 0),
+        assists: Number(tStats.assists || 0),
+        dbnos: Number(tStats.DBNOs || 0),
+        headshotKills: Number(tStats.headshotKills || 0),
+        damage: Math.round(tStats.damageDealt || 0),
+        timeSurvivedSec: tSec,
+        timeSurvivedMin: Math.floor(tSec / 60),
+      });
+    }
+    teammates.sort((a, b) => b.damage - a.damage || b.kills - a.kills);
+  }
 
   const stats = participant?.attributes?.stats || {};
   const timeSurvivedSec = Math.round(stats.timeSurvived || 0);
@@ -387,6 +575,7 @@ function parseMatchDetailForPlayer(matchDetail, playerId, pubgName, shard) {
     totalDistanceM,
     heals,
     boosts,
+    teammates,
   };
 }
 
@@ -433,7 +622,10 @@ async function syncUserMatchesCore({
         sData.mapName = fixedMap;
         snap.ref.update({ mapName: fixedMap }).catch(() => {});
       }
-      if (!sData.rawMapName && /^[0-9a-f-]{36}$/i.test(mId)) {
+      if (
+        (!sData.rawMapName || !Array.isArray(sData.teammates)) &&
+        /^[0-9a-f-]{36}$/i.test(mId)
+      ) {
         enrichIds.push(mId);
       }
       existingById.set(mId, sData);
@@ -477,6 +669,7 @@ async function syncUserMatchesCore({
             totalDistanceM: enriched.totalDistanceM,
             heals: enriched.heals,
             boosts: enriched.boosts,
+            teammates: enriched.teammates,
             matchCreatedAt: enriched.createdAtIso,
             playedAt: admin.firestore.Timestamp.fromMillis(enriched.playedAtMs),
           };
@@ -553,6 +746,7 @@ async function syncUserMatchesCore({
         totalDistanceM: parsed.totalDistanceM,
         heals: parsed.heals,
         boosts: parsed.boosts,
+        teammates: parsed.teammates,
         isPreSignup: true,
         rewardStatus: "PRE_SIGNUP",
         rejectReason: "가입 전 매치",
@@ -777,6 +971,7 @@ async function syncUserMatchesCore({
         totalDistanceM: parsed.totalDistanceM,
         heals: parsed.heals,
         boosts: parsed.boosts,
+        teammates: parsed.teammates,
         isPreSignup: false,
         rewardStatus,
         rejectReason,
@@ -1082,14 +1277,17 @@ exports.syncPlayerMatches = onCall(
       await userRef.set({ pubgPlatform: resolvedShard }, { merge: true });
     }
 
-    const syncRes = await syncUserMatchesCore({
-      uid,
-      userData,
-      pubgPlayer,
-      shard: resolvedShard,
-      pubgKeys,
-      maxMatches,
-    });
+    const [syncRes, rankedInfo] = await Promise.all([
+      syncUserMatchesCore({
+        uid,
+        userData,
+        pubgPlayer,
+        shard: resolvedShard,
+        pubgKeys,
+        maxMatches,
+      }),
+      fetchPlayerRankedInfo(resolvedShard, pubgPlayer.id, pubgKeys),
+    ]);
 
     // 최근 매치 기반 OP.GG / DAK.GG 요약 통계 계산
     const mList = syncRes.matches || [];
@@ -1121,10 +1319,35 @@ exports.syncPlayerMatches = onCall(
     const avgSurvivedMin =
       totalMatches > 0 ? Math.round(totalSurvivedSec / totalMatches / 60) : 0;
 
+    const prevStats = userData.pubgStats || {};
+    const resolvedTier = rankedInfo?.tier || prevStats.tier || "언랭크";
+    const resolvedRawTier = rankedInfo?.rawTier || prevStats.rawTier || "Unranked";
+    const resolvedRp =
+      rankedInfo != null ? Number(rankedInfo.rankPoint || 0) : Number(prevStats.rankPoint || 0);
+    const resolvedBestTier = rankedInfo?.bestTier || prevStats.bestTier || resolvedTier;
+    const resolvedBestRp =
+      rankedInfo != null
+        ? Number(rankedInfo.bestRankPoint || 0)
+        : Number(prevStats.bestRankPoint || 0);
+    const resolvedRankedMode =
+      rankedInfo != null ? rankedInfo.rankedMode : prevStats.rankedMode || null;
+    const resolvedRankedRounds =
+      rankedInfo != null
+        ? Number(rankedInfo.rankedRounds || 0)
+        : Number(prevStats.rankedRounds || 0);
+
     const summaryStats = {
       nickname: pubgPlayer.attributes?.name || reqName,
       pubgAccountId: pubgPlayer.id,
       platform: resolvedShard,
+      tier: resolvedTier,
+      rawTier: resolvedRawTier,
+      rankPoint: resolvedRp,
+      bestTier: resolvedBestTier,
+      bestRankPoint: resolvedBestRp,
+      rankedMode: resolvedRankedMode,
+      rankedRounds: resolvedRankedRounds,
+      seasonId: rankedInfo?.seasonId || prevStats.seasonId || null,
       totalMatches,
       winCount,
       top10Count,
@@ -1156,6 +1379,7 @@ exports.syncPlayerMatches = onCall(
       stats: summaryStats,
       matches: mList.map((m) => ({
         matchId: m.matchId,
+        rawMapName: m.rawMapName,
         mapName: m.mapName,
         modeLabel: m.modeLabel,
         gameMode: m.gameMode,
@@ -1174,6 +1398,7 @@ exports.syncPlayerMatches = onCall(
         totalDistanceM: m.totalDistanceM,
         heals: m.heals,
         boosts: m.boosts,
+        teammates: Array.isArray(m.teammates) ? m.teammates : [],
         isPreSignup: m.isPreSignup,
         rewardStatus: m.rewardStatus,
         rejectReason: m.rejectReason,

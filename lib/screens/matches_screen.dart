@@ -25,7 +25,10 @@ class _MatchesScreenState extends State<MatchesScreen> {
     if (!_didAutoTrigger) {
       _didAutoTrigger = true;
       final s = AppScope.read(context);
-      if (s.matches.isEmpty &&
+      final needsSync = s.matches.isEmpty ||
+          s.myStats?.isOfficialTier != true ||
+          s.matches.any((m) => m.id.length == 36 && !m.hasTeammateMeta);
+      if (needsSync &&
           s.pubgNickname != null &&
           !s.isSyncingMatches &&
           !s.boxRewardService.isMock) {
@@ -286,12 +289,119 @@ class _MatchesScreenState extends State<MatchesScreen> {
                   padding: const EdgeInsets.only(bottom: 10),
                   child: _MatchTile(
                     m: m,
-                    onTap: () => _showMatchDetailSheet(context, m),
+                    onTap: () => _showMatchDetailSheet(
+                      context,
+                      m,
+                      myNickname: s.pubgNickname ?? s.myStats?.nickname ?? '나',
+                    ),
                   ),
                 ),
               ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _OfficialTierBanner extends StatelessWidget {
+  const _OfficialTierBanner({required this.stats});
+
+  final PlayerStats? stats;
+
+  static Color _colorForTier(String tier) {
+    if (tier.contains('마스터') || tier.contains('서바이버') || tier.contains('그랜드')) {
+      return AppColors.gold;
+    }
+    if (tier.contains('다이아')) return AppColors.purple;
+    if (tier.contains('크리스탈')) return AppColors.blue;
+    if (tier.contains('플래티넘')) return AppColors.teal;
+    if (tier.contains('골드')) return AppColors.gold;
+    if (tier.contains('실버')) return const Color(0xFFB8C4DC);
+    if (tier.contains('브론즈')) return AppColors.orange;
+    return AppColors.textSecondary;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tier = stats?.tier ?? '언랭크';
+    final rp = stats?.rankPoint ?? 0;
+    final bestTier = stats?.bestTier;
+    final rankedMode = stats?.rankedMode;
+    final isUnranked = tier == '언랭크' || tier.startsWith('배치') || tier.contains('조회');
+    final accent = _colorForTier(tier);
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: isUnranked ? 0.08 : 0.14),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: accent.withValues(alpha: isUnranked ? 0.25 : 0.45),
+        ),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: 0.2),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              isUnranked ? Icons.shield_outlined : Icons.military_tech,
+              color: accent,
+              size: 20,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      tier,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w900,
+                        color: isUnranked ? AppColors.textPrimary : accent,
+                      ),
+                    ),
+                    if (rp > 0) ...[
+                      const SizedBox(width: 6),
+                      Text(
+                        '${fmtNum(rp)} RP',
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  isUnranked
+                      ? 'PUBG 공식 경쟁전 티어 (현 시즌 경쟁전 기록 없음)'
+                      : [
+                          if (rankedMode != null && rankedMode.isNotEmpty) rankedMode,
+                          if (bestTier != null && bestTier.isNotEmpty && bestTier != '언랭크')
+                            '최고 $bestTier',
+                          'PUBG 공식 API',
+                        ].join(' · '),
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -401,7 +511,7 @@ class _PlayerTrackerDashboard extends StatelessWidget {
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        '최근 $total전 · 치킨 $wins회 · TOP10 $top10s회 ${st != null ? "· ${st.tier}" : ""}',
+                        '최근 $total전 · 치킨 $wins회 · TOP10 $top10s회',
                         style: const TextStyle(
                           color: AppColors.textSecondary,
                           fontSize: 12,
@@ -417,6 +527,9 @@ class _PlayerTrackerDashboard extends StatelessWidget {
                 ),
               ],
             ),
+
+            const SizedBox(height: 12),
+            _OfficialTierBanner(stats: st),
 
             if (state.isSyncingMatches) ...[
               const SizedBox(height: 12),
@@ -730,6 +843,58 @@ class _MatchTile extends StatelessWidget {
                 _RewardStatusBadge(match: m, survivedSec: survivedSec),
               ],
             ),
+            if (m.teammates.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceHigh.withValues(alpha: 0.75),
+                  borderRadius: BorderRadius.circular(9),
+                  border: Border.all(color: AppColors.border.withValues(alpha: 0.7)),
+                ),
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 5,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.group_outlined, size: 13.5, color: AppColors.blue),
+                        const SizedBox(width: 4),
+                        Text(
+                          '팀원 (${m.teammates.length})',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.blue,
+                          ),
+                        ),
+                      ],
+                    ),
+                    ...m.teammates.map(
+                      (t) => Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                        decoration: BoxDecoration(
+                          color: AppColors.surface,
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: AppColors.border),
+                        ),
+                        child: Text(
+                          '${t.name} · ${t.kills}킬',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ],
         ),
       ),
@@ -860,7 +1025,11 @@ class _RewardStatusBadge extends StatelessWidget {
   }
 }
 
-void _showMatchDetailSheet(BuildContext context, MatchRecord m) {
+void _showMatchDetailSheet(
+  BuildContext context,
+  MatchRecord m, {
+  String myNickname = '나',
+}) {
   final rankColor = m.rank == 1
       ? AppColors.gold
       : m.rank <= 10
@@ -880,7 +1049,7 @@ void _showMatchDetailSheet(BuildContext context, MatchRecord m) {
       borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
     ),
     builder: (ctx) {
-      return Padding(
+      return SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -982,6 +1151,56 @@ void _showMatchDetailSheet(BuildContext context, MatchRecord m) {
             ),
             const SizedBox(height: 16),
 
+            // 우리 팀 스쿼드 목록 (본인 + 팀원 전적)
+            Text(
+              m.teammates.isEmpty
+                  ? '함께 플레이한 팀원 (솔로 / 단독 플레이)'
+                  : '함께 플레이한 팀원 목록 (총 ${m.teammates.length + 1}명)',
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+                color: AppColors.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceHigh,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Column(
+                children: [
+                  _SquadMemberRow(
+                    name: myNickname,
+                    isMe: true,
+                    kills: m.kills,
+                    assists: m.assists,
+                    dbnos: m.dbnos,
+                    damage: m.damage,
+                    survivedMin: min,
+                  ),
+                  for (final t in m.teammates) ...[
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 7),
+                      child: Divider(height: 1, color: AppColors.border),
+                    ),
+                    _SquadMemberRow(
+                      name: t.name,
+                      isMe: false,
+                      kills: t.kills,
+                      assists: t.assists,
+                      dbnos: t.dbnos,
+                      damage: t.damage,
+                      survivedMin: t.survived.inMinutes,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+
             // PlayCash 보상 판정 상세 영수증
             const Text(
               'PlayCash 보상 판정 확인',
@@ -1042,6 +1261,96 @@ void _showMatchDetailSheet(BuildContext context, MatchRecord m) {
       );
     },
   );
+}
+
+class _SquadMemberRow extends StatelessWidget {
+  const _SquadMemberRow({
+    required this.name,
+    required this.isMe,
+    required this.kills,
+    required this.assists,
+    required this.dbnos,
+    required this.damage,
+    required this.survivedMin,
+  });
+
+  final String name;
+  final bool isMe;
+  final int kills;
+  final int assists;
+  final int dbnos;
+  final int damage;
+  final int survivedMin;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(
+          isMe ? Icons.person : Icons.person_outline,
+          size: 16,
+          color: isMe ? AppColors.blue : AppColors.textSecondary,
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Row(
+            children: [
+              Flexible(
+                child: Text(
+                  name,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: isMe ? FontWeight.w900 : FontWeight.w700,
+                    color: isMe ? AppColors.blue : AppColors.textPrimary,
+                  ),
+                ),
+              ),
+              if (isMe) ...[
+                const SizedBox(width: 5),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                  decoration: BoxDecoration(
+                    color: AppColors.blue.withValues(alpha: 0.2),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: const Text(
+                    'ME',
+                    style: TextStyle(
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w900,
+                      color: AppColors.blue,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          '$kills킬 $assists어시 $dbnos기절',
+          style: const TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w700,
+            color: AppColors.textPrimary,
+          ),
+        ),
+        const SizedBox(width: 10),
+        SizedBox(
+          width: 78,
+          child: Text(
+            '${fmtNum(damage)} 딜 · $survivedMin분',
+            textAlign: TextAlign.right,
+            style: const TextStyle(
+              fontSize: 11,
+              color: AppColors.textSecondary,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 class _ReceiptRow extends StatelessWidget {

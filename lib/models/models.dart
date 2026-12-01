@@ -47,6 +47,43 @@ class RewardLog {
       );
 }
 
+/// 매치에서 같은 팀(로스터)으로 플레이한 팀원 1명의 전투 기록
+class MatchTeammate {
+  const MatchTeammate({
+    required this.name,
+    this.kills = 0,
+    this.assists = 0,
+    this.dbnos = 0,
+    this.headshotKills = 0,
+    this.damage = 0,
+    this.survived = Duration.zero,
+  });
+
+  final String name;
+  final int kills;
+  final int assists;
+  final int dbnos;
+  final int headshotKills;
+  final int damage;
+  final Duration survived;
+
+  factory MatchTeammate.fromMap(Map<String, dynamic> m) {
+    final sec = (m['timeSurvivedSec'] as num?)?.toInt() ??
+        (((m['timeSurvivedMin'] as num?)?.toInt() ?? 0) * 60);
+    return MatchTeammate(
+      name: (m['name'] as String?)?.trim().isNotEmpty == true
+          ? (m['name'] as String).trim()
+          : '알 수 없음',
+      kills: (m['kills'] as num?)?.toInt() ?? 0,
+      assists: (m['assists'] as num?)?.toInt() ?? 0,
+      dbnos: (m['dbnos'] as num?)?.toInt() ?? 0,
+      headshotKills: (m['headshotKills'] as num?)?.toInt() ?? 0,
+      damage: (m['damage'] as num?)?.toInt() ?? 0,
+      survived: Duration(seconds: sec),
+    );
+  }
+}
+
 /// 공식 PUBG API로 조회·감지된 매치 전적 및 보상 판정 결과 (OP.GG / DAK.GG 전적 + PlayCash 보상 영수증)
 class MatchRecord {
   const MatchRecord({
@@ -69,6 +106,8 @@ class MatchRecord {
     this.totalDistanceM = 0,
     this.heals = 0,
     this.boosts = 0,
+    this.teammates = const [],
+    this.hasTeammateMeta = false,
     this.isPreSignup = false,
     this.rewardStatus = 'REWARDED',
     this.isCasual = false,
@@ -89,7 +128,7 @@ class MatchRecord {
   final bool partyVerified;
   final String? rejectReason;
 
-  // OP.GG / DAK.GG 확장 전투 지표
+  // OP.GG / DAK.GG 확장 전투 지표 및 로스터 팀원 목록
   final int assists;
   final int dbnos;
   final int headshotKills;
@@ -97,6 +136,8 @@ class MatchRecord {
   final int totalDistanceM;
   final int heals;
   final int boosts;
+  final List<MatchTeammate> teammates;
+  final bool hasTeammateMeta;
 
   // PlayCash 보상 판정 메타데이터 (가입 전 매치 vs 가입 후 보상 판정)
   final bool isPreSignup;
@@ -211,6 +252,16 @@ class MatchRecord {
     final rawMode =
         d['modeLabel'] as String? ?? d['gameMode'] as String? ?? d['mode'] as String?;
 
+    final hasMatesField = d.containsKey('teammates') && d['teammates'] is List;
+    final parsedTeammates = <MatchTeammate>[];
+    if (d['teammates'] is List) {
+      for (final item in d['teammates'] as List) {
+        if (item is Map) {
+          parsedTeammates.add(MatchTeammate.fromMap(Map<String, dynamic>.from(item)));
+        }
+      }
+    }
+
     return MatchRecord(
       id: mId,
       map: normalizeMapName(rawMap),
@@ -231,6 +282,8 @@ class MatchRecord {
       totalDistanceM: (d['totalDistanceM'] as num?)?.toInt() ?? 0,
       heals: (d['heals'] as num?)?.toInt() ?? 0,
       boosts: (d['boosts'] as num?)?.toInt() ?? 0,
+      teammates: parsedTeammates,
+      hasTeammateMeta: hasMatesField,
       isPreSignup: preSignup,
       rewardStatus: status,
       isCasual: casual,
@@ -249,6 +302,10 @@ class PlayerStats {
     required this.avgRank,
     this.mainRole = '올라운더',
     this.top10Rate = 42.5,
+    this.rankPoint,
+    this.bestTier,
+    this.rankedMode,
+    this.isOfficialTier = false,
   });
 
   final String nickname;
@@ -264,6 +321,18 @@ class PlayerStats {
 
   /// 탑10 비율 (%)
   final double top10Rate;
+
+  /// PUBG 공식 경쟁전 랭크 포인트 (RP)
+  final int? rankPoint;
+
+  /// 이번 시즌 최고 달성 티어
+  final String? bestTier;
+
+  /// 티어 기준 경쟁전 모드 (예: '경쟁전 스쿼드', '경쟁전 스쿼드 FPP')
+  final String? rankedMode;
+
+  /// PUBG 공식 API에서 조회된 실제 티어 여부 (true면 로컬 추정 티어로 덮어쓰지 않음)
+  final bool isOfficialTier;
 }
 
 class GiftCard {
