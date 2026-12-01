@@ -257,30 +257,31 @@ class ProfileScreen extends StatelessWidget {
                     style: TextStyle(
                         color: AppColors.teal, fontWeight: FontWeight.w700)),
               ),
-              FilledButton.tonalIcon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.purple.withValues(alpha: 0.22),
-                ),
-                onPressed: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const AdminScreen(),
-                    ),
-                  );
-                },
-                icon: const Icon(
-                  Icons.admin_panel_settings,
-                  size: 16,
-                  color: AppColors.purple,
-                ),
-                label: const Text(
-                  '운영자 어드민 (P1-13)',
-                  style: TextStyle(
+              if (s.isAdmin)
+                FilledButton.tonalIcon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.purple.withValues(alpha: 0.22),
+                  ),
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const AdminScreen(),
+                      ),
+                    );
+                  },
+                  icon: const Icon(
+                    Icons.admin_panel_settings,
+                    size: 16,
                     color: AppColors.purple,
-                    fontWeight: FontWeight.w700,
+                  ),
+                  label: const Text(
+                    '운영자 어드민 (P1-13)',
+                    style: TextStyle(
+                      color: AppColors.purple,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
-              ),
             ],
           ),
         ],

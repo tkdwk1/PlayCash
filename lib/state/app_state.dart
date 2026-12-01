@@ -142,6 +142,10 @@ class AppState extends ChangeNotifier {
   /// 정식 본인 소유 인증 완료 여부 (캐주얼 모드 5분 생존 매치 완료 시 true)
   bool ownershipVerified = false;
 
+  /// 유저 권한 ('user' | 'admin') — Firestore users/{uid}.role 서버 기준 동기화
+  String userRole = 'user';
+  bool get isAdmin => userRole == 'admin';
+
   /// 캐주얼 모드 5분 본인 인증 타임어택 (30분 유효기간) 시작 시점
   DateTime? casualVerificationStartedAt;
   static const Duration casualVerificationWindow = Duration(minutes: 30);
@@ -360,6 +364,7 @@ class AppState extends ChangeNotifier {
   static const _prefKakaoName = 'playcash_kakao_name';
   static const _prefPubgNickname = 'playcash_pubg_nickname';
   static const _prefOwnershipVerified = 'playcash_ownership_verified';
+  static const _prefUserRole = 'playcash_user_role';
   static const _prefCasualVerifyingStartedAt = 'playcash_casual_started_at';
   static const _prefPoints = 'playcash_points';
   static const _prefTodayBoxes = 'playcash_today_boxes';
@@ -657,6 +662,7 @@ class AppState extends ChangeNotifier {
 
     pubgNickname = data['pubgName'] as String?;
     ownershipVerified = data['ownershipVerified'] as bool? ?? false;
+    userRole = (data['role'] as String?)?.trim() ?? 'user';
     playtimeCrossChecked = ownershipVerified;
     firstMatchCrossChecked = ownershipVerified;
 
@@ -868,6 +874,7 @@ class AppState extends ChangeNotifier {
         kakaoName = prefs.getString(_prefKakaoName);
         pubgNickname = savedPubgNick;
         ownershipVerified = prefs.getBool(_prefOwnershipVerified) ?? false;
+        userRole = prefs.getString(_prefUserRole) ?? 'user';
         playtimeCrossChecked = ownershipVerified;
         firstMatchCrossChecked = ownershipVerified;
 
@@ -993,6 +1000,7 @@ class AppState extends ChangeNotifier {
         await prefs.setString(_prefPubgNickname, pubgNickname!);
       }
       await prefs.setBool(_prefOwnershipVerified, ownershipVerified);
+      await prefs.setString(_prefUserRole, userRole);
 
       if (casualVerificationStartedAt != null) {
         await prefs.setInt(_prefCasualVerifyingStartedAt,
@@ -1490,6 +1498,13 @@ class AppState extends ChangeNotifier {
         }
 
         var changed = false;
+
+        // 0. 서버에서 role(admin/user) 변경 시 실시간 반영
+        final serverRole = (data['role'] as String?)?.trim() ?? 'user';
+        if (serverRole != userRole) {
+          userRole = serverRole;
+          changed = true;
+        }
 
         // 1. 서버에서 본인 인증(캐주얼 모드 5분 완료) 승격 시
         if (data['ownershipVerified'] == true && !ownershipVerified) {
@@ -2619,6 +2634,7 @@ class AppState extends ChangeNotifier {
     kakaoId = null;
     kakaoName = null;
     ownershipVerified = false;
+    userRole = 'user';
     playtimeCrossChecked = false;
     firstMatchCrossChecked = false;
     userName = null;
@@ -2670,6 +2686,7 @@ class AppState extends ChangeNotifier {
     kakaoId = null;
     kakaoName = null;
     ownershipVerified = false;
+    userRole = 'user';
     playtimeCrossChecked = false;
     firstMatchCrossChecked = false;
     userName = null;

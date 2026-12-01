@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:playcash/screens/admin_screen.dart';
+import 'package:playcash/screens/profile_screen.dart';
 import 'package:playcash/services/admin_service.dart';
+import 'package:playcash/state/app_state.dart';
 
 void main() {
   group('P1-13 운영자 어드민 최소판 테스트', () {
@@ -90,6 +92,39 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('계정 제재 관리'), findsOneWidget);
+    });
+
+    testWidgets('내 정보 화면에서 어드민(role=admin) 계정에만 운영자 어드민 버튼이 표시된다', (tester) async {
+      final state = AppState();
+      expect(state.isAdmin, isFalse);
+
+      await tester.pumpWidget(
+        AppScope(
+          state: state,
+          child: const MaterialApp(
+            home: ProfileScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 일반 유저에게는 스크롤해도 어드민 버튼 미노출
+      await tester.drag(find.byType(ListView).first, const Offset(0, -1200));
+      await tester.pumpAndSettle();
+      expect(find.text('운영자 어드민 (P1-13)'), findsNothing);
+
+      // 어드민 권한 부여 시 즉시 노출
+      state.userRole = 'admin';
+      // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
+      state.notifyListeners();
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        find.text('운영자 어드민 (P1-13)'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('운영자 어드민 (P1-13)'), findsOneWidget);
     });
   });
 }
