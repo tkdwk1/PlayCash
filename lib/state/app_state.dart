@@ -592,6 +592,13 @@ class AppState extends ChangeNotifier {
     );
   }
 
+  bool _isMatchForCurrentNickname(MatchRecord r) {
+    final cur = pubgNickname?.trim().toLowerCase();
+    final n = r.pubgName?.trim().toLowerCase();
+    if (cur == null || cur.isEmpty || n == null || n.isEmpty) return true;
+    return n == cur;
+  }
+
   /// Firestore `users/{uid}/matches` 서브컬렉션에서 최근 매치 기록 복원
   Future<void> _fetchServerMatches(String uid) async {
     try {
@@ -605,19 +612,24 @@ class AppState extends ChangeNotifier {
           .timeout(const Duration(seconds: 4));
 
       if (snap.docs.isNotEmpty) {
+        var added = false;
         for (final doc in snap.docs) {
           final d = doc.data();
           final record = MatchRecord.fromMap(d, docId: doc.id);
+          if (!_isMatchForCurrentNickname(record)) continue;
           final idx = matches.indexWhere((m) => m.id == record.id);
           if (idx >= 0) {
             matches[idx] = record;
           } else {
             matches.add(record);
           }
+          added = true;
         }
-        matches.sort((a, b) => b.playedAt.compareTo(a.playedAt));
-        _recomputeMyStatsFromMatches();
-        notifyListeners();
+        if (added) {
+          matches.sort((a, b) => b.playedAt.compareTo(a.playedAt));
+          _recomputeMyStatsFromMatches();
+          notifyListeners();
+        }
       }
     } catch (e) {
       debugPrint('[AppState] _fetchServerMatches notice: $e');
@@ -1368,6 +1380,7 @@ class AppState extends ChangeNotifier {
               if (item is Map) {
                 final map = Map<String, dynamic>.from(item);
                 final record = MatchRecord.fromMap(map);
+                if (!_isMatchForCurrentNickname(record)) continue;
                 final idx = matches.indexWhere((m) => m.id == record.id);
                 if (idx >= 0) {
                   matches[idx] = record;
@@ -1546,6 +1559,13 @@ class AppState extends ChangeNotifier {
             if (d == null) continue;
             final record = MatchRecord.fromMap(d, docId: change.doc.id);
             final idx = matches.indexWhere((m) => m.id == record.id);
+            if (!_isMatchForCurrentNickname(record)) {
+              if (idx >= 0) {
+                matches.removeAt(idx);
+                matchUpdated = true;
+              }
+              continue;
+            }
             if (idx >= 0) {
               matches[idx] = record;
             } else {

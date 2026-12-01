@@ -554,6 +554,7 @@ function parseMatchDetailForPlayer(matchDetail, playerId, pubgName, shard) {
     matchId,
     pubgPlatform: shard,
     pubgName,
+    pubgPlayerId: String(participant?.attributes?.stats?.playerId || playerId || ""),
     rawMapName,
     mapName,
     gameMode,
@@ -622,8 +623,14 @@ async function syncUserMatchesCore({
         sData.mapName = fixedMap;
         snap.ref.update({ mapName: fixedMap }).catch(() => {});
       }
+      const curId = String(pubgPlayer?.id || "");
+      const curName = String(pubgPlayer?.attributes?.name || userData.pubgName || "").toLowerCase();
+      const docName = String(sData.pubgName || "").toLowerCase();
+      const perspectiveMismatch = sData.pubgPlayerId
+        ? sData.pubgPlayerId !== curId
+        : Boolean(docName && docName !== curName);
       if (
-        (!sData.rawMapName || !Array.isArray(sData.teammates)) &&
+        (perspectiveMismatch || !sData.rawMapName || !Array.isArray(sData.teammates)) &&
         /^[0-9a-f-]{36}$/i.test(mId)
       ) {
         enrichIds.push(mId);
@@ -653,8 +660,11 @@ async function syncUserMatchesCore({
             shard
           );
           const prev = existingById.get(mId) || {};
+          // 구버전 메타데이터 보강 또는 닉네임 변경 시 시점 재파싱 (보상 필드는 유지하여 중복 적립 방지)
           const merged = {
             ...prev,
+            pubgName: enriched.pubgName,
+            pubgPlayerId: enriched.pubgPlayerId,
             rawMapName: enriched.rawMapName,
             mapName: enriched.mapName,
             gameMode: enriched.gameMode,
@@ -662,6 +672,11 @@ async function syncUserMatchesCore({
             matchType: enriched.matchType,
             isCasual: enriched.isCasual,
             totalTeams: enriched.totalTeams,
+            timeSurvivedSec: enriched.timeSurvivedSec,
+            timeSurvivedMin: enriched.timeSurvivedMin,
+            kills: enriched.kills,
+            damage: enriched.damage,
+            winPlace: enriched.winPlace,
             assists: enriched.assists,
             dbnos: enriched.dbnos,
             headshotKills: enriched.headshotKills,
@@ -727,6 +742,7 @@ async function syncUserMatchesCore({
         matchId: parsed.matchId,
         pubgPlatform: parsed.pubgPlatform,
         pubgName: parsed.pubgName,
+        pubgPlayerId: parsed.pubgPlayerId,
         rawMapName: parsed.rawMapName,
         mapName: parsed.mapName,
         gameMode: parsed.gameMode,
@@ -952,6 +968,7 @@ async function syncUserMatchesCore({
         matchId: parsed.matchId,
         pubgPlatform: parsed.pubgPlatform,
         pubgName: parsed.pubgName,
+        pubgPlayerId: parsed.pubgPlayerId,
         rawMapName: parsed.rawMapName,
         mapName: parsed.mapName,
         gameMode: parsed.gameMode,
@@ -1379,6 +1396,7 @@ exports.syncPlayerMatches = onCall(
       stats: summaryStats,
       matches: mList.map((m) => ({
         matchId: m.matchId,
+        pubgName: m.pubgName,
         rawMapName: m.rawMapName,
         mapName: m.mapName,
         modeLabel: m.modeLabel,

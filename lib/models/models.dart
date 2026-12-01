@@ -113,6 +113,7 @@ class MatchRecord {
     this.isCasual = false,
     this.verifiedPromoted = false,
     this.platform = 'steam',
+    this.pubgName,
   });
 
   final String id;
@@ -145,6 +146,7 @@ class MatchRecord {
   final bool isCasual;
   final bool verifiedPromoted;
   final String platform;
+  final String? pubgName;
 
   /// 보상이 실제 지급되었거나 본인인증 승격이 완료된 매치 여부
   bool get isRewarded =>
@@ -289,6 +291,7 @@ class MatchRecord {
       isCasual: casual,
       verifiedPromoted: promoted,
       platform: d['pubgPlatform'] as String? ?? 'steam',
+      pubgName: d['pubgName'] as String?,
     );
   }
 }
