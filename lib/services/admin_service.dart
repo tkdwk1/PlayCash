@@ -130,6 +130,57 @@ class AdminLookupResult {
   final String? message;
 }
 
+/// P2-07: 운영자용 최근 N일 이코노미·이벤트 집계 요약 모델
+class AdminEconomySummary {
+  const AdminEconomySummary({
+    required this.days,
+    required this.activeUsers,
+    required this.boxesEarned,
+    required this.boxesOpened,
+    required this.goldenBoxesOpened,
+    required this.pointsAwarded,
+    required this.popupAdsShown,
+    required this.rewardedAdsCompleted,
+    required this.estimatedAdRevenueKrw,
+    required this.payoutPerUser,
+    required this.adRevenuePerUser,
+    required this.payoutRatioPct,
+  });
+
+  final int days;
+  final int activeUsers;
+  final int boxesEarned;
+  final int boxesOpened;
+  final int goldenBoxesOpened;
+  final int pointsAwarded;
+  final int popupAdsShown;
+  final int rewardedAdsCompleted;
+  final int estimatedAdRevenueKrw;
+  final double payoutPerUser;
+  final double adRevenuePerUser;
+  final double payoutRatioPct;
+
+  factory AdminEconomySummary.fromJson(Map<String, dynamic> json) {
+    final t = json['totals'] is Map
+        ? Map<String, dynamic>.from(json['totals'] as Map)
+        : json;
+    return AdminEconomySummary(
+      days: (json['days'] as num?)?.toInt() ?? 7,
+      activeUsers: (t['activeUsers'] as num?)?.toInt() ?? 0,
+      boxesEarned: (t['boxesEarned'] as num?)?.toInt() ?? 0,
+      boxesOpened: (t['boxesOpened'] as num?)?.toInt() ?? 0,
+      goldenBoxesOpened: (t['goldenBoxesOpened'] as num?)?.toInt() ?? 0,
+      pointsAwarded: (t['pointsAwarded'] as num?)?.toInt() ?? 0,
+      popupAdsShown: (t['popupAdsShown'] as num?)?.toInt() ?? 0,
+      rewardedAdsCompleted: (t['rewardedAdsCompleted'] as num?)?.toInt() ?? 0,
+      estimatedAdRevenueKrw: (t['estimatedAdRevenueKrw'] as num?)?.toInt() ?? 0,
+      payoutPerUser: (t['payoutPerUser'] as num?)?.toDouble() ?? 0.0,
+      adRevenuePerUser: (t['adRevenuePerUser'] as num?)?.toDouble() ?? 0.0,
+      payoutRatioPct: (t['payoutRatioPct'] as num?)?.toDouble() ?? 0.0,
+    );
+  }
+}
+
 /// P1-13: 어드민 API 예외
 class AdminServiceException implements Exception {
   const AdminServiceException(this.message, {this.code});
@@ -375,5 +426,28 @@ class AdminService {
       'isBanned': isBanned,
       'reason': reason.trim(),
     });
+  }
+
+  /// P2-07: 최근 N일 이코노미·이벤트 집계 요약 조회 (지급액 vs 추정 광고수익)
+  Future<AdminEconomySummary> getEconomySummary({int days = 7}) async {
+    if (isMock) {
+      return AdminEconomySummary(
+        days: days,
+        activeUsers: 12,
+        boxesEarned: 84,
+        boxesOpened: 68,
+        goldenBoxesOpened: 5,
+        pointsAwarded: 420,
+        popupAdsShown: 24,
+        rewardedAdsCompleted: 36,
+        estimatedAdRevenueKrw: 840,
+        payoutPerUser: 35.0,
+        adRevenuePerUser: 70.0,
+        payoutRatioPct: 50.0,
+      );
+    }
+
+    final res = await _callFunction('adminGetEconomySummary', {'days': days});
+    return AdminEconomySummary.fromJson(res);
   }
 }

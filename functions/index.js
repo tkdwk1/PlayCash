@@ -1021,6 +1021,14 @@ async function syncUserMatchesCore({
       if (txResult.verifiedPromoted) anyVerifiedPromoted = true;
       existingById.set(parsed.matchId, txResult.matchDocData);
 
+      if (txResult.boxesToGrant > 0 || txResult.verifiedPromoted) {
+        recordDailyEconomyMetric({
+          uid,
+          boxesEarned: txResult.boxesToGrant || 0,
+          pointsAwarded: txResult.verifiedPromoted ? 30 : 0,
+        }).catch(() => {});
+      }
+
       if (txResult.fcmToken) {
         if (txResult.verifiedPromoted) {
           await sendPushSafe(userRef, txResult.fcmToken, {
@@ -1456,7 +1464,7 @@ exports.openBox = onCall(
 
     const userRef = db.collection("users").doc(uid);
 
-    return await db.runTransaction(async (t) => {
+    const result = await db.runTransaction(async (t) => {
       const userSnap = await t.get(userRef);
       let data = userSnap.exists ? userSnap.data() : null;
       if (!data) {
@@ -1532,6 +1540,15 @@ exports.openBox = onCall(
         newGoldenBoxes,
       };
     });
+
+    recordDailyEconomyMetric({
+      uid,
+      boxesOpened: 1,
+      pointsAwarded: result.points || 0,
+      popupAdsShown: result.popupAd ? 1 : 0,
+    }).catch(() => {});
+
+    return result;
   }
 );
 
@@ -1553,7 +1570,7 @@ exports.openGoldenBox = onCall(
 
     const userRef = db.collection("users").doc(uid);
 
-    return await db.runTransaction(async (t) => {
+    const result = await db.runTransaction(async (t) => {
       const userSnap = await t.get(userRef);
       let data = userSnap.exists ? userSnap.data() : null;
       if (!data) {
@@ -1609,6 +1626,15 @@ exports.openGoldenBox = onCall(
         newGoldenBoxes,
       };
     });
+
+    recordDailyEconomyMetric({
+      uid,
+      goldenBoxesOpened: 1,
+      pointsAwarded: result.points || 0,
+      rewardedAdsCompleted: 1,
+    }).catch(() => {});
+
+    return result;
   }
 );
 
@@ -1631,7 +1657,7 @@ exports.claimAdBonus = onCall(
     const userRef = db.collection("users").doc(uid);
     const bonusAmount = 8;
 
-    return await db.runTransaction(async (t) => {
+    const result = await db.runTransaction(async (t) => {
       const userSnap = await t.get(userRef);
       let data = userSnap.exists ? userSnap.data() : null;
       if (!data) {
@@ -1675,6 +1701,14 @@ exports.claimAdBonus = onCall(
         newPoints,
       };
     });
+
+    recordDailyEconomyMetric({
+      uid,
+      pointsAwarded: bonusAmount,
+      rewardedAdsCompleted: 1,
+    }).catch(() => {});
+
+    return result;
   }
 );
 
@@ -2868,5 +2902,242 @@ exports.adminSetUserBan = onCall(
         banReason: resolvedReason,
       };
     });
+  }
+);
+
+// ══════════════════════════════════════════════════════════════════
+// P2-07: 이벤트 로깅 & 일별 이코노미 지표 집계 (지급액 vs 광고수익)
+// ══════════════════════════════════════════════════════════════════
+
+const EST_POPUP_AD_REVENUE_KRW = 8; // 전면 팝업 광고 1회 노출 추정 수익 (원)
+const EST_REWARDED_AD_REVENUE_KRW = 18; // 보상형 동영상 1회 완료 추정 수익 (원)
+
+const ALLOWED_ANALYTICS_EVENTS = new Set([
+  "session_start",
+  "box_earned",
+  "box_opened",
+  "golden_box_opened",
+  "popup_ad_shown",
+  "rewarded_ad_shown",
+  "rewarded_ad_completed",
+  "retention_ping",
+]);
+
+/**
+ * KST 기준 YYYY-MM-DD 날짜 키 반환
+ */
+function getKstDateKey(date = new Date()) {
+  const kstMs = date.getTime() + 9 * 60 * 60 * 1000;
+  return new Date(kstMs).toISOString().slice(0, 10);
+}
+
+/**
+ * 일별 이코노미 지표(`analytics_daily/{YYYY-MM-DD}`) 원자적 누적
+ */
+async function recordDailyEconomyMetric({
+  uid = null,
+  boxesEarned = 0,
+  boxesOpened = 0,
+  goldenBoxesOpened = 0,
+  pointsAwarded = 0,
+  popupAdsShown = 0,
+  rewardedAdsCompleted = 0,
+  sessions = 0,
+} = {}) {
+  const dateKey = getKstDateKey();
+  const docRef = db.collection("analytics_daily").doc(dateKey);
+  const estRevDelta =
+    popupAdsShown * EST_POPUP_AD_REVENUE_KRW +
+    rewardedAdsCompleted * EST_REWARDED_AD_REVENUE_KRW;
+
+  const updates = {
+    dateKey,
+    updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+  };
+  if (boxesEarned > 0) {
+    updates.boxesEarned = admin.firestore.FieldValue.increment(boxesEarned);
+  }
+  if (boxesOpened > 0) {
+    updates.boxesOpened = admin.firestore.FieldValue.increment(boxesOpened);
+  }
+  if (goldenBoxesOpened > 0) {
+    updates.goldenBoxesOpened = admin.firestore.FieldValue.increment(goldenBoxesOpened);
+  }
+  if (pointsAwarded > 0) {
+    updates.pointsAwarded = admin.firestore.FieldValue.increment(pointsAwarded);
+  }
+  if (popupAdsShown > 0) {
+    updates.popupAdsShown = admin.firestore.FieldValue.increment(popupAdsShown);
+  }
+  if (rewardedAdsCompleted > 0) {
+    updates.rewardedAdsCompleted = admin.firestore.FieldValue.increment(rewardedAdsCompleted);
+  }
+  if (estRevDelta > 0) {
+    updates.estimatedAdRevenueKrw = admin.firestore.FieldValue.increment(estRevDelta);
+  }
+  if (sessions > 0) {
+    updates.sessions = admin.firestore.FieldValue.increment(sessions);
+  }
+  if (uid) {
+    updates.activeUids = admin.firestore.FieldValue.arrayUnion(uid);
+  }
+
+  await docRef.set(updates, { merge: true });
+}
+
+/**
+ * [P2-07] 클라이언트 이벤트 로깅 (세션/리텐션/광고 노출·완료/상자 이벤트)
+ */
+exports.logAnalyticsEvent = onCall(
+  {
+    cors: true,
+    region: "us-central1",
+    memory: "256MiB",
+    timeoutSeconds: 15,
+  },
+  async (request) => {
+    const uid = request.auth?.uid;
+    if (!uid) {
+      throw new HttpsError("unauthenticated", "로그인이 필요합니다.");
+    }
+
+    const eventName = String(request.data?.eventName || "").trim();
+    if (!ALLOWED_ANALYTICS_EVENTS.has(eventName)) {
+      throw new HttpsError("invalid-argument", "허용되지 않은 이벤트 이름입니다.");
+    }
+
+    const rawParams =
+      request.data?.params && typeof request.data.params === "object"
+        ? request.data.params
+        : {};
+    const safeParams = {};
+    for (const [k, v] of Object.entries(rawParams).slice(0, 12)) {
+      if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") {
+        safeParams[String(k).slice(0, 40)] =
+          typeof v === "string" ? v.slice(0, 120) : v;
+      }
+    }
+
+    const dateKey = getKstDateKey();
+    await db.collection("analytics_events").add({
+      uid,
+      eventName,
+      params: safeParams,
+      dateKey,
+      createdAt: admin.firestore.FieldValue.serverTimestamp(),
+    });
+
+    if (eventName === "session_start" || eventName === "retention_ping") {
+      await recordDailyEconomyMetric({ uid, sessions: 1 });
+    } else if (eventName === "popup_ad_shown") {
+      await recordDailyEconomyMetric({ uid, popupAdsShown: 1 });
+    } else if (eventName === "rewarded_ad_completed") {
+      await recordDailyEconomyMetric({ uid, rewardedAdsCompleted: 1 });
+    }
+
+    return { success: true, dateKey, eventName };
+  }
+);
+
+/**
+ * [P2-07] 운영자용 최근 N일 이코노미·리텐션 요약 조회
+ */
+exports.adminGetEconomySummary = onCall(
+  {
+    cors: true,
+    region: "us-central1",
+    memory: "256MiB",
+    timeoutSeconds: 30,
+  },
+  async (request) => {
+    await verifyAdmin(request);
+
+    const days = Math.min(30, Math.max(1, Number(request.data?.days) || 7));
+    const now = new Date();
+    const dateKeys = [];
+    for (let i = days - 1; i >= 0; i--) {
+      dateKeys.push(getKstDateKey(new Date(now.getTime() - i * 86400000)));
+    }
+
+    const refs = dateKeys.map((k) => db.collection("analytics_daily").doc(k));
+    const snaps = await db.getAll(...refs);
+
+    let totalBoxesEarned = 0;
+    let totalBoxesOpened = 0;
+    let totalGoldenBoxesOpened = 0;
+    let totalPointsAwarded = 0;
+    let totalPopupAdsShown = 0;
+    let totalRewardedAdsCompleted = 0;
+    let totalEstimatedAdRevenueKrw = 0;
+    const uniqueUids = new Set();
+
+    const daily = snaps.map((snap, idx) => {
+      const dateKey = dateKeys[idx];
+      const d = snap.exists ? snap.data() || {} : {};
+      const boxesEarned = Number(d.boxesEarned || 0);
+      const boxesOpened = Number(d.boxesOpened || 0);
+      const goldenBoxesOpened = Number(d.goldenBoxesOpened || 0);
+      const pointsAwarded = Number(d.pointsAwarded || 0);
+      const popupAdsShown = Number(d.popupAdsShown || 0);
+      const rewardedAdsCompleted = Number(d.rewardedAdsCompleted || 0);
+      const estimatedAdRevenueKrw = Number(
+        d.estimatedAdRevenueKrw ||
+          popupAdsShown * EST_POPUP_AD_REVENUE_KRW +
+            rewardedAdsCompleted * EST_REWARDED_AD_REVENUE_KRW
+      );
+      const activeList = Array.isArray(d.activeUids) ? d.activeUids : [];
+      activeList.forEach((u) => uniqueUids.add(u));
+
+      totalBoxesEarned += boxesEarned;
+      totalBoxesOpened += boxesOpened;
+      totalGoldenBoxesOpened += goldenBoxesOpened;
+      totalPointsAwarded += pointsAwarded;
+      totalPopupAdsShown += popupAdsShown;
+      totalRewardedAdsCompleted += rewardedAdsCompleted;
+      totalEstimatedAdRevenueKrw += estimatedAdRevenueKrw;
+
+      return {
+        dateKey,
+        dau: activeList.length,
+        boxesEarned,
+        boxesOpened,
+        goldenBoxesOpened,
+        pointsAwarded,
+        popupAdsShown,
+        rewardedAdsCompleted,
+        estimatedAdRevenueKrw,
+      };
+    });
+
+    const activeUsers = uniqueUids.size;
+    const payoutPerUser =
+      activeUsers > 0 ? Number((totalPointsAwarded / activeUsers).toFixed(1)) : 0;
+    const adRevenuePerUser =
+      activeUsers > 0
+        ? Number((totalEstimatedAdRevenueKrw / activeUsers).toFixed(1))
+        : 0;
+    const payoutRatioPct =
+      totalEstimatedAdRevenueKrw > 0
+        ? Number(((totalPointsAwarded / totalEstimatedAdRevenueKrw) * 100).toFixed(1))
+        : 0;
+
+    return {
+      success: true,
+      days,
+      totals: {
+        activeUsers,
+        boxesEarned: totalBoxesEarned,
+        boxesOpened: totalBoxesOpened,
+        goldenBoxesOpened: totalGoldenBoxesOpened,
+        pointsAwarded: totalPointsAwarded,
+        popupAdsShown: totalPopupAdsShown,
+        rewardedAdsCompleted: totalRewardedAdsCompleted,
+        estimatedAdRevenueKrw: totalEstimatedAdRevenueKrw,
+        payoutPerUser,
+        adRevenuePerUser,
+        payoutRatioPct,
+      },
+      daily,
+    };
   }
 );

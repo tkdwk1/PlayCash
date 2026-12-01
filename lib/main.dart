@@ -5,6 +5,7 @@ import 'firebase_options.dart';
 import 'repositories/repositories.dart';
 import 'screens/main_shell.dart';
 import 'screens/onboarding_screen.dart';
+import 'services/analytics_service.dart';
 import 'services/app_check_service.dart';
 import 'services/fcm_service.dart';
 import 'services/remote_config_service.dart';
@@ -28,6 +29,9 @@ void main() async {
   final state = AppState(authRepository: FirebaseAuthRepository());
   await state.initSession(); // 껐다 켜도 기존 계정·인증·상자 즉시 복원
   state.startResetWatcher(); // 상자 24시간 개별 소멸 · 매일 06:00 일일 미션 · 매주 수 06:00 주간 미션 자동 초기화
+  if (state.onboarded) {
+    AnalyticsService.logSessionStart(platform: state.pubgPlatform.shard);
+  }
   runApp(PlayCashApp(state: state));
 }
 

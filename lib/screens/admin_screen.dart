@@ -26,9 +26,11 @@ class _AdminScreenState extends State<AdminScreen> {
   final _banReasonCtrl = TextEditingController();
 
   bool _loading = false;
+  bool _loadingEconomy = false;
   bool _submitting = false;
   String? _errorMessage;
   bool _isPermissionError = false;
+  AdminEconomySummary? _economy;
   AdminUserSummary? _user;
   List<AdminLedgerItem> _ledger = const [];
 
@@ -36,6 +38,20 @@ class _AdminScreenState extends State<AdminScreen> {
   void initState() {
     super.initState();
     _service = widget.adminService ?? AdminService();
+    _loadEconomySummary();
+  }
+
+  Future<void> _loadEconomySummary() async {
+    setState(() => _loadingEconomy = true);
+    try {
+      final summary = await _service.getEconomySummary(days: 7);
+      if (!mounted) return;
+      setState(() => _economy = summary);
+    } on AdminServiceException {
+      // 권한 미설정 시 유저 조회 안내에서 함께 표시하므로 조용히 스킵
+    } finally {
+      if (mounted) setState(() => _loadingEconomy = false);
+    }
   }
 
   @override
@@ -211,6 +227,97 @@ class _AdminScreenState extends State<AdminScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
         children: [
+          // 0. 최근 7일 이코노미·이벤트 지표 대시보드 (P2-07)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.bar_chart, size: 17, color: AppColors.teal),
+                      const SizedBox(width: 6),
+                      const Expanded(
+                        child: Text(
+                          '이코노미 · 이벤트 지표 (최근 7일)',
+                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: '지표 새로고침',
+                        onPressed: _loadingEconomy ? null : _loadEconomySummary,
+                        icon: _loadingEconomy
+                            ? const SizedBox(
+                                width: 15,
+                                height: 15,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.refresh, size: 18),
+                      ),
+                    ],
+                  ),
+                  if (_economy == null)
+                    const Text(
+                      '집계 데이터를 불러오는 중이거나 운영자 권한이 필요합니다.',
+                      style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                    )
+                  else ...[
+                    const SizedBox(height: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceHigh,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceAround,
+                        children: [
+                          StatColumn(
+                            label: '총 지급액',
+                            value: '${fmtNum(_economy!.pointsAwarded)}P',
+                          ),
+                          StatColumn(
+                            label: '추정 광고수익',
+                            value: '${fmtNum(_economy!.estimatedAdRevenueKrw)}원',
+                          ),
+                          StatColumn(
+                            label: '지급률',
+                            value: '${_economy!.payoutRatioPct}%',
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        TagChip('활성 유저 ${_economy!.activeUsers}명', color: AppColors.blue),
+                        TagChip(
+                          '유저당 지급 ${_economy!.payoutPerUser.toStringAsFixed(0)}P / 수익 ${_economy!.adRevenuePerUser.toStringAsFixed(0)}원',
+                          color: _economy!.payoutRatioPct <= 50
+                              ? AppColors.teal
+                              : AppColors.coral,
+                        ),
+                        TagChip(
+                          '상자 획득 ${_economy!.boxesEarned} · 개봉 ${_economy!.boxesOpened} · 황금 ${_economy!.goldenBoxesOpened}',
+                          color: AppColors.gold,
+                        ),
+                        TagChip(
+                          '팝업광고 ${_economy!.popupAdsShown} · 보상형 ${_economy!.rewardedAdsCompleted}',
+                          color: AppColors.purple,
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+
           // 1. 유저 검색 카드
           Card(
             child: Padding(

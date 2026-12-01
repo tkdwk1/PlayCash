@@ -63,13 +63,26 @@ void main() {
         ),
       );
 
+      await tester.pumpAndSettle();
+      expect(find.text('이코노미 · 이벤트 지표 (최근 7일)'), findsOneWidget);
+
       await tester.enterText(find.byType(TextField).first, 'TGLTN');
       await tester.tap(find.text('조회'));
       await tester.pumpAndSettle();
 
+      await tester.scrollUntilVisible(
+        find.text('UID: mock_uid_001'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text('UID: mock_uid_001'), findsOneWidget);
       expect(find.text('1,250P'), findsOneWidget);
       expect(find.text('정상'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('포인트 수동 조정'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text('포인트 수동 조정'), findsOneWidget);
       await tester.scrollUntilVisible(
         find.text('계정 제재 관리'),

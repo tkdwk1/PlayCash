@@ -165,6 +165,20 @@ service cloud.firestore {
     }
 
     // ──────────────────────────────────────────
+    // analytics_daily 컬렉션 — 서버 전용 (P2-07)
+    // ──────────────────────────────────────────
+    match /analytics_daily/{dateKey} {
+      allow read, write: if false; // 서버 Cloud Functions Admin SDK 전용 — 일별 상자/광고/포인트/DAU 집계
+    }
+
+    // ──────────────────────────────────────────
+    // analytics_events 컬렉션 — 서버 전용 (P2-07)
+    // ──────────────────────────────────────────
+    match /analytics_events/{eventId} {
+      allow read, write: if false; // 서버 Cloud Functions Admin SDK 전용 — 이벤트 로그
+    }
+
+    // ──────────────────────────────────────────
     // 공통 함수
     // ──────────────────────────────────────────
 
