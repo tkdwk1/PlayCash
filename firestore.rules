@@ -38,18 +38,21 @@
 //   - dailyClearDates: list (server-managed)
 //   - updatedAt: timestamp
 //
-// Collection: matches
-// Document ID: {uid}_{matchId}
+// Subcollection: users/{uid}/matches
+// Document ID: {matchId} (PUBG 공식 matchId 또는 데모 matchId)
 // Fields:
 //   - uid: string (required)
 //   - matchId: string (required)
-//   - pubgName: string (required)
+//   - pubgName: string (optional)
+//   - rawMapName: string (optional)
+//   - mapName: string (optional)
 //   - timeSurvivedSec: int
 //   - timeSurvivedMin: int
 //   - kills: int
 //   - damage: int
 //   - winPlace: int
 //   - boxesGranted: int
+//   - playedAt: timestamp
 //   - processedAt: timestamp
 //
 // Collection: ledger
@@ -130,6 +133,15 @@ service cloud.firestore {
       match /ledger/{ledgerId} {
         allow read: if isSignedIn() && isOwner(userId);
         allow create, update: if false; // 서버 Callable Functions Admin SDK 전용
+        allow delete: if isSignedIn() && isOwner(userId);
+      }
+
+      // ──────────────────────────────────────────
+      // matches 서브컬렉션 — 본인 매치 전적 읽기 및 탈퇴 시 삭제 허용
+      // ──────────────────────────────────────────
+      match /matches/{matchId} {
+        allow read: if isSignedIn() && isOwner(userId);
+        allow create, update: if false; // 서버 Cloud Functions Admin SDK 전용
         allow delete: if isSignedIn() && isOwner(userId);
       }
     }

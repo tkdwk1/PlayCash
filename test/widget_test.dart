@@ -303,7 +303,9 @@ void main() {
     expect(preMatch.isPreSignup, isTrue);
     expect(preMatch.isRewarded, isFalse);
 
-    expect(postMatch.map, '태고');
+    expect(postMatch.map, '태이고');
+    expect(MatchRecord.normalizeMapName('태고'), '태이고');
+    expect(MatchRecord.normalizeMapName('Tiger_Main'), '태이고');
     expect(postMatch.isPreSignup, isFalse);
     expect(postMatch.isRewarded, isTrue);
     expect(postMatch.boxesAwarded, 6);

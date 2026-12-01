@@ -182,22 +182,108 @@ function initWeeklyMissionsData() {
 const PUBG_MAP_NAMES = {
   Baltic_Main: "에란겔",
   Erangel_Main: "에란겔",
+  Erangel: "에란겔",
   Desert_Main: "미라마",
+  Miramar: "미라마",
   Savage_Main: "사녹",
+  Sanhok: "사녹",
   DihorOtok_Main: "비켄디",
-  Tiger_Main: "태고",
+  Snow_Main: "비켄디",
+  Vikendi: "비켄디",
+  Tiger_Main: "태이고",
+  Tiger: "태이고",
+  Taego: "태이고",
+  태고: "태이고",
   Kiki_Main: "데스턴",
+  Deston: "데스턴",
   Neon_Main: "론도",
+  Rondo: "론도",
   Summerland_Main: "카라킨",
+  Karakin: "카라킨",
   Chimera_Main: "파라모",
+  Paramo: "파라모",
   Heaven_Main: "헤이븐",
+  Haven: "헤이븐",
   Range_Main: "훈련장",
   Boardwalk_Main: "아케이드",
+  Italie_Main: "리알토",
 };
 
 function formatPubgMapName(rawMap) {
   if (!rawMap) return "에란겔";
-  return PUBG_MAP_NAMES[rawMap] || String(rawMap).replace("_Main", "");
+  const key = String(rawMap).trim();
+  if (PUBG_MAP_NAMES[key]) return PUBG_MAP_NAMES[key];
+  const stripped = key.replace(/_Main$/i, "");
+  return PUBG_MAP_NAMES[stripped] || stripped;
+}
+
+let legacyRootMatchesMigrated = false;
+
+/**
+ * 루트 `/matches` 컬렉션에 남아있는 레거시 문서들을 유저별 `/users/{uid}/matches/{matchId}` 서브컬렉션으로 자동 이관 후 삭제
+ * (이관 시 구 맵 표기 "태고" → "태이고" 보정 및 playedAt 필드 보장)
+ */
+async function migrateLegacyRootMatchesOnce() {
+  if (legacyRootMatchesMigrated) return;
+  try {
+    const snap = await db.collection("matches").limit(200).get();
+    if (snap.empty) {
+      legacyRootMatchesMigrated = true;
+      return;
+    }
+
+    let ops = 0;
+    let batch = db.batch();
+    for (const doc of snap.docs) {
+      const d = doc.data() || {};
+      const uid = d.uid || (doc.id.includes("_") ? doc.id.split("_")[0] : null);
+      const matchId =
+        d.matchId ||
+        (uid && doc.id.startsWith(`${uid}_`) ? doc.id.slice(uid.length + 1) : doc.id);
+
+      if (uid && matchId) {
+        const subRef = db.collection("users").doc(uid).collection("matches").doc(matchId);
+        const fixedMap = formatPubgMapName(d.rawMapName || d.mapName);
+        const playedTs =
+          d.playedAt ||
+          (d.matchCreatedAt
+            ? admin.firestore.Timestamp.fromMillis(new Date(d.matchCreatedAt).getTime())
+            : null) ||
+          d.processedAt ||
+          admin.firestore.FieldValue.serverTimestamp();
+
+        batch.set(
+          subRef,
+          {
+            ...d,
+            uid,
+            matchId,
+            mapName: fixedMap,
+            playedAt: playedTs,
+          },
+          { merge: true }
+        );
+        ops++;
+      }
+      batch.delete(doc.ref);
+      ops++;
+
+      if (ops >= 400) {
+        await batch.commit();
+        batch = db.batch();
+        ops = 0;
+      }
+    }
+    if (ops > 0) {
+      await batch.commit();
+    }
+    logger.info(`📦 [레거시 매치 이관 완료] 루트 matches ${snap.size}건을 users/{uid}/matches로 이동 완료`);
+    if (snap.size < 200) {
+      legacyRootMatchesMigrated = true;
+    }
+  } catch (e) {
+    logger.warn("레거시 matches 이관 경고:", e.message);
+  }
 }
 
 function formatPubgGameMode(rawMode, rawMatchType, isCasual) {
@@ -330,20 +416,78 @@ async function syncUserMatchesCore({
   }
 
   const joinedAtMs = getUserJoinedAtMs(userData);
-  const matchRefs = matchIds.map((mId) => db.collection("matches").doc(`${uid}_${mId}`));
+  const userRef = db.collection("users").doc(uid);
+  const matchRefs = matchIds.map((mId) => userRef.collection("matches").doc(mId));
   const existingSnaps = await db.getAll(...matchRefs);
 
   const existingById = new Map();
   const missingIds = [];
+  const enrichIds = [];
 
   existingSnaps.forEach((snap, idx) => {
     const mId = matchIds[idx];
     if (snap.exists) {
-      existingById.set(mId, snap.data());
+      const sData = snap.data() || {};
+      const fixedMap = formatPubgMapName(sData.rawMapName || sData.mapName);
+      if (sData.mapName !== fixedMap) {
+        sData.mapName = fixedMap;
+        snap.ref.update({ mapName: fixedMap }).catch(() => {});
+      }
+      if (!sData.rawMapName && /^[0-9a-f-]{36}$/i.test(mId)) {
+        enrichIds.push(mId);
+      }
+      existingById.set(mId, sData);
     } else {
       missingIds.push(mId);
     }
   });
+
+  // 구버전 워커가 저장해 맵/세부스탯이 누락된 기존 매치가 있다면 메타데이터만 보강 (중복 보상 없음)
+  if (enrichIds.length > 0) {
+    await Promise.all(
+      enrichIds.map(async (mId) => {
+        try {
+          const detailKey = getNextPubgKey(pubgKeys);
+          const detail = await fetchJson(`${getPubgBaseUrl(shard)}/matches/${mId}`, {
+            headers: {
+              Authorization: `Bearer ${detailKey}`,
+              Accept: "application/vnd.api+json",
+            },
+          });
+          const enriched = parseMatchDetailForPlayer(
+            detail,
+            pubgPlayer.id,
+            pubgPlayer.attributes?.name || userData.pubgName,
+            shard
+          );
+          const prev = existingById.get(mId) || {};
+          const merged = {
+            ...prev,
+            rawMapName: enriched.rawMapName,
+            mapName: enriched.mapName,
+            gameMode: enriched.gameMode,
+            modeLabel: enriched.modeLabel,
+            matchType: enriched.matchType,
+            isCasual: enriched.isCasual,
+            totalTeams: enriched.totalTeams,
+            assists: enriched.assists,
+            dbnos: enriched.dbnos,
+            headshotKills: enriched.headshotKills,
+            longestKill: enriched.longestKill,
+            totalDistanceM: enriched.totalDistanceM,
+            heals: enriched.heals,
+            boosts: enriched.boosts,
+            matchCreatedAt: enriched.createdAtIso,
+            playedAt: admin.firestore.Timestamp.fromMillis(enriched.playedAtMs),
+          };
+          await userRef.collection("matches").doc(mId).set(merged, { merge: true });
+          existingById.set(mId, { ...merged, playedAt: enriched.createdAtIso });
+        } catch (e) {
+          logger.warn(`기존 매치 메타데이터 보강 실패 (${mId}):`, e.message);
+        }
+      })
+    );
+  }
 
   // 아직 저장되지 않은 매치들을 PUBG /matches/{id} 엔드포인트에서 병렬 조회
   const fetchedDetails = await Promise.all(
@@ -377,10 +521,9 @@ async function syncUserMatchesCore({
 
   let totalNewlyRewardedBoxes = 0;
   let anyVerifiedPromoted = false;
-  const userRef = db.collection("users").doc(uid);
 
   for (const parsed of newParsedList) {
-    const matchDocRef = db.collection("matches").doc(`${uid}_${parsed.matchId}`);
+    const matchDocRef = userRef.collection("matches").doc(parsed.matchId);
     const matchEndMs = parsed.playedAtMs + parsed.timeSurvivedSec * 1000;
     const isPreSignup = matchEndMs < joinedAtMs;
 
@@ -727,6 +870,7 @@ exports.syncPubgMatchesWorker = onSchedule(
   async (event) => {
     logger.info("=== [PlayCash 5분 주기 매치 동기화 워커 시작] ===");
     const { steamKey, pubgKeys } = getApiKeys();
+    await migrateLegacyRootMatchesOnce();
 
     try {
       // 1. 등록된 유저 목록 가져오기 (배그 닉네임이 등록된 유저)
@@ -853,6 +997,7 @@ exports.syncPlayerMatches = onCall(
       throw new HttpsError("unauthenticated", "로그인이 필요합니다.");
     }
 
+    await migrateLegacyRootMatchesOnce();
     const { pubgKeys } = getApiKeys();
     const userRef = db.collection("users").doc(uid);
     const userSnap = await userRef.get();
@@ -1738,11 +1883,11 @@ exports.syncDemoState = onCall(
         applyMissionSyncWrites();
 
         if (match && typeof match === "object" && match.id) {
-          const matchRef = db.collection("matches").doc(`${uid}_${match.id}`);
+          const matchRef = userRef.collection("matches").doc(String(match.id));
           t.set(matchRef, {
             uid,
             matchId: String(match.id),
-            mapName: String(match.map || "Erangel"),
+            mapName: formatPubgMapName(match.map || "에란겔"),
             gameMode: String(match.mode || "솔로"),
             winPlace: Number(match.rank) || 1,
             kills: Number(match.kills) || 0,
@@ -1750,6 +1895,7 @@ exports.syncDemoState = onCall(
             timeSurvivedMin: Number(match.minutes) || 0,
             timeSurvivedSec: (Number(match.minutes) || 0) * 60,
             boxesGranted: Number(match.boxesAwarded) || addedBoxes,
+            playedAt: admin.firestore.FieldValue.serverTimestamp(),
             processedAt: admin.firestore.FieldValue.serverTimestamp(),
           });
         }
@@ -2033,8 +2179,8 @@ exports.deleteAccount = onCall(
     logger.info(`[deleteAccount] 유저 탈퇴 처리 시작: ${uid}`);
 
     try {
-      // 1. 유저 서브컬렉션(ledger, daily_missions) 문서 삭제
-      const subcollections = ["ledger", "daily_missions"];
+      // 1. 유저 서브컬렉션(ledger, daily_missions, weekly_missions, matches) 문서 삭제
+      const subcollections = ["ledger", "daily_missions", "weekly_missions", "matches"];
       for (const sub of subcollections) {
         const snap = await db.collection("users").doc(uid).collection(sub).get();
         if (!snap.empty) {

@@ -117,30 +117,38 @@ interface UserDocument {
 }
 ```
 
-### 3-2. `matches` (처리된 매치 이력 - 멱등성 보장)
-* **Document ID**: `{matchId}_{uid}` (복합키로 중복 보상 원천 차단)
+### 3-2. `users/{uid}/matches` (유저별 매치 전적 & 보상 이력 서브컬렉션 - 멱등성 보장)
+* **Path**: `/users/{uid}/matches/{matchId}` (유저 문서 하위에 그룹화하여 유저별 전적 즉시 열람 및 복합 인덱스 없이 `playedAt` 정렬 지원)
+* **Document ID**: `{matchId}` (PUBG 공식 matchId 단일 키로 중복 보상 원천 차단)
 ```typescript
 interface MatchDocument {
-  id: string;                     // matchId_uid
   matchId: string;                // PUBG 공식 matchId
   uid: string;
-  pubgAccountId: string;
+  pubgPlatform: 'steam' | 'kakao';
+  pubgName: string;
   
-  gameMode: string;               // 'solo', 'duo', 'squad'
-  mapName: string;                // 'Baltic_Main' (에란겔) 등
-  matchCreatedAt: Timestamp;
-  durationSec: number;
+  gameMode: string;               // 'solo', 'duo', 'squad', 'squad-fpp' 등
+  modeLabel: string;              // '스쿼드 FPP', '경쟁전 스쿼드', '캐주얼 스쿼드' 등
+  rawMapName: string;             // 'Baltic_Main', 'Tiger_Main' 등
+  mapName: string;                // '에란겔', '태이고', '미라마', '론도' 등 한글 맵 명칭
+  playedAt: Timestamp;            // 매치 플레이 시각 (정렬 기준)
   
-  // 유저 개인 플레이 성과
-  rank: number;                   // 최종 순위 (1 = 치킨)
+  // 유저 개인 플레이 성과 (OP.GG / DAK.GG 전투 지표)
+  winPlace: number;               // 최종 순위 (1 = 치킨)
+  totalTeams: number;
   kills: number;
   assists: number;
-  damageDealt: number;
+  dbnos: number;
+  headshotKills: number;
+  longestKill: number;
+  damage: number;
   timeSurvivedSec: number;        // 생존 시간 (초)
-  deathType: string;
+  timeSurvivedMin: number;        // 생존 시간 (분)
   
-  // 지급된 보상
-  boxesAwarded: number;           // 해당 매치로 지급된 상자 수
+  // PlayCash 보상 판정
+  isPreSignup: boolean;           // 가입 이전 매치 여부 (전적 조회 전용, 보상 제외)
+  rewardStatus: 'PRE_SIGNUP' | 'REWARDED' | 'VERIFIED_AND_REWARDED' | 'UNVERIFIED' | 'UNDER_5MIN' | 'DAILY_CAP';
+  boxesGranted: number;           // 해당 매치로 지급된 상자 수
   processedAt: Timestamp;
 }
 ```

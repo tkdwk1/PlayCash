@@ -1,6 +1,6 @@
 # PlayCash(플레이캐시) 개발 및 기획 고도화 작업 기록 (WORK_LOG.md)
 
-> **최종 갱신일**: 2026-11-28
+> **최종 갱신일**: 2026-12-01
 > **개발 체제**: 2인 공동 개발 (**김태환 @tkdwk1** · **이동혁 @leedonghyeok**)
 > **목적**: 본 문서는 PlayCash(구 스팀캐시) 초기 기획서 검토부터 Flutter 모바일 프로토타입 구현, 로드맵 및 자동화 스크립트 구축, Steam 연동 기반 2단계 닉네임 검증 PoC, 목표 마진율(~15.8%) 기반 이코노미·미션·룰렛 밸런스 확정, UI/UX 고도화, 백엔드·법무 검토까지의 전 과정을 작업 시마다 누적 기록하는 문서입니다.
 
@@ -49,6 +49,8 @@
 | **Step 37**<br>*(2026-11-30)* | **캐주얼 모드 본인 인증 카운트다운 타이머 버그 수정 및 실시간 매치 동기화 연동** | • **홈 화면 인증 타이머 갱신 버그 해결 (`lib/screens/home_screen.dart`)**: `_CasualVerificationCard`가 `StatelessWidget`으로 작성되어 초기 `(29:59 남음)`에서 멈춰있던 결함을 `StatefulWidget`으로 전환하고 `Timer.periodic(Duration(seconds: 1))` 주기 갱신을 적용하여 실시간 초 단위 카운트다운 정상 작동하도록 수정<br>• **Cloud Functions 매치 동기화 워커 런타임 크래시 해결 (`functions/index.js`)**: `syncPubgMatchesWorker` 내에서 `userRef` 선언 누락으로 트랜잭션 수행 시 `ReferenceError`가 발생하던 결함 수정<br>• **클라이언트 매치 기록 실시간 구독 추가 (`lib/state/app_state.dart`)**: `_listenToUserDoc()` 내에 Firestore `matches` 컬렉션 실시간 구독(`_matchesSub`)을 추가하여 백엔드/워커가 크래프톤 API로부터 감지 및 기록한 실제 배그 매치가 '매치 기록' 화면에 즉시 실시간 렌더링되도록 연동<br>• **검증**: `flutter analyze` 0 issues 통과, 단위 테스트 36/36 100% 통과 |
 | **Step 38**<br>*(2026-11-30)* | **아이디/비밀번호 기반 회원가입 · 로그인 및 전화번호 기반 계정 찾기 체계 구축** | • **아이디/비밀번호 인증 체계 탑재 (`lib/repositories/auth_repository.dart`)**: Firebase Auth 이메일/비밀번호 공급자(`{username}@playcash.internal`) 매핑 및 `signUpWithIdPassword`, `signInWithIdPassword`, `findUsernameByPhone`, `resetPasswordByPhone` 구현. 모든 유저 정보(아이디, 휴대폰번호, 닉네임, 생성일 등)는 Firestore `users/{uid}`에 영구 저장<br>• **Cloud Functions 계정 찾기 및 재설정 API (`functions/index.js`)**: 전화번호로 아이디를 조회하는 `findUsernameByPhone` 및 가입 전화번호 일치 시 비밀번호를 안전하게 재설정하는 `resetPasswordByPhone` 추가<br>• **온보딩 화면 UI 전면 개편 (`lib/screens/onboarding_screen.dart`)**: 온보딩 1단계에 상단 탭(`[회원가입 | 로그인 | 계정 찾기]`) 추가. ① 회원가입: 전화번호 인증 완료 후 아이디/비밀번호 설정 ② 로그인: 아이디/비밀번호 입력 시 클라우드 Firestore 데이터(포인트, 상자, 스팀/배그 닉네임) 즉각 복원 ③ 계정 찾기: 전화번호로 아이디 확인 및 비밀번호 재설정 지원<br>• **Chrome 개발 테스트 세션 고정 (`tool/run_chrome.ps1`, `.gitignore`)**: 전용 사용자 프로필 디렉터리(`.chrome_dev_profile`) 및 포트(`5000`)를 고정하여 브라우저 창을 닫거나 컴퓨터를 재부팅해도 로그인 세션이 유지되도록 개선<br>• **검증**: `flutter analyze` 0 issues, 단위 테스트 36/36 100% 통과 |
 | **Step 39**<br>*(2026-11-30)* | **전화번호 기반 아이디/비밀번호 찾기 파이프라인 점검 · 5계층 안전 조회 구축 및 화면 전환 결함 해결** | • **Firestore 보안 규칙 쿼리 거부(`PERMISSION_DENIED`) 및 5계층 안전 폴백 구축 (`lib/repositories/auth_repository.dart`, `firestore.rules`)**: `users` 컬렉션의 `isOwner(userId)` 제한으로 인해 클라이언트 직접 컬렉션 쿼리가 차단되던 구조적 문제를 ① 방금 SMS 인증 완료된 Firebase Auth 세션(`email.split('@').first` 및 `users/{uid}` 소유자 직접 조회) ② `phone_index/{cleanPhone}` 단일 문서 조회 ③ `users` 컬렉션 쿼리 ④ 기기 로컬 `SharedPreferences` 캐시 ⑤ Cloud Functions HTTP 호출 5계층 다중 안전 조회 파이프라인으로 전면 개편<br>• **비밀번호 재설정(`resetPasswordByPhone`) Auth 직접 갱신 연동**: SMS 인증 완료 세션의 `current.updatePassword(newPassword)` 직접 호출 및 Firestore `updatedAt` 갱신, Cloud Functions 및 로컬 캐시 연동으로 서버 배포 여부와 무관하게 즉시 비밀번호 변경 성공 보장<br>• **아이디/비번 찾기 도중 온보딩 2단계 화면 강제 이탈 버그 해결 (`lib/screens/onboarding_screen.dart`)**: SMS 인증 완료 시 `appState.phoneVerified = true`로 인해 화면이 회원가입 2단계(`_CreateAccountStep`)로 튕겨나가던 문제를 `_authMode != 0`(로그인 및 찾기 모드)에서 `_PhoneStep`을 안정적으로 유지하도록 조건 분기 교정<br>• **비밀번호 변경 완료 후 로그인 화면 자동 복귀 & 아이디 자동 입력**: 비밀번호 재설정 완료 시 '로그인' 탭으로 자동 이동하고 변경한 아이디를 로그인 입력 필드에 자동 채움<br>• **단위 및 위젯 테스트 추가 (`test/widget_test.dart`)**: 전화번호로 아이디 찾기(정상/미등록/신규가입 번호), 비밀번호 재설정(성공/아이디 불일치), 온보딩 UI 모드 전환 및 인증→아이디 표시→비밀번호 변경→로그인 복귀 전체 위젯 테스트 추가<br>• **검증 완료**: `flutter test` **39개 테스트 100% 통과**, `flutter analyze` **0 issues (No issues found)** 달성 |
+| **Step 40**<br>*(2026-11-30)* | **가입 즉시 실제 PUBG API 매치 전적 자동 조회 및 OP.GG / DAK.GG 스타일 전적·보상 판정 UI 구현** | • **서버 전적 조회 Callable `syncPlayerMatches` 신설 (`functions/index.js`)**: 가입/연동 시각(`pubgLinkedAt`/`createdAt`) 기준으로 이전 매치는 `PRE_SIGNUP`(전적 조회 전용, 보상 0)으로, 이후 매치는 생존 상자·본인인증·미션 자동 적립으로 분리 판정<br>• **OP.GG / DAK.GG 매치 기록 대시보드 및 상세 영수증 UI (`lib/screens/matches_screen.dart`)**: 6대 핵심 스탯 대시보드, 4종 필터 탭, 상세 전투 지표 및 보상 판정 영수증 바텀시트 구현 |
+| **Step 41**<br>*(2026-12-01)* | **`matches` 컬렉션을 `users/{uid}/matches` 유저별 서브컬렉션으로 구조 개편 및 '태이고' 맵 명칭 보정** | • **유저별 서브컬렉션 전환 (`functions/index.js`, `lib/state/app_state.dart`, `firestore.rules`, `docs/BACKEND_ARCHITECTURE.md`)**: 기존 루트 `/matches/{uid}_{matchId}` 평면 나열 구조를 `ledger`·`daily_missions`·`weekly_missions`와 동일하게 **`/users/{uid}/matches/{matchId}`** 서브컬렉션으로 이전. 기존 루트 `matches` 문서를 서브컬렉션으로 자동 이관 후 삭제하는 `migrateLegacyRootMatchesOnce()` 탑재 및 회원 탈퇴(`deleteAccount`) 시 서브컬렉션 일괄 파기 반영<br>• **태이고(`Tiger_Main`) 맵 이름 오표기 보정 (`functions/index.js`, `lib/models/models.dart`)**: 기존 `"태고"` / `"Tiger_Main"` / `"Tiger"` 표기를 한국 공식 명칭인 **`"태이고"`**로 일괄 교정하고, 구버전 매치 문서의 누락 메타데이터(`rawMapName`) 자동 보강 로직 추가 |
 
 ---
 
@@ -355,3 +357,19 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
      - 매치 카드 탭 시 DAK.GG 상세 전투 기록(킬/어시/기절, ADR, 생존 시간, 헤드샷/최장거리, 이동 거리, 회복/부스트)과 **PlayCash 보상 판정 확인 영수증** 바텀시트 노출.
 4. **검증**:
    - `test/widget_test.dart`에 OP.GG/DAK.GG 가입 전 전적 vs 가입 후 보상 매치 구분 및 상세 영수증 위젯 테스트 추가 (총 37개 테스트).
+
+### 2026-12-01: `matches` 컬렉션을 `users/{uid}/matches` 유저별 서브컬렉션으로 구조 개편 & '태이고' 맵 명칭 보정
+1. **`matches` 컬렉션 구조 개편 (`/matches` → `/users/{uid}/matches/{matchId}`)**:
+   - **원인**: 루트 `/matches` 컬렉션에 모든 유저의 매치 문서(`{uid}_{matchId}`)가 평면으로 나열되어 Firebase 콘솔에서 유저별 확인이 어렵고 복합 인덱스 의존성이 존재함.
+   - **개편 (`functions/index.js`, `lib/state/app_state.dart`, `firestore.rules`, `lib/repositories/auth_repository.dart`, `docs/BACKEND_ARCHITECTURE.md`)**:
+     - `ledger`, `daily_missions`, `weekly_missions`와 동일하게 **`users/{uid}/matches/{matchId}`** 유저 하위 서브컬렉션으로 전면 이전.
+     - 단일 필드 자동 인덱스만으로 `orderBy('playedAt', descending: true).limit(30)` 최신순 실시간 구독 및 조회 가능.
+     - **레거시 루트 문서 자동 이관 및 삭제 (`migrateLegacyRootMatchesOnce`)**: 기존 루트 `/matches`에 남아있던 문서를 `users/{uid}/matches/{matchId}`로 자동 복사(맵 명칭 및 `playedAt` 보정 포함)한 뒤 루트 문서를 삭제하여 콘솔을 깔끔하게 정리.
+     - 회원 탈퇴(`deleteAccount`) 시 클라이언트 및 Cloud Functions 양쪽에서 `users/{uid}/matches` 서브컬렉션까지 완전 삭제되도록 반영.
+2. **태이고(`Tiger_Main`) 맵 이름 오표기 보정 (`functions/index.js`, `lib/models/models.dart`)**:
+   - 기존 `Tiger_Main: "태고"` 오표기 및 `Tiger` / `Taego` 원문 노출 가능성을 한국 배틀그라운드 공식 맵 명칭인 **`"태이고"`**로 일괄 수정 (`'Tiger_Main'`, `'Tiger'`, `'Taego'`, `'태고'` 모두 `'태이고'`로 정규화).
+   - `MatchRecord.fromMap`에서 `rawMapName`을 최우선 참조하도록 개선하고, 구버전 워커가 `rawMapName` 없이 저장했던 기존 매치 문서도 전적 동기화 시 메타데이터를 자동 보강하도록 처리.
+3. **배포 및 검증**:
+   - Firestore 보안 규칙(`firestore:rules`) 및 Cloud Functions(`syncPlayerMatches`, `syncPubgMatchesWorker`, `syncDemoState`, `deleteAccount`) 클라우드 배포 완료.
+   - `flutter analyze`: 경고/오류 0건 (`No issues found!`)
+   - `flutter test`: 전체 단위/위젯 테스트 100% 통과

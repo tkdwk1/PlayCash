@@ -558,12 +558,14 @@ class AppState extends ChangeNotifier {
     );
   }
 
-  /// Firestore `matches` 컬렉션에서 최근 매치 기록 복원
+  /// Firestore `users/{uid}/matches` 서브컬렉션에서 최근 매치 기록 복원
   Future<void> _fetchServerMatches(String uid) async {
     try {
       final snap = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(uid)
           .collection('matches')
-          .where('uid', isEqualTo: uid)
+          .orderBy('playedAt', descending: true)
           .limit(30)
           .get()
           .timeout(const Duration(seconds: 4));
@@ -1384,11 +1386,14 @@ class AppState extends ChangeNotifier {
         }
       }, onError: (_) {});
 
-      // Firestore matches 컬렉션 실시간 구독 (서버 워커 및 전적 갱신이 기록한 매치 실시간 반영)
+      // Firestore users/{uid}/matches 서브컬렉션 실시간 구독 (서버 워커 및 전적 갱신이 기록한 매치 실시간 반영)
       _matchesSub?.cancel();
       _matchesSub = FirebaseFirestore.instance
+          .collection('users')
+          .doc(uid)
           .collection('matches')
-          .where('uid', isEqualTo: uid)
+          .orderBy('playedAt', descending: true)
+          .limit(30)
           .snapshots()
           .listen((snap) {
         var matchUpdated = false;

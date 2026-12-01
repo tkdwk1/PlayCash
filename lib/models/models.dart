@@ -118,9 +118,12 @@ class MatchRecord {
     'Savage_Main': '사녹',
     'Sanhok': '사녹',
     'DihorOtok_Main': '비켄디',
+    'Snow_Main': '비켄디',
     'Vikendi': '비켄디',
-    'Tiger_Main': '태고',
-    'Taego': '태고',
+    'Tiger_Main': '태이고',
+    'Tiger': '태이고',
+    'Taego': '태이고',
+    '태고': '태이고',
     'Kiki_Main': '데스턴',
     'Deston': '데스턴',
     'Neon_Main': '론도',
@@ -131,11 +134,17 @@ class MatchRecord {
     'Paramo': '파라모',
     'Heaven_Main': '헤이븐',
     'Haven': '헤이븐',
+    'Range_Main': '훈련장',
+    'Boardwalk_Main': '아케이드',
+    'Italie_Main': '리알토',
   };
 
   static String normalizeMapName(String? raw) {
     if (raw == null || raw.isEmpty) return '에란겔';
-    return _mapNameKo[raw] ?? raw.replaceAll('_Main', '');
+    final trimmed = raw.trim();
+    if (_mapNameKo.containsKey(trimmed)) return _mapNameKo[trimmed]!;
+    final stripped = trimmed.replaceAll(RegExp(r'_Main$', caseSensitive: false), '');
+    return _mapNameKo[stripped] ?? stripped;
   }
 
   static String normalizeModeName(String? rawMode, {bool isCasual = false}) {
@@ -197,7 +206,8 @@ class MatchRecord {
       }
     }
 
-    final rawMap = d['mapName'] as String? ?? d['map'] as String?;
+    final rawMap =
+        d['rawMapName'] as String? ?? d['mapName'] as String? ?? d['map'] as String?;
     final rawMode =
         d['modeLabel'] as String? ?? d['gameMode'] as String? ?? d['mode'] as String?;
 
