@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import '../config/economy.dart';
+import '../services/analytics_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../utils/format.dart';
@@ -342,6 +343,7 @@ class _BoxRevealDialogState extends State<_BoxRevealDialog>
 
 /// 일반 상자 개봉 시 확률적으로 노출되는 팝업(전면) 광고
 Future<void> _showPopupAdDialog(BuildContext context) {
+  unawaited(AnalyticsService.logPopupAdShown());
   return showDialog<void>(
     context: context,
     barrierDismissible: false,

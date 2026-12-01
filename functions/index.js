@@ -2105,7 +2105,7 @@ exports.syncDemoState = onCall(
       action === "sync_match_settlement" ||
       action === "claim_demo_mission_boxes";
 
-    return await db.runTransaction(async (t) => {
+    const txResult = await db.runTransaction(async (t) => {
       // 모든 Read를 Write 전에 먼저 실행 (Firestore 트랜잭션 규칙 준수)
       const [uSnap, dSnap, wSnap] = await Promise.all([
         t.get(userRef),
@@ -2513,6 +2513,23 @@ exports.syncDemoState = onCall(
 
       throw new HttpsError("invalid-argument", `알 수 없는 action: ${action}`);
     });
+
+    if (action === "sync_box_opened") {
+      recordDailyEconomyMetric({
+        uid,
+        boxesOpened: 1,
+        pointsAwarded: txResult?.points || 0,
+      }).catch(() => {});
+    } else if (action === "sync_golden_box_opened") {
+      recordDailyEconomyMetric({
+        uid,
+        goldenBoxesOpened: 1,
+        pointsAwarded: txResult?.points || 0,
+        rewardedAdsCompleted: 1,
+      }).catch(() => {});
+    }
+
+    return txResult;
   }
 );
 

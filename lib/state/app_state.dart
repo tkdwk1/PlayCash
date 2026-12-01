@@ -11,6 +11,7 @@ import '../data/mock_data.dart';
 import '../models/models.dart';
 import '../models/steam_profile.dart';
 import '../repositories/repositories.dart';
+import '../services/analytics_service.dart';
 import '../services/box_reward_service.dart';
 import '../services/fcm_service.dart';
 import '../utils/party_match.dart';
@@ -1976,6 +1977,11 @@ class AppState extends ChangeNotifier {
 
     // 1. 0ms 완전 즉각 로컬 개봉 및 포인트/황금상자 산출 (체감 지연 0)
     final localRes = openNormalBox(expiry: expiry);
+    unawaited(AnalyticsService.logBoxOpened(
+      points: localRes.points,
+      popupAd: localRes.popupAd,
+      goldenDropped: localRes.goldenDropped,
+    ));
 
     // 2. 백그라운드 서버 Firestore 트랜잭션 동기화 (원장 불변 기록 및 잔액 차감)
     unawaited(_runSerializedServerCall(() async {
@@ -2016,6 +2022,7 @@ class AppState extends ChangeNotifier {
 
     // 1. 0ms 완전 즉각 로컬 개봉 및 포인트 산출
     final pts = openGoldenBox(expiry: expiry);
+    unawaited(AnalyticsService.logGoldenBoxOpened(points: pts));
 
     // 2. 백그라운드 서버 Firestore 트랜잭션 동기화 (원장 불변 기록 및 잔액 차감)
     unawaited(_runSerializedServerCall(() async {
