@@ -57,7 +57,7 @@ class DefaultFirebaseOptions {
     messagingSenderId: '330479829417',
     projectId: 'playcash-app',
     storageBucket: 'playcash-app.firebasestorage.app',
-    iosBundleId: 'com.example.playcash',
+    iosBundleId: 'com.qkdldjtmxm.playcash',
   );
   static const FirebaseOptions macos = FirebaseOptions(
     apiKey: 'AIzaSyALdS4olC0mMnNwaa1zont4mj2kRmDRebQ',
