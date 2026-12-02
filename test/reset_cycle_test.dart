@@ -393,21 +393,37 @@ void main() {
       final dupRes = await s.claimPlaytimeStepAsync(1);
       expect(dupRes, isNull);
 
-      // 3. 기본 한도(100분) 초과 플레이 후 광고 시청으로 +25분(125분) 확장 시 추가 구간 즉시 해금
+      // 3. 기본 한도(100분) 초과 플레이 후 광고 시청으로 +25분씩 최대 3회(125→150→175분) 확장 검증
       s.debugAddPlayMinutes(100); // 총 115분
       expect(s.todayPlayMinutes, 115);
       expect(s.effectiveDailyPlayMinutesCap, Economy.dailyPlayMinutesCap);
       expect(s.unlockedPlayRewardSteps, 20);
       expect(s.canExpandDailyPlayMinutes, isTrue);
 
-      final expanded = await s.expandDailyPlayMinutesWithAdAsync();
-      expect(expanded, isTrue);
+      // 1회차: 100 → 125분
+      expect(await s.expandDailyPlayMinutesWithAdAsync(), isTrue);
+      expect(s.effectiveDailyPlayMinutesCap, 125);
+      expect(s.dailyExtraPlayExpandUsed, 1);
+      expect(s.canExpandDailyPlayMinutes, isTrue);
+      expect(s.unlockedPlayRewardSteps, 23); // 115분 → 21, 22, 23구간 즉시 해금
+
+      // 2회차: 125 → 150분
+      expect(await s.expandDailyPlayMinutesWithAdAsync(), isTrue);
+      expect(s.effectiveDailyPlayMinutesCap, 150);
+      expect(s.dailyExtraPlayExpandUsed, 2);
+      expect(s.canExpandDailyPlayMinutes, isTrue);
+
+      // 3회차: 150 → 175분 (최대)
+      expect(await s.expandDailyPlayMinutesWithAdAsync(), isTrue);
       expect(
         s.effectiveDailyPlayMinutesCap,
-        Economy.dailyPlayMinutesCap + Economy.dailyExtraPlayMinutesBonus,
+        Economy.dailyPlayMinutesCap + Economy.dailyExtraPlayMinutesMaxTotal,
       );
+      expect(s.dailyExtraPlayExpandUsed, 3);
       expect(s.canExpandDailyPlayMinutes, isFalse);
-      expect(s.unlockedPlayRewardSteps, 23); // 115분 → 21, 22, 23구간 즉시 해금
+
+      // 4회차: 한도 초과로 불가
+      expect(await s.expandDailyPlayMinutesWithAdAsync(), isFalse);
 
       // 4. 오전 06:00 KST 경과 시 플레이시간, 수령 스텝, 광고 확장 한도가 모두 초기화된다
       clock = DateTime.utc(2026, 4, 5, 21, 10); // KST 06:10

@@ -132,7 +132,7 @@ class ProfileScreen extends StatelessWidget {
               padding: const EdgeInsets.all(14),
               child: Column(
                 children: [
-                  _param('일일 플레이시간 보상 한도', '기본 ${Economy.dailyPlayMinutesCap}분 (광고 시 +${Economy.dailyExtraPlayMinutesBonus}분 · ${Economy.minutesPerBox}분당 포인트)'),
+                  _param('일일 플레이시간 보상 한도', '기본 ${Economy.dailyPlayMinutesCap}분 (광고 시 +${Economy.dailyExtraPlayMinutesBonus}분 × 최대 ${Economy.dailyExtraPlayMinutesMaxCount}회 = ${Economy.dailyPlayMinutesCap + Economy.dailyExtraPlayMinutesMaxTotal}분)'),
                   _param('일일 미션 8종 상자', '총 ${Economy.dailyMissionTotalBoxes}개'),
                   _param('주간 미션 7종 상자', '총 ${Economy.weeklyMissionTotalBoxes}개'),
                   _param('상자 유효기간', '받은 후 ${Economy.boxLifetime.inHours}시간 (개별 소멸)'),

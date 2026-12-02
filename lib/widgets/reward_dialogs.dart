@@ -752,15 +752,17 @@ Future<void> _showAdOffer(BuildContext context) async {
   );
 }
 
-/// 영상 광고를 시청하고 오늘 플레이시간 보상 한도를 +25분 확장 (100분 → 125분, 오전 6시 초기화)
+/// 영상 광고를 시청하고 오늘 플레이시간 보상 한도를 +25분 확장 (최대 3회 = +75분, 최대 175분, 오전 6시 초기화)
 Future<bool> showExpandDailyPlaytimeDialog(
   BuildContext context, {
   bool fromCapReached = false,
 }) async {
   final s = AppScope.read(context);
   if (!s.canExpandDailyPlayMinutes) return false;
-  final baseCap = Economy.runtimeDailyPlayMinutesCap;
-  final nextCap = baseCap + Economy.dailyExtraPlayMinutesBonus;
+  final curCap = s.effectiveDailyPlayMinutesCap;
+  final nextCap = curCap + Economy.dailyExtraPlayMinutesBonus;
+  final nextCount = s.dailyExtraPlayExpandUsed + 1;
+  final maxCount = Economy.dailyExtraPlayMinutesMaxCount;
 
   final accept = await showDialog<bool>(
     context: context,
@@ -775,7 +777,7 @@ Future<bool> showExpandDailyPlaytimeDialog(
             child: Text(
               fromCapReached
                   ? '일일 플레이시간 한도 도달!'
-                  : '플레이시간 +${Economy.dailyExtraPlayMinutesBonus}분 늘리기',
+                  : '플레이시간 +${Economy.dailyExtraPlayMinutesBonus}분 늘리기 ($nextCount/$maxCount)',
               style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
             ),
           ),
@@ -783,8 +785,8 @@ Future<bool> showExpandDailyPlaytimeDialog(
       ),
       content: Text(
         fromCapReached
-            ? '오늘 기본 플레이시간 보상 한도($baseCap분)에 도달했어요.\n영상 광고를 시청하면 오늘 한도가 $baseCap분 → $nextCap분으로 늘어나 추가 5분 보상을 바로 받을 수 있어요! (매일 오전 ${Economy.dailyResetHour}시 초기화)'
-            : '영상 광고를 시청하면 오늘 보상을 받을 수 있는 누적 플레이시간 한도가 $baseCap분 → $nextCap분으로 늘어납니다.\n(하루 1회 · 매일 오전 ${Economy.dailyResetHour}시 초기화)',
+            ? '현재 플레이시간 보상 한도($curCap분)에 도달했어요.\n영상 광고를 시청하면 오늘 한도가 $curCap분 → $nextCap분으로 늘어나 추가 5분 보상을 바로 받을 수 있어요! (하루 최대 $maxCount회 · 오전 ${Economy.dailyResetHour}시 초기화)'
+            : '영상 광고를 시청하면 오늘 보상을 받을 수 있는 누적 플레이시간 한도가 $curCap분 → $nextCap분으로 늘어납니다.\n(하루 최대 $maxCount회 중 $nextCount회차 · 매일 오전 ${Economy.dailyResetHour}시 초기화)',
         style: TextStyle(
           color: AppColors.textSecondary,
           fontSize: 13,

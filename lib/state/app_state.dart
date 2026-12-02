@@ -312,7 +312,7 @@ class AppState extends ChangeNotifier {
   /// 오늘 플레이시간·수령 스텝이 속한 일일 주기 키
   String todayPlayCycleKey = '';
 
-  /// 영상 광고 시청으로 확장된 오늘 플레이시간 보상 추가 한도(분) — 0 또는 +25분 (매일 06:00 KST 초기화)
+  /// 영상 광고 시청으로 확장된 오늘 플레이시간 보상 추가 한도(분) — 최대 +75분 (25분 × 3회, 매일 06:00 KST 초기화)
   int dailyExtraPlayMinutes = 0;
   String dailyExtraPlayMinutesCycleKey = '';
 
@@ -321,13 +321,21 @@ class AppState extends ChangeNotifier {
     return dailyExtraPlayMinutesCycleKey == curKey ? dailyExtraPlayMinutes : 0;
   }
 
-  /// 현재 적용 중인 일일 플레이시간 보상 최대 한도(분) (기본 100분 + 광고 확장 +25분)
+  /// 오늘 영상 광고로 플레이시간 한도를 확장한 횟수 (0~3회)
+  int get dailyExtraPlayExpandUsed =>
+      effectiveDailyExtraPlayMinutes ~/ Economy.dailyExtraPlayMinutesBonus;
+
+  /// 오늘 남은 영상 광고 플레이시간 확장 횟수 (3~0회)
+  int get dailyExtraPlayExpandRemaining =>
+      max(0, Economy.dailyExtraPlayMinutesMaxCount - dailyExtraPlayExpandUsed);
+
+  /// 현재 적용 중인 일일 플레이시간 보상 최대 한도(분) (기본 100분 + 광고 확장 최대 +75분 = 175분)
   int get effectiveDailyPlayMinutesCap =>
       Economy.runtimeDailyPlayMinutesCap + effectiveDailyExtraPlayMinutes;
 
-  /// 오늘 아직 영상 광고로 플레이시간 한도(+25분)를 확장할 수 있는지 여부
+  /// 오늘 아직 영상 광고로 플레이시간 한도(+25분)를 확장할 수 있는지 여부 (하루 최대 3회)
   bool get canExpandDailyPlayMinutes =>
-      effectiveDailyExtraPlayMinutes < Economy.dailyExtraPlayMinutesBonus;
+      dailyExtraPlayExpandUsed < Economy.dailyExtraPlayMinutesMaxCount;
 
   /// 오늘 누적 플레이시간 중 보상 한도 내에 해당하는 인정 시간(분)
   int get cappedTodayPlayMinutes =>
@@ -2921,12 +2929,18 @@ class AppState extends ChangeNotifier {
     return localRes;
   }
 
-  /// 영상 광고 시청 완료 후 오늘 플레이시간 보상 한도를 +25분 확장 (100분 → 125분, 매일 06:00 KST 초기화)
+  /// 영상 광고 시청 완료 후 오늘 플레이시간 보상 한도를 +25분 확장 (하루 최대 3회 = +75분, 최대 175분, 매일 06:00 KST 초기화)
   Future<bool> expandDailyPlayMinutesWithAdAsync() async {
     _applyResetsIfNeeded();
     if (!canExpandDailyPlayMinutes) return false;
-    dailyExtraPlayMinutes = Economy.dailyExtraPlayMinutesBonus;
-    dailyExtraPlayMinutesCycleKey = _cycleKey(_dailyStart);
+    final curKey = _cycleKey(_dailyStart);
+    final current =
+        dailyExtraPlayMinutesCycleKey == curKey ? dailyExtraPlayMinutes : 0;
+    dailyExtraPlayMinutes = min(
+      Economy.dailyExtraPlayMinutesMaxTotal,
+      current + Economy.dailyExtraPlayMinutesBonus,
+    );
+    dailyExtraPlayMinutesCycleKey = curKey;
     _persistSession();
     notifyListeners();
     if (!boxRewardService.isMock) {

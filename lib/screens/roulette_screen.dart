@@ -92,9 +92,138 @@ class _RouletteScreenState extends State<RouletteScreen>
         s.applyDailyAttendanceResult(attRes);
         if (mounted) {
           setState(() => _attendanceResult = attRes);
+          if (attRes.specialTicketDropped) {
+            unawaited(_showSpecialTicketObtainedDialog(attRes.streak));
+          }
         }
       },
     );
+  }
+
+  /// 특별 룰렛 티켓 획득 시 확실하게 인지할 수 있는 전용 축하 팝업
+  Future<void> _showSpecialTicketObtainedDialog(int streak) async {
+    final goSpecial = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) {
+        final isDark = AppColors.isDark;
+        return Dialog(
+          backgroundColor: AppColors.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(22),
+            side: BorderSide(
+              color: AppColors.gold.withValues(alpha: 0.65),
+              width: 1.5,
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(22, 24, 22, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 72,
+                  height: 72,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        AppColors.gold.withValues(alpha: isDark ? 0.32 : 0.24),
+                        AppColors.orange.withValues(alpha: isDark ? 0.18 : 0.14),
+                      ],
+                    ),
+                    border: Border.all(
+                      color: AppColors.gold.withValues(alpha: 0.7),
+                      width: 1.5,
+                    ),
+                  ),
+                  child: Icon(
+                    Icons.confirmation_number_rounded,
+                    color: AppColors.gold,
+                    size: 38,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: AppColors.gold.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    '연속 $streak일 출석 보너스',
+                    style: TextStyle(
+                      color: AppColors.gold,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  '특별 룰렛 티켓 1장 획득!',
+                  style: TextStyle(
+                    fontSize: 19,
+                    fontWeight: FontWeight.w900,
+                    color: AppColors.textPrimary,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  '최대 ${fmtNum(Economy.specialRouletteRewards.last)}P가 걸린 특별 룰렛을\n지금 바로 돌려보실 수 있어요!',
+                  style: TextStyle(
+                    fontSize: 13,
+                    height: 1.45,
+                    color: AppColors.textSecondary,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.of(ctx).pop(false),
+                        child: const Text('나중에'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      flex: 2,
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.gold,
+                          foregroundColor: Colors.black,
+                        ),
+                        onPressed: () => Navigator.of(ctx).pop(true),
+                        icon: const Icon(Icons.stars_rounded, size: 18),
+                        label: const Text(
+                          '특별 룰렛 가기',
+                          style: TextStyle(fontWeight: FontWeight.w900),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    if (goSpecial == true && mounted) {
+      setState(() {
+        _isSpecial = true;
+        _resultIndex = null;
+        _attendanceResult = null;
+        _angle = null;
+        _c.reset();
+      });
+    }
   }
 
   Future<void> _spinAdDaily() async {
@@ -353,6 +482,26 @@ class _RouletteScreenState extends State<RouletteScreen>
                             ),
                           ),
                         ],
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextButton.icon(
+                      onPressed: () => setState(() {
+                        _isSpecial = true;
+                        _resultIndex = null;
+                        _attendanceResult = null;
+                        _angle = null;
+                        _c.reset();
+                      }),
+                      icon: Icon(Icons.stars_rounded,
+                          size: 16, color: AppColors.gold),
+                      label: Text(
+                        '특별 룰렛 탭으로 이동하기',
+                        style: TextStyle(
+                          color: AppColors.gold,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 12.5,
+                        ),
                       ),
                     ),
                   ],

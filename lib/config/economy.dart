@@ -86,8 +86,15 @@ class Economy {
   /// 영상 광고 시청 시 일일 매치 보상 한도 추가 확장 개수 (5구간 = +25분, 매일 오전 6시 KST 초기화)
   static const int dailyExtraBoxCapBonus = 5;
 
-  /// 영상 광고 시청 시 일일 누적 플레이시간 보상 한도 확장(분) — +25분 (100분 → 125분)
+  /// 영상 광고 시청 시 일일 누적 플레이시간 보상 한도 확장(분) — 1회당 +25분
   static const int dailyExtraPlayMinutesBonus = 25;
+
+  /// 영상 광고로 일일 플레이시간 한도를 늘릴 수 있는 최대 횟수 (최대 3회 → +75분, 총 175분)
+  static const int dailyExtraPlayMinutesMaxCount = 3;
+
+  /// 영상 광고로 늘릴 수 있는 최대 추가 플레이시간(분) (25분 × 3회 = 75분)
+  static int get dailyExtraPlayMinutesMaxTotal =>
+      dailyExtraPlayMinutesBonus * dailyExtraPlayMinutesMaxCount;
 
   /// 일일 미션함 8종 총 상자 수
   static const int dailyMissionTotalBoxes = 12;

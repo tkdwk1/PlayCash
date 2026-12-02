@@ -2429,7 +2429,7 @@ exports.syncDemoState = onCall(
 
       if (action === "sync_playtime_reward") {
         const step = Math.floor(Number(request.data?.step) || 0);
-        if (step < 1 || step > 25) {
+        if (step < 1 || step > 35) {
           throw new HttpsError("invalid-argument", "유효하지 않은 보상 구간입니다.");
         }
         const todayKey = getDailyPeriodKey(new Date());
@@ -2547,11 +2547,13 @@ exports.syncDemoState = onCall(
         action === "expand_daily_box_cap"
       ) {
         const todayKey = getDailyPeriodKey(new Date());
+        const MAX_EXTRA_MINUTES = 75; // 25분 × 최대 3회
+        const STEP_EXTRA_MINUTES = 25;
         const currentExtra =
           uData.dailyExtraPlayMinutesCycleKey === todayKey
             ? Number(uData.dailyExtraPlayMinutes || 0)
             : 0;
-        if (currentExtra >= 25) {
+        if (currentExtra >= MAX_EXTRA_MINUTES) {
           return {
             success: true,
             alreadyExpanded: true,
@@ -2559,16 +2561,20 @@ exports.syncDemoState = onCall(
             cycleKey: todayKey,
           };
         }
+        const nextExtra = Math.min(
+          MAX_EXTRA_MINUTES,
+          currentExtra + STEP_EXTRA_MINUTES
+        );
         t.update(userRef, {
-          dailyExtraPlayMinutes: 25,
+          dailyExtraPlayMinutes: nextExtra,
           dailyExtraPlayMinutesCycleKey: todayKey,
           updatedAt: admin.firestore.FieldValue.serverTimestamp(),
         });
-        logger.info(`📺 [일일 플레이시간 한도 확장] UID ${uid} → +25분 (주기: ${todayKey})`);
+        logger.info(`📺 [일일 플레이시간 한도 확장] UID ${uid} → +${nextExtra}분 (주기: ${todayKey})`);
         return {
           success: true,
           alreadyExpanded: false,
-          dailyExtraPlayMinutes: 25,
+          dailyExtraPlayMinutes: nextExtra,
           cycleKey: todayKey,
         };
       }

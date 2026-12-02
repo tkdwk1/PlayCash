@@ -583,7 +583,7 @@ class _ChadeokPlaytimeHeroState extends State<_ChadeokPlaytimeHero> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Text(
-                          '오늘 기본 한도(${Economy.runtimeDailyPlayMinutesCap}분)보다 더 오래 플레이하시나요?\n짧은 광고를 보면 +${Economy.dailyExtraPlayMinutesBonus}분(총 ${Economy.runtimeDailyPlayMinutesCap + Economy.dailyExtraPlayMinutesBonus}분)까지 보상이 열려요!',
+                          '현재 한도($capMin분)보다 더 오래 플레이하시나요?\n짧은 광고로 +${Economy.dailyExtraPlayMinutesBonus}분씩 최대 ${Economy.dailyExtraPlayMinutesMaxCount}회(총 ${Economy.runtimeDailyPlayMinutesCap + Economy.dailyExtraPlayMinutesMaxTotal}분)까지 늘릴 수 있어요!',
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             fontSize: 12.5,
@@ -612,7 +612,7 @@ class _ChadeokPlaytimeHeroState extends State<_ChadeokPlaytimeHero> {
                                   const PointCoinIcon(size: 19),
                                   const SizedBox(width: 7),
                                   Text(
-                                    '광고 보고 플레이시간 +${Economy.dailyExtraPlayMinutesBonus}분 늘리기',
+                                    '광고 보고 플레이시간 +${Economy.dailyExtraPlayMinutesBonus}분 늘리기 (${s.dailyExtraPlayExpandUsed}/${Economy.dailyExtraPlayMinutesMaxCount})',
                                     style: TextStyle(
                                       fontSize: 13.5,
                                       fontWeight: FontWeight.w800,
