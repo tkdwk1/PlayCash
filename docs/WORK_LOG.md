@@ -451,3 +451,5 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
 3. **검증 및 배포**:
    - `flutter analyze`: 0건, `flutter test`: 50/50 통과.
    - `flutter build ios --release` 성공(`Runner.app` 42.8MB) 및 아이폰(`00008130-000929D800EB8D3A`) 실기기 설치 완료.
+
+- **전역/프로젝트 에이전트 수칙 추가 (`~/.gemini/config/GEMINI.md`, `AGENTS.md`)**: 코드 수정 및 작업 착수 전 항상 `git pull` 우선 실행 규칙 반영.
