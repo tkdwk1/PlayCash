@@ -4,7 +4,6 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import '../config/economy.dart';
-import '../models/models.dart';
 import '../services/patch_notes_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
@@ -15,6 +14,7 @@ import '../widgets/reward_dialogs.dart';
 import 'main_shell.dart';
 import 'missions_screen.dart';
 import 'patch_notes_screen.dart';
+import 'point_history_screen.dart';
 import 'roulette_screen.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -73,26 +73,6 @@ class HomeScreen extends StatelessWidget {
                 const _MissionShortcutCard(),
                 const SectionTitle('일일 출석 룰렛 & 특별 룰렛'),
                 const _AttendanceCard(),
-                SectionTitle(
-                  '최근 적립 내역',
-                  trailing: Text(
-                    '${s.logs.length}건',
-                    style: TextStyle(
-                      color: AppColors.textSecondary,
-                      fontSize: 12,
-                    ),
-                  ),
-                ),
-                ...s.logs.take(6).map((l) => _LogTile(log: l)),
-                if (s.logs.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Text(
-                      '아직 내역이 없어요',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: AppColors.textSecondary),
-                    ),
-                  ),
               ],
             ),
           ),
@@ -204,6 +184,11 @@ class _ChadeokPlaytimeHeroState extends State<_ChadeokPlaytimeHero> {
                 children: [
                   _HeroTopPill(
                     leading: const PointCoinIcon(size: 19),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const PointHistoryScreen(),
+                      ),
+                    ),
                     child: TweenAnimationBuilder<int>(
                       tween: IntTween(begin: 0, end: s.points),
                       duration: const Duration(milliseconds: 500),
@@ -1795,39 +1780,6 @@ class _AttendanceCard extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _LogTile extends StatelessWidget {
-  const _LogTile({required this.log});
-
-  final RewardLog log;
-
-  @override
-  Widget build(BuildContext context) {
-    final (icon, color) = switch (log.source) {
-      RewardSource.box => (Icons.inventory_2, AppColors.blue),
-      RewardSource.golden => (Icons.star, AppColors.gold),
-      RewardSource.ad => (Icons.ondemand_video, AppColors.orange),
-      RewardSource.attendance => (Icons.event_available, AppColors.purple),
-      RewardSource.roulette => (Icons.casino, AppColors.gold),
-      RewardSource.exchange => (Icons.card_giftcard, AppColors.coral),
-      RewardSource.party => (Icons.groups, AppColors.teal),
-      RewardSource.system => (Icons.celebration, AppColors.teal),
-    };
-    return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-      leading: CircleAvatar(
-        backgroundColor: color.withValues(alpha: 0.15),
-        child: Icon(icon, color: color, size: 20),
-      ),
-      title: Text(log.title, style: const TextStyle(fontSize: 14)),
-      subtitle: Text(
-        timeAgo(log.at),
-        style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-      ),
-      trailing: PointsText(log.points, signed: true),
     );
   }
 }

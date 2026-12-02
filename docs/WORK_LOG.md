@@ -566,3 +566,5 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
    - 홈 화면 OX 퀴즈 바로 아래에 **`배그 최신 패치노트 · 전체보기`** 섹션(최신 2건 썸네일 카드 + `NEW` 배지) 배치.
    - `PatchNotesListScreen`(당겨서 새로고침) 및 `PatchNoteWebViewScreen`(모바일 인앱 WebView 원문 열람 + 외부 브라우저 열기) 구현.
 3. **단위 테스트 추가 (`test/patch_notes_test.dart`)**: `PubgPatchNote` JSON 직렬화·KST 날짜 포맷·소스 라벨 검증.
+
+- **포인트 적립·사용 내역 전용 화면 분리 (`point_history_screen.dart`, `home_screen.dart`, `profile_screen.dart`)**: 홈 화면 하단의 `최근 적립 내역` 섹션을 제거해 홈 스크롤을 간결하게 정리하고, `전체/적립/사용` 필터를 갖춘 전용 `PointHistoryScreen`을 신설해 **홈 좌측 상단 포인트 배지 탭** 및 **내 정보 > 포인트 적립·사용 내역** 메뉴에서 바로 열람하도록 연결.

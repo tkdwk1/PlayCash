@@ -12,6 +12,7 @@ import '../utils/reset_cycle.dart';
 import '../widgets/common.dart';
 import '../widgets/legal_sheet.dart';
 import 'admin_screen.dart';
+import 'point_history_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -48,6 +49,28 @@ class ProfileScreen extends StatelessWidget {
                   ),
                   TagChip('본인인증 완료', color: AppColors.teal),
                 ],
+              ),
+            ),
+          ),
+          const SectionTitle('포인트 & 활동'),
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: ListTile(
+              leading: const PointCoinIcon(size: 26),
+              title: const Text(
+                '포인트 적립·사용 내역',
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+              ),
+              subtitle: Text(
+                '보유 ${fmtNum(s.points)} P · 최근 기록 ${s.logs.length}건',
+                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+              ),
+              trailing:
+                  Icon(Icons.chevron_right, color: AppColors.textSecondary),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const PointHistoryScreen(),
+                ),
               ),
             ),
           ),
