@@ -2572,6 +2572,120 @@ exports.syncDemoState = onCall(
         };
       }
 
+      if (action === "sync_quiz_reward") {
+        const todayKey = getDailyPeriodKey(new Date());
+        const sameCycle = uData.dailyQuizCycleKey === todayKey;
+        const prevPlayed = sameCycle ? Number(uData.dailyQuizPlayed || 0) : 0;
+        const prevAdUnlocked = sameCycle
+          ? Number(uData.dailyQuizAdUnlocked || 0)
+          : 0;
+        const clientAdUnlocked = Math.min(
+          1,
+          Math.max(0, Number(request.data?.dailyQuizAdUnlocked) || 0)
+        );
+        const resolvedAdUnlocked = Math.max(prevAdUnlocked, clientAdUnlocked);
+        const maxAllowed = 1 + resolvedAdUnlocked; // 기본 1회 + 광고 추가 최대 1회
+
+        if (prevPlayed >= maxAllowed) {
+          return {
+            success: true,
+            alreadyClaimed: true,
+            points: 0,
+            currentPoints: uData.currentPoints || 0,
+          };
+        }
+
+        const isCorrect = Boolean(request.data?.isCorrect);
+        const pts = isCorrect
+          ? Math.max(1, Math.min(10, Number(points) || 1))
+          : 1;
+        const hasGolden = isCorrect && Boolean(goldenDropped);
+        const newPoints = (uData.currentPoints || 0) + pts;
+        const newGolden = (uData.currentGoldenBoxes || 0) + (hasGolden ? 1 : 0);
+        const nextPlayed = prevPlayed + 1;
+        const invMeta = buildInventoryMetaUpdates();
+        if (hasGolden && !invMeta.goldenBoxExpiries) {
+          invMeta.goldenBoxExpiries = appendBoxExpiries(
+            uData.goldenBoxExpiries,
+            1,
+            Date.now() + BOX_LIFETIME_MS,
+            Date.now()
+          );
+        }
+
+        const updates = {
+          currentPoints: newPoints,
+          currentGoldenBoxes: newGolden,
+          dailyQuizCycleKey: todayKey,
+          dailyQuizPlayed: nextPlayed,
+          dailyQuizAdUnlocked: resolvedAdUnlocked,
+          ...invMeta,
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        };
+        if (isCorrect) {
+          updates.openedCount = admin.firestore.FieldValue.increment(1);
+          updates.lastBoxOpenedAt = admin.firestore.FieldValue.serverTimestamp();
+        }
+        t.update(userRef, updates);
+
+        const ledgerRef = userRef.collection("ledger").doc();
+        t.set(ledgerRef, {
+          id: ledgerRef.id,
+          uid,
+          type: "QUIZ_REWARD",
+          quizId: String(request.data?.quizId || ""),
+          isCorrect,
+          pointsDelta: pts,
+          balanceAfter: newPoints,
+          goldenDropped: hasGolden,
+          description: isCorrect
+            ? `배그 OX 퀴즈 정답 (+${pts}P${hasGolden ? ", 비밀의 방 열쇠 획득!" : ""})`
+            : `배그 OX 퀴즈 참여 보상 (+${pts}P)`,
+          createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+
+        logger.info(
+          `❓ [배그 OX 퀴즈] UID ${uid} (${nextPlayed}/${maxAllowed}) 정답=${isCorrect} → +${pts}P (열쇠=${hasGolden})`
+        );
+        return {
+          success: true,
+          alreadyClaimed: false,
+          points: pts,
+          goldenDropped: hasGolden,
+          newPoints,
+          newGoldenBoxes: newGolden,
+          dailyQuizPlayed: nextPlayed,
+        };
+      }
+
+      if (action === "unlock_extra_quiz") {
+        const todayKey = getDailyPeriodKey(new Date());
+        const sameCycle = uData.dailyQuizCycleKey === todayKey;
+        const currentUnlocked = sameCycle
+          ? Number(uData.dailyQuizAdUnlocked || 0)
+          : 0;
+        if (currentUnlocked >= 1) {
+          return {
+            success: true,
+            alreadyUnlocked: true,
+            dailyQuizAdUnlocked: currentUnlocked,
+            cycleKey: todayKey,
+          };
+        }
+        t.update(userRef, {
+          dailyQuizCycleKey: todayKey,
+          dailyQuizAdUnlocked: 1,
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+        logger.info(`📺 [배그 OX 퀴즈 추가 해금] UID ${uid} → +1문제 (주기: ${todayKey})`);
+        return {
+          success: true,
+          alreadyUnlocked: false,
+          dailyQuizAdUnlocked: 1,
+          cycleKey: todayKey,
+        };
+      }
+
       if (action === "claim_match_golden_ad") {
         const nowMs = Date.now();
         const newGolden = (uData.currentGoldenBoxes || 0) + 1;

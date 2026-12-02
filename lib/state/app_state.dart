@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/economy.dart';
 import '../data/mock_data.dart';
+import '../data/pubg_quiz_data.dart';
 import '../models/models.dart';
 import '../models/steam_profile.dart';
 import '../repositories/repositories.dart';
@@ -35,6 +36,34 @@ class BoxOpenResult {
 
   /// 3.4 매회 개봉마다 확률적으로 제안되는 선택형 보너스 광고 여부
   final bool adOffered;
+}
+
+/// 일일 배그 OX 퀴즈 풀이 결과
+class QuizAnswerResult {
+  const QuizAnswerResult({
+    required this.question,
+    required this.selectedAnswer,
+    required this.isCorrect,
+    required this.points,
+    required this.goldenDropped,
+    required this.adOffered,
+    required this.popupAd,
+  });
+
+  final PubgQuizQuestion question;
+  final bool selectedAnswer;
+  final bool isCorrect;
+  final int points;
+  final bool goldenDropped;
+  final bool adOffered;
+  final bool popupAd;
+
+  BoxOpenResult toBoxOpenResult() => BoxOpenResult(
+        points: points,
+        goldenDropped: goldenDropped,
+        adOffered: adOffered,
+        popupAd: popupAd,
+      );
 }
 
 /// 일일 출석 룰렛 추첨 결과
@@ -395,6 +424,57 @@ class AppState extends ChangeNotifier {
   bool get canSpinAdDailyRoulette =>
       attendedToday && dailyAdRouletteRemaining > 0;
 
+  // ── 일일 배그 OX 퀴즈 (기본 1회 + 광고 추가 1회 = 최대 2회, 매일 06:00 KST 초기화) ──
+  int dailyQuizPlayed = 0;
+  int dailyQuizAdUnlocked = 0;
+  String dailyQuizCycleKey = '';
+  final List<String> recentQuizIds = [];
+  PubgQuizQuestion? currentQuiz;
+  QuizAnswerResult? lastQuizResult;
+
+  int get effectiveDailyQuizPlayed {
+    final curKey = _cycleKey(_dailyStart);
+    return dailyQuizCycleKey == curKey ? dailyQuizPlayed : 0;
+  }
+
+  int get effectiveDailyQuizAdUnlocked {
+    final curKey = _cycleKey(_dailyStart);
+    return dailyQuizCycleKey == curKey ? dailyQuizAdUnlocked : 0;
+  }
+
+  /// 오늘 풀 수 있는 총 퀴즈 횟수 (기본 1 + 광고 해금 0~1)
+  int get dailyQuizTotalLimit =>
+      Economy.dailyQuizFreeCap + effectiveDailyQuizAdUnlocked;
+
+  /// 지금 바로 퀴즈를 풀 수 있는지 여부
+  bool get canAnswerDailyQuiz =>
+      effectiveDailyQuizPlayed < dailyQuizTotalLimit;
+
+  /// 광고를 보고 하루 최대 1회 추가 퀴즈를 해금할 수 있는지 여부
+  bool get canUnlockExtraQuizWithAd =>
+      !canAnswerDailyQuiz &&
+      effectiveDailyQuizAdUnlocked < Economy.dailyQuizAdExtraCap;
+
+  /// 오늘 퀴즈(기본+광고 추가)를 모두 완료했는지 여부
+  bool get isDailyQuizAllDone =>
+      !canAnswerDailyQuiz && !canUnlockExtraQuizWithAd;
+
+  /// 현재 표시할 랜덤 배그 OX 퀴즈 반환 (최근 풀이 문항 중복 방지)
+  PubgQuizQuestion getActiveQuiz() {
+    _applyResetsIfNeeded();
+    if (currentQuiz != null) return currentQuiz!;
+    currentQuiz = _pickNextRandomQuiz();
+    return currentQuiz!;
+  }
+
+  PubgQuizQuestion _pickNextRandomQuiz() {
+    final all = PubgQuizData.questions;
+    final recentSet = recentQuizIds.toSet();
+    final candidates = all.where((q) => !recentSet.contains(q.id)).toList();
+    final pool = candidates.isNotEmpty ? candidates : all;
+    return pool[_rng.nextInt(pool.length)];
+  }
+
   // ── 게임 세션 (매치 감지 시뮬레이션) ──
   bool isPlaying = false;
   int sessionMinutes = 0;
@@ -477,6 +557,10 @@ class AppState extends ChangeNotifier {
   static const _prefDailyExtraPlayMinutes = 'playcash_daily_extra_play_minutes';
   static const _prefDailyExtraPlayMinutesCycleKey =
       'playcash_daily_extra_play_minutes_cycle_key';
+  static const _prefDailyQuizPlayed = 'playcash_daily_quiz_played';
+  static const _prefDailyQuizAdUnlocked = 'playcash_daily_quiz_ad_unlocked';
+  static const _prefDailyQuizCycleKey = 'playcash_daily_quiz_cycle_key';
+  static const _prefRecentQuizIds = 'playcash_recent_quiz_ids';
   static const _prefFirebaseUid = 'playcash_firebase_uid';
   static const _prefUsername = 'playcash_username';
   static const _prefLogs = 'playcash_reward_logs';
@@ -542,6 +626,12 @@ class AppState extends ChangeNotifier {
     todayPlayCycleKey = '';
     dailyExtraPlayMinutes = 0;
     dailyExtraPlayMinutesCycleKey = '';
+    dailyQuizPlayed = 0;
+    dailyQuizAdUnlocked = 0;
+    dailyQuizCycleKey = '';
+    recentQuizIds.clear();
+    currentQuiz = null;
+    lastQuizResult = null;
     lastAttendance = null;
     _normalBoxExpiries.clear();
     _goldenBoxExpiries.clear();
@@ -951,6 +1041,38 @@ class AppState extends ChangeNotifier {
       dailyExtraPlayMinutes = 0;
     }
 
+    // 일일 배그 OX 퀴즈 주기 복원
+    final serverQuizCycle = data['dailyQuizCycleKey'] as String?;
+    if (serverQuizCycle == curDailyKey) {
+      dailyQuizCycleKey = curDailyKey;
+      dailyQuizPlayed = (data['dailyQuizPlayed'] as num?)?.toInt() ?? 0;
+      dailyQuizAdUnlocked = (data['dailyQuizAdUnlocked'] as num?)?.toInt() ?? 0;
+    } else if (serverQuizCycle != null && serverQuizCycle.isNotEmpty) {
+      dailyQuizCycleKey = curDailyKey;
+      dailyQuizPlayed = 0;
+      dailyQuizAdUnlocked = 0;
+    } else if (isSameUid) {
+      final savedQuizCycle = prefs.getString(_prefDailyQuizCycleKey) ?? '';
+      if (savedQuizCycle == curDailyKey) {
+        dailyQuizCycleKey = savedQuizCycle;
+        dailyQuizPlayed = prefs.getInt(_prefDailyQuizPlayed) ?? 0;
+        dailyQuizAdUnlocked = prefs.getInt(_prefDailyQuizAdUnlocked) ?? 0;
+      } else {
+        dailyQuizCycleKey = curDailyKey;
+        dailyQuizPlayed = 0;
+        dailyQuizAdUnlocked = 0;
+      }
+    } else {
+      dailyQuizCycleKey = curDailyKey;
+      dailyQuizPlayed = 0;
+      dailyQuizAdUnlocked = 0;
+    }
+    if (isSameUid) {
+      recentQuizIds
+        ..clear()
+        ..addAll(prefs.getStringList(_prefRecentQuizIds) ?? const []);
+    }
+
     // 로컬 미션 캐시 먼저 반영 (동일 주기/동일 계정인 경우)
     if (isSameUid) {
       _restoreMissionsFromPrefs(prefs);
@@ -1154,6 +1276,19 @@ class AppState extends ChangeNotifier {
           dailyExtraPlayMinutesCycleKey = curDailyKey;
           dailyExtraPlayMinutes = 0;
         }
+        final savedQuizCycle = prefs.getString(_prefDailyQuizCycleKey) ?? '';
+        if (savedQuizCycle == curDailyKey) {
+          dailyQuizCycleKey = savedQuizCycle;
+          dailyQuizPlayed = prefs.getInt(_prefDailyQuizPlayed) ?? 0;
+          dailyQuizAdUnlocked = prefs.getInt(_prefDailyQuizAdUnlocked) ?? 0;
+        } else {
+          dailyQuizCycleKey = curDailyKey;
+          dailyQuizPlayed = 0;
+          dailyQuizAdUnlocked = 0;
+        }
+        recentQuizIds
+          ..clear()
+          ..addAll(prefs.getStringList(_prefRecentQuizIds) ?? const []);
         final attMs = prefs.getInt(_prefLastAttendance);
         if (attMs != null) {
           lastAttendance = DateTime.fromMillisecondsSinceEpoch(attMs);
@@ -1304,6 +1439,14 @@ class AppState extends ChangeNotifier {
             ? _cycleKey(_dailyStart)
             : dailyExtraPlayMinutesCycleKey,
       );
+      await prefs.setInt(_prefDailyQuizPlayed, effectiveDailyQuizPlayed);
+      await prefs.setInt(
+          _prefDailyQuizAdUnlocked, effectiveDailyQuizAdUnlocked);
+      await prefs.setString(
+        _prefDailyQuizCycleKey,
+        dailyQuizCycleKey.isEmpty ? _cycleKey(_dailyStart) : dailyQuizCycleKey,
+      );
+      await prefs.setStringList(_prefRecentQuizIds, recentQuizIds);
       if (lastAttendance != null) {
         await prefs.setInt(
             _prefLastAttendance, lastAttendance!.millisecondsSinceEpoch);
@@ -1877,6 +2020,27 @@ class AppState extends ChangeNotifier {
               changed = true;
             }
           }
+          if (data['dailyQuizCycleKey'] == curDailyKey) {
+            final serverQuizPlayed =
+                (data['dailyQuizPlayed'] as num?)?.toInt() ?? 0;
+            final serverQuizAdUnlocked =
+                (data['dailyQuizAdUnlocked'] as num?)?.toInt() ?? 0;
+            if (dailyQuizCycleKey != curDailyKey) {
+              dailyQuizCycleKey = curDailyKey;
+              dailyQuizPlayed = serverQuizPlayed;
+              dailyQuizAdUnlocked = serverQuizAdUnlocked;
+              changed = true;
+            } else {
+              if (serverQuizPlayed > dailyQuizPlayed) {
+                dailyQuizPlayed = serverQuizPlayed;
+                changed = true;
+              }
+              if (serverQuizAdUnlocked > dailyQuizAdUnlocked) {
+                dailyQuizAdUnlocked = serverQuizAdUnlocked;
+                changed = true;
+              }
+            }
+          }
         }
 
         // 3. 서버에서 포인트 업데이트 시
@@ -2111,6 +2275,11 @@ class AppState extends ChangeNotifier {
       todayPlayCycleKey = _cycleKey(dayStart);
       dailyExtraPlayMinutes = 0;
       dailyExtraPlayMinutesCycleKey = _cycleKey(dayStart);
+      dailyQuizPlayed = 0;
+      dailyQuizAdUnlocked = 0;
+      dailyQuizCycleKey = _cycleKey(dayStart);
+      currentQuiz = null;
+      lastQuizResult = null;
       changed = true;
     }
     return changed;
@@ -2769,6 +2938,122 @@ class AppState extends ChangeNotifier {
     return true;
   }
 
+  /// 일일 배그 OX 퀴즈 제출 및 보상 지급
+  /// - 정답: 플레이시간 5분 보상과 완전 동일한 조건 (1~4P, 10% 비밀의 방 열쇠, 35% 전면광고, 20% 선택형 보너스 광고)
+  /// - 오답: 소량 참여 보상(1P) 지급 (광고·열쇠 없음)
+  Future<QuizAnswerResult?> submitDailyQuizAsync(bool selectedAnswer) async {
+    _applyResetsIfNeeded();
+    if (!canAnswerDailyQuiz) return null;
+
+    final curKey = _cycleKey(_dailyStart);
+    if (dailyQuizCycleKey != curKey) {
+      dailyQuizCycleKey = curKey;
+      dailyQuizPlayed = 0;
+      dailyQuizAdUnlocked = 0;
+    }
+
+    final quiz = getActiveQuiz();
+    final isCorrect = quiz.answer == selectedAnswer;
+
+    dailyQuizPlayed++;
+    recentQuizIds.remove(quiz.id);
+    recentQuizIds.add(quiz.id);
+    // 최근 40문항 유지 → 60문항 풀에서 연속/단기 중복 방지
+    if (recentQuizIds.length > 40) {
+      recentQuizIds.removeRange(0, recentQuizIds.length - 40);
+    }
+
+    int pts;
+    bool golden = false;
+    bool popup = false;
+    bool offer = false;
+
+    if (isCorrect) {
+      openedCount++;
+      final minPts = Economy.runtimeNormalBoxMin;
+      final maxPts = Economy.runtimeNormalBoxMax;
+      final raw = minPts + _rng.nextInt(max(1, maxPts - minPts + 1));
+      pts = max(1, (raw * Economy.rewardRate).round());
+      golden = _rng.nextDouble() < Economy.runtimeGoldenDropRate;
+      if (golden) _addBoxes(_goldenBoxExpiries, 1);
+
+      popup = _rng.nextDouble() < Economy.runtimePopupAdChance;
+      if (popup) popupAdsShown++;
+
+      final conditionalOfferChance = (Economy.runtimeAdOfferChance /
+              max(0.01, 1.0 - Economy.runtimePopupAdChance))
+          .clamp(0.0, 1.0);
+      offer = !popup && _rng.nextDouble() < conditionalOfferChance;
+
+      _log('배그 OX 퀴즈 정답', pts, RewardSource.box);
+    } else {
+      pts = Economy.quizWrongConsolationPoints;
+      _log('배그 OX 퀴즈 참여 보상', pts, RewardSource.system);
+    }
+
+    final result = QuizAnswerResult(
+      question: quiz,
+      selectedAnswer: selectedAnswer,
+      isCorrect: isCorrect,
+      points: pts,
+      goldenDropped: golden,
+      adOffered: offer,
+      popupAd: popup,
+    );
+    lastQuizResult = result;
+
+    _persistSession();
+    notifyListeners();
+
+    unawaited(_runSerializedServerCall(() async {
+      try {
+        if (!boxRewardService.isMock) {
+          await boxRewardService.syncDemoActionOnServer('sync_quiz_reward', {
+            'quizId': quiz.id,
+            'isCorrect': isCorrect,
+            'points': pts,
+            'goldenDropped': golden,
+            'dailyQuizCycleKey': dailyQuizCycleKey,
+            'dailyQuizPlayed': dailyQuizPlayed,
+            'dailyQuizAdUnlocked': dailyQuizAdUnlocked,
+            ..._inventorySyncPayload(),
+          });
+        }
+      } catch (e) {
+        debugPrint('[AppState] background quiz reward sync error: $e');
+      }
+    }));
+
+    return result;
+  }
+
+  /// 영상 광고 시청 완료 후 오늘 배그 OX 퀴즈 1문제 추가 해금 (하루 최대 1회)
+  Future<bool> unlockExtraQuizWithAdAsync() async {
+    _applyResetsIfNeeded();
+    if (!canUnlockExtraQuizWithAd) return false;
+
+    final curKey = _cycleKey(_dailyStart);
+    if (dailyQuizCycleKey != curKey) {
+      dailyQuizCycleKey = curKey;
+      dailyQuizPlayed = 0;
+      dailyQuizAdUnlocked = 0;
+    }
+
+    dailyQuizAdUnlocked++;
+    lastQuizResult = null;
+    currentQuiz = _pickNextRandomQuiz();
+
+    _persistSession();
+    notifyListeners();
+
+    if (!boxRewardService.isMock) {
+      unawaited(_runSerializedServerCall(
+        () => boxRewardService.syncDemoActionOnServer('unlock_extra_quiz'),
+      ));
+    }
+    return true;
+  }
+
   /// 매치 결과를 일일·주간 미션에 반영. 새로 달성된 미션 수 반환
   int _updateMissions(MatchRecord m, int playedMinutes) {
     final before = _allMissions.where((x) => x.isCompleted).length;
@@ -3245,6 +3530,12 @@ class AppState extends ChangeNotifier {
     todayPlayCycleKey = '';
     dailyExtraPlayMinutes = 0;
     dailyExtraPlayMinutesCycleKey = '';
+    dailyQuizPlayed = 0;
+    dailyQuizAdUnlocked = 0;
+    dailyQuizCycleKey = '';
+    recentQuizIds.clear();
+    currentQuiz = null;
+    lastQuizResult = null;
     lastAttendance = null;
     _normalBoxExpiries.clear();
     _goldenBoxExpiries.clear();

@@ -541,3 +541,16 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
 - **홈 미션 바로가기 버튼 정리 (`lib/screens/home_screen.dart`)**: 2줄 줄바꿈 방지(`미션 보상 받기 (+N개)` / `미션 보러 가기`, `maxLines: 1`) 및 화이트 모드 에메랄드 배경 위 흰 글씨 적용으로 가시성 개선.
 
 - **최소 매치 생존 시간 5분 → 1분 완화 (`economy.dart`, `models.dart`, `mock_data.dart`, `matches_screen.dart`, `profile_screen.dart`, `functions/index.js`)**: 누적 플레이시간 방식에 맞춰 1분 이상 생존한 짧은 핫드랍 매치(예: 2분+3분=5분)도 플레이시간·미션에 모두 누적되도록 개편 (1분 미만 즉시 탈주만 제외, 캐주얼 본인인증 5분은 유지). Cloud Functions(`syncPubgMatchesWorker`, `syncPlayerMatches`, `syncDemoState`) 배포 완료.
+
+
+### 2026-12-02 (오후 8): 홈 화면 배틀그라운드 OX 퀴즈 60문항(팩트체크 완료) 신설
+1. **팩트체크 완료 배그 OX 퀴즈 60문항 구축 (`lib/data/pubg_quiz_data.dart`)**:
+   - 패치 변동 수치(총기 대미지·로테이션 등)를 배제하고 변하지 않는 공식 핵심 팩트(무기·탄약 16, 아이템·회복·투척 14, 부착물·장비 10, 전장·맵 10, 전투·규칙 10 — O 30 / X 30 균형)만 엄선해 60문항 및 정답 해설 수록.
+2. **이코노미·상태·일일 리셋 & 서버 동기화 (`economy.dart`, `app_state.dart`, `functions/index.js`)**:
+   - 매일 오전 6시(KST) 초기화: 하루 기본 1회 + 영상 광고 시청 시 하루 최대 1회 추가 해금(총 2회), 최근 40문항 중복 방지 랜덤 출제.
+   - **정답 보상**: 5분 플레이시간 보상과 완전 동일 조건(`1~4P` + `10%` 비밀의 방 열쇠 드롭 + `35%` 전면 팝업 광고 + `20%` 선택형 보너스 광고).
+   - **오답 보상**: 소량 참여 위로 보상 `1P` 지급(광고·열쇠 없음) + 정답/해설 안내.
+   - `syncDemoState`에 `sync_quiz_reward` 및 `unlock_extra_quiz` 서버 트랜잭션·원장 기록 추가.
+3. **홈 화면 UI (`home_screen.dart`, `reward_dialogs.dart`)**:
+   - 홈 화면 플레이시간 게이지 바로 아래에 차덕 스타일 **`_PubgOxQuizCard`** 배치 (화이트/다크 모드 최적화, O/X 버튼, 정답 해설, `광고 보고 한 문제 더 풀기` 버튼).
+4. **단위 테스트 추가 (`test/pubg_quiz_test.dart`)**: 60문항 무결성·O/X 균형·정답/오답 보상·광고 추가 해금·중복 방지·06:00 KST 리셋 검증.

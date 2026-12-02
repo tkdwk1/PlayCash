@@ -153,6 +153,19 @@ class Economy {
   /// 일일 출석 룰렛 영상 광고 시청 추가 회전 가능 횟수 (매일 오전 6시 KST 초기화)
   static const int dailyAdRouletteCap = 2;
 
+  // ── 일일 배그 OX 퀴즈 ──
+  /// 하루 기본 퀴즈 횟수 (매일 오전 6시 KST 초기화)
+  static const int dailyQuizFreeCap = 1;
+
+  /// 광고 시청 시 하루 추가 퀴즈 횟수 (최대 1회 → 하루 최대 총 2문제)
+  static const int dailyQuizAdExtraCap = 1;
+
+  /// 퀴즈 오답 시 지급되는 소량 참여 위로 보상(P)
+  static const int quizWrongConsolationPoints = 1;
+
+  /// 퀴즈 추가 문제 해금용 보상형 광고 길이(초)
+  static const int quizExtraAdSeconds = 10;
+
   /// 특별(고단가) 룰렛 티켓이 확률 드롭되기 시작하는 최소 연속 출석 일수 (3일 이상)
   static const int minStreakForSpecialTicket = 3;
 

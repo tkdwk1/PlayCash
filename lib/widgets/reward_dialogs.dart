@@ -126,6 +126,126 @@ Future<void> showPlaytimeRewardDialog(BuildContext context, int step) async {
   }
 }
 
+/// 일일 배그 OX 퀴즈 결과 & 보상 다이얼로그
+/// - 정답: 플레이시간 5분 보상과 완전 동일한 연출 + 열쇠 드롭 + 전면/선택형 광고 흐름
+/// - 오답: 정답·해설 안내 + 소량 참여 보상(1P) 지급
+Future<void> showQuizRewardDialog(
+  BuildContext context,
+  QuizAnswerResult result,
+) async {
+  if (result.isCorrect) {
+    final res = await showDialog<_BoxDialogDismissResult>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _BoxRevealDialog(
+        golden: false,
+        openFuture: Future.value(result.toBoxOpenResult()),
+        allowOpenMore: false,
+        customTitle: '배그 OX 퀴즈 정답!',
+        isPlaytimeReward: true,
+      ),
+    );
+    if (!context.mounted) return;
+    if (res?.popupAd == true) {
+      await _showPopupAdDialog(context);
+      if (!context.mounted) return;
+    }
+    if (res?.adOffered == true) {
+      await _showAdOffer(context);
+    }
+    return;
+  }
+
+  final ansLabel = result.question.answer ? 'O' : 'X';
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) => Dialog(
+      backgroundColor: AppColors.surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 56,
+              height: 56,
+              decoration: BoxDecoration(
+                color: AppColors.orange.withValues(alpha: 0.14),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.lightbulb_outline_rounded,
+                color: AppColors.orange,
+                size: 30,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              '아쉬워요! 정답은 $ansLabel예요',
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w800,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceHigh,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Text(
+                result.question.explanation,
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.45,
+                  color: AppColors.textSecondary,
+                ),
+                textAlign: TextAlign.center,
+              ),
+            ),
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              decoration: BoxDecoration(
+                color: AppColors.gold.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const PointCoinIcon(size: 18),
+                  const SizedBox(width: 6),
+                  Text(
+                    '참여 보상 +${result.points}P 지급 완료',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 18),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('확인'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 class _BoxRevealDialog extends StatefulWidget {
   const _BoxRevealDialog({
     required this.golden,

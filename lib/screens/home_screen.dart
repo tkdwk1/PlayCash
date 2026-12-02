@@ -60,6 +60,8 @@ class HomeScreen extends StatelessWidget {
                   const _CasualVerificationCard(),
                   const SizedBox(height: 12),
                 ],
+                const _PubgOxQuizCard(),
+                const SizedBox(height: 14),
                 const _GameSessionCard(),
                 const SectionTitle('내 상자'),
                 const _BoxInventory(),
@@ -1822,6 +1824,361 @@ class _LogTile extends StatelessWidget {
         style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
       ),
       trailing: PointsText(log.points, signed: true),
+    );
+  }
+}
+
+/// 홈 화면 배틀그라운드 OX 퀴즈 카드 (차덕 스타일 + 라이트/다크 모드 최적화)
+/// - 하루 기본 1회 + 광고 보고 최대 1회 추가 (매일 오전 6시 KST 초기화)
+/// - 정답 시 플레이시간 5분 보상과 동일 조건(1~4P + 열쇠 10% + 광고 확률), 오답 시 1P 위로 보상
+class _PubgOxQuizCard extends StatefulWidget {
+  const _PubgOxQuizCard();
+
+  @override
+  State<_PubgOxQuizCard> createState() => _PubgOxQuizCardState();
+}
+
+class _PubgOxQuizCardState extends State<_PubgOxQuizCard> {
+  bool _submitting = false;
+
+  Future<void> _onAnswer(bool selected) async {
+    if (_submitting) return;
+    final s = AppScope.read(context);
+    if (!s.canAnswerDailyQuiz) return;
+
+    setState(() => _submitting = true);
+    try {
+      final result = await s.submitDailyQuizAsync(selected);
+      if (result != null && mounted) {
+        await showQuizRewardDialog(context, result);
+      }
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  Future<void> _onUnlockExtraWithAd() async {
+    if (_submitting) return;
+    final s = AppScope.read(context);
+    if (!s.canUnlockExtraQuizWithAd) return;
+
+    final watched = await showRewardedAd(
+      context,
+      seconds: Economy.quizExtraAdSeconds,
+      title: '배그 OX 퀴즈 추가 도전',
+    );
+    if (!watched || !mounted) return;
+    await s.unlockExtraQuizWithAdAsync();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    Theme.of(context);
+    final s = AppScope.of(context);
+    final isDark = AppColors.isDark;
+    final quiz = s.getActiveQuiz();
+    final canAnswer = s.canAnswerDailyQuiz;
+    final canUnlockAd = s.canUnlockExtraQuizWithAd;
+    final lastRes = s.lastQuizResult;
+    final played = s.effectiveDailyQuizPlayed;
+    final totalLimit = s.dailyQuizTotalLimit;
+
+    final accentPurple =
+        isDark ? const Color(0xFF9F85FF) : const Color(0xFF6A48F5);
+    final panelBg =
+        isDark ? const Color(0xFF1E1B36) : const Color(0xFFF3EEFF);
+    final panelBorder =
+        isDark ? const Color(0xFF342E5C) : const Color(0xFFE3D8FF);
+    final oColor = isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7);
+    final xColor = isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // 섹션 헤더 (차덕 스타일)
+        Row(
+          children: [
+            Text(
+              '배틀그라운드 OX 퀴즈',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: accentPurple.withValues(alpha: isDark ? 0.2 : 0.12),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                canAnswer ? quiz.category : (lastRes?.question.category ?? '완료'),
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: accentPurple,
+                ),
+              ),
+            ),
+            const Spacer(),
+            Text(
+              '오늘 $played/$totalLimit',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+
+        // 퀴즈 메인 패널
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: panelBg,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: panelBorder),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (canAnswer) ...[
+                Text(
+                  'Q. ${quiz.question}',
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
+                    height: 1.5,
+                    color: isDark
+                        ? const Color(0xFFEDE9FE)
+                        : const Color(0xFF3B2485),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: SizedBox(
+                        height: 48,
+                        child: ElevatedButton(
+                          onPressed: _submitting ? null : () => _onAnswer(true),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor:
+                                isDark ? AppColors.surface : Colors.white,
+                            foregroundColor: oColor,
+                            elevation: 0,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              side: BorderSide(
+                                color: oColor.withValues(alpha: 0.45),
+                                width: 1.4,
+                              ),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(Icons.circle_outlined,
+                                  size: 20, color: oColor),
+                              const SizedBox(width: 6),
+                              Text(
+                                '맞다 (O)',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 14,
+                                  color: oColor,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: SizedBox(
+                        height: 48,
+                        child: ElevatedButton(
+                          onPressed:
+                              _submitting ? null : () => _onAnswer(false),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor:
+                                isDark ? AppColors.surface : Colors.white,
+                            foregroundColor: xColor,
+                            elevation: 0,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              side: BorderSide(
+                                color: xColor.withValues(alpha: 0.45),
+                                width: 1.4,
+                              ),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(Icons.close_rounded,
+                                  size: 22, color: xColor),
+                              const SizedBox(width: 6),
+                              Text(
+                                '아니다 (X)',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 14,
+                                  color: xColor,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const PointCoinIcon(size: 14),
+                    const SizedBox(width: 5),
+                    Flexible(
+                      child: Text(
+                        '정답 시 ${Economy.runtimeNormalBoxMin}~${Economy.runtimeNormalBoxMax}P + 열쇠 확률 · 오답 시에도 ${Economy.quizWrongConsolationPoints}P 지급',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textSecondary,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              ] else ...[
+                // 풀이 완료 상태 (방금 푼 문제 해설 표시 + 광고 추가 도전 버튼 또는 완료 안내)
+                if (lastRes != null) ...[
+                  Row(
+                    children: [
+                      Icon(
+                        lastRes.isCorrect
+                            ? Icons.check_circle_rounded
+                            : Icons.info_rounded,
+                        size: 18,
+                        color: lastRes.isCorrect
+                            ? AppColors.teal
+                            : AppColors.orange,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          lastRes.isCorrect
+                              ? '정답입니다! (+${lastRes.points}P${lastRes.goldenDropped ? ' · 열쇠 획득!' : ''})'
+                              : '정답은 ${lastRes.question.answer ? 'O' : 'X'}! (참여 보상 +${lastRes.points}P)',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    lastRes.question.explanation,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      height: 1.45,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ] else ...[
+                  Text(
+                    canUnlockAd
+                        ? '오늘의 기본 배그 OX 퀴즈를 완료했어요!'
+                        : '오늘 배그 OX 퀴즈를 모두 완료했어요!',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: isDark
+                          ? const Color(0xFFEDE9FE)
+                          : const Color(0xFF3B2485),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    canUnlockAd
+                        ? '짧은 광고를 시청하면 하루 최대 1문제 더 풀고 보상을 받을 수 있어요.'
+                        : '내일 오전 6시에 새로운 랜덤 배그 퀴즈가 열립니다.',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ],
+                if (canUnlockAd) ...[
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    height: 46,
+                    child: ElevatedButton(
+                      onPressed: _onUnlockExtraWithAd,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor:
+                            isDark ? AppColors.surface : Colors.white,
+                        foregroundColor: AppColors.textPrimary,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          side: BorderSide(color: panelBorder),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const PointCoinIcon(size: 18),
+                          const SizedBox(width: 8),
+                          Text(
+                            '광고 보고 한 문제 더 풀기',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ] else ...[
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.schedule_rounded,
+                        size: 15,
+                        color: AppColors.textSecondary,
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        '내일 오전 6시 새 문제 오픈 (${ResetCycle.formatRemaining(s.timeUntilDailyReset)} 남음)',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
