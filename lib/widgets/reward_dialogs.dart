@@ -947,7 +947,7 @@ class _RouletteDialogState extends State<_RouletteDialog>
                         angle: _angle?.value ?? 0,
                         child: CustomPaint(
                           size: const Size(240, 240),
-                          painter: _WheelPainter(_rewards, _colors),
+                          painter: RouletteWheelPainter(_rewards, _colors),
                         ),
                       ),
                     ),
@@ -1044,8 +1044,8 @@ class _RouletteDialogState extends State<_RouletteDialog>
   }
 }
 
-class _WheelPainter extends CustomPainter {
-  _WheelPainter(this.values, this.colors);
+class RouletteWheelPainter extends CustomPainter {
+  RouletteWheelPainter(this.values, this.colors);
 
   final List<int> values;
   final List<Color> colors;

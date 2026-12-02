@@ -416,3 +416,12 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
      - 캐주얼 모드(`isCasual`)는 미인증 유저의 **5분 본인인증 승격(`verifiedPromoted`) 용도로만 허용**하고, 일반 생존 상자 지급 및 일일/주간 미션 진행도 누적에서는 완전 제외(`EXCLUDED_MODE` / `VERIFIED_ONLY`).
    - **전적 UI 및 모델 보강(`MatchRecord`, `matches_screen.dart`)**:
      - `MatchRecord.fromMap`에 `isArcadeOrEvent`, `EXCLUDED_MODE`, `VERIFIED_ONLY`, `EXPIRED` 상태 및 사유 매핑을 추가하고, 매치 카드/상세 시트에 `아케이드/이벤트` 태그 칩과 `보상 제외` 사유가 명확히 노출되도록 개선.
+5. **출석 룰렛 전용 화면(`룰렛 가기`) 및 광고 추가 회전(일 2회 · 오전 6시 초기화) 구현 (`lib/screens/roulette_screen.dart`, `lib/screens/home_screen.dart`, `lib/state/app_state.dart`, `functions/index.js`)**:
+   - **홈 화면 동선 변경(`home_screen.dart`)**:
+     - 기존 홈 화면에서 바로 룰렛 다이얼로그를 띄우던 버튼을 **`룰렛 가기`** 버튼으로 변경하고, 전용 `RouletteScreen`으로 이동하도록 개편(연속 출석 일수, 무료 완료 여부, 광고 추가 잔여 횟수 함께 표시).
+   - **전용 룰렛 화면(`roulette_screen.dart`)**:
+     - **일일 출석 룰렛**: 하루 1회 무료 출석 룰렛 + 영상 광고(`showRewardedAd`) 시청 후 **하루 최대 2회 추가 회전** 제공.
+     - **특별 룰렛**: 연속 3일+ 출석 시 드롭되는 티켓을 같은 화면 내 세그먼트 탭에서 바로 사용할 수 있도록 통합.
+   - **오전 6시 KST 일일 초기화 & 서버 검증(`app_state.dart`, `functions/index.js`)**:
+     - `dailyAdRouletteUsed` / `dailyAdRouletteCycleKey`를 도입해 매일 06:00 KST에 무료 1회 및 광고 추가 2회가 모두 초기화되도록 처리(SharedPreferences 및 Firestore 동기화 포함).
+     - 서버 `syncDemoState(sync_roulette_reward)`에서 `isAdSpin` 일일 2회 한도 검증 및 `analytics_daily.rewardedAdsCompleted` 집계를 반영.

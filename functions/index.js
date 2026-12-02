@@ -2526,6 +2526,20 @@ exports.syncDemoState = onCall(
 
       if (action === "sync_roulette_reward") {
         const pts = Math.max(0, Math.min(1000, Number(points) || 0));
+        const isAdSpinFlag = Boolean(request.data?.isAdSpin);
+        const todayKey = getDailyPeriodKey(new Date());
+        const currentAdUsed =
+          uData.dailyAdRouletteCycleKey === todayKey
+            ? Number(uData.dailyAdRouletteUsed || 0)
+            : 0;
+
+        if (isAdSpinFlag && currentAdUsed >= 2) {
+          throw new HttpsError(
+            "failed-precondition",
+            "오늘 영상 광고 추가 룰렛 횟수(2회)를 모두 사용했습니다."
+          );
+        }
+
         const newPoints = (uData.currentPoints || 0) + pts;
         const updates = {
           currentPoints: newPoints,
@@ -2534,21 +2548,41 @@ exports.syncDemoState = onCall(
         if (typeof streak === "number") updates.attendanceStreak = streak;
         if (typeof lastAttendanceIso === "string") updates.lastAttendanceIso = lastAttendanceIso;
         if (typeof rouletteTickets === "number") updates.rouletteTickets = rouletteTickets;
+        if (isAdSpinFlag) {
+          updates.dailyAdRouletteUsed = currentAdUsed + 1;
+          updates.dailyAdRouletteCycleKey = todayKey;
+        }
 
         t.update(userRef, updates);
+
+        const ledgerType = isSpecial
+          ? "SPECIAL_ROULETTE"
+          : isAdSpinFlag
+            ? "AD_ROULETTE"
+            : "DAILY_ATTENDANCE";
+        const defaultDesc = isSpecial
+          ? `특별 룰렛 당첨 (+${pts}P)`
+          : isAdSpinFlag
+            ? `광고 추가 룰렛 당첨 (+${pts}P)`
+            : `일일 출석 룰렛 (+${pts}P)`;
 
         const ledgerRef = userRef.collection("ledger").doc();
         t.set(ledgerRef, {
           id: ledgerRef.id,
           uid,
-          type: isSpecial ? "SPECIAL_ROULETTE" : "DAILY_ATTENDANCE",
+          type: ledgerType,
           amount: pts,
           balanceAfter: newPoints,
-          description: description || (isSpecial ? `특별 룰렛 당첨 (+${pts}P)` : `일일 출석 룰렛 (+${pts}P)`),
+          description: description || defaultDesc,
           createdAt: admin.firestore.FieldValue.serverTimestamp(),
         });
-        logger.info(`🎡 [룰렛 동기화] UID ${uid} → +${pts}P (총: ${newPoints}P)`);
-        return { success: true, currentPoints: newPoints };
+        logger.info(`🎡 [룰렛 동기화] UID ${uid} (${ledgerType}) → +${pts}P (총: ${newPoints}P)`);
+        return {
+          success: true,
+          currentPoints: newPoints,
+          isAdSpin: isAdSpinFlag,
+          pointsAwarded: pts,
+        };
       }
 
       if (action === "sync_ad_bonus") {
@@ -2706,6 +2740,12 @@ exports.syncDemoState = onCall(
         goldenBoxesOpened: 1,
         pointsAwarded: txResult?.points || 0,
         rewardedAdsCompleted: 1,
+      }).catch(() => {});
+    } else if (action === "sync_roulette_reward") {
+      recordDailyEconomyMetric({
+        uid,
+        pointsAwarded: txResult?.pointsAwarded || 0,
+        rewardedAdsCompleted: txResult?.isAdSpin ? 1 : 0,
       }).catch(() => {});
     }
 

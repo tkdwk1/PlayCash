@@ -12,6 +12,7 @@ import '../widgets/common.dart';
 import '../widgets/reward_dialogs.dart';
 import 'main_shell.dart';
 import 'missions_screen.dart';
+import 'roulette_screen.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -1072,7 +1073,7 @@ class _AttendanceCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '연속 ${s.attendanceStreak}일째 · 최대 ${fmtNum(Economy.dailyRouletteRewards.last)}P',
+                      '연속 ${s.attendanceStreak}일째 · 무료 ${s.attendedToday ? "완료" : "1회"} · 광고추가 ${s.dailyAdRouletteRemaining}/${Economy.dailyAdRouletteCap}회',
                       style: const TextStyle(
                         fontSize: 11.5,
                         color: AppColors.textSecondary,
@@ -1087,10 +1088,12 @@ class _AttendanceCard extends StatelessWidget {
                   minimumSize: const Size(0, 38),
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                 ),
-                onPressed: s.attendedToday
-                    ? null
-                    : () => showDailyAttendanceRouletteDialog(context),
-                child: Text(s.attendedToday ? '출석완료' : '룰렛 돌리기'),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const RouletteScreen(),
+                  ),
+                ),
+                child: const Text('룰렛 가기'),
               ),
             ],
           ),
@@ -1155,7 +1158,12 @@ class _AttendanceCard extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                   ),
                   onPressed: s.rouletteTickets > 0
-                      ? () => showSpecialRouletteDialog(context)
+                      ? () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) =>
+                                  const RouletteScreen(initialSpecial: true),
+                            ),
+                          )
                       : null,
                   icon: const Icon(Icons.stars, size: 16),
                   label: Text('티켓 ${s.rouletteTickets}장'),
