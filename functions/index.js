@@ -874,9 +874,11 @@ async function syncUserMatchesCore({
     }
 
     // 가입 이후 매치: 본인인증 승격 + 생존 상자 지급 + 미션 진행도 트랜잭션 판정
-    const now = new Date();
-    const dailyKey = getDailyPeriodKey(now);
-    const weeklyKey = getWeeklyPeriodKey(now);
+    // 매치 종료 시각 기준으로 일일/주간 미션 사이클을 계산해 과거 매치가 오늘(06:00 KST 초기화 이후) 미션을 채우지 않도록 함
+    const matchEndDate = new Date(matchEndMs);
+    const dailyKey = getDailyPeriodKey(matchEndDate);
+    const weeklyKey = getWeeklyPeriodKey(matchEndDate);
+    const currentDailyKey = getDailyPeriodKey(new Date());
     const dailyRef = userRef.collection("daily_missions").doc(dailyKey);
     const weeklyRef = userRef.collection("weekly_missions").doc(weeklyKey);
 
@@ -927,8 +929,13 @@ async function syncUserMatchesCore({
         boxesToGrant = 0;
         rewardStatus = "UNDER_5MIN";
         rejectReason = "5분 미만 생존";
+      } else if (matchEndMs + BOX_LIFETIME_MS <= Date.now() - BOX_OPEN_GRACE_MS) {
+        boxesToGrant = 0;
+        rewardStatus = "EXPIRED";
+        rejectReason = "24시간 유효기간 만료";
       } else {
-        const currentToday = uData.dailyStats?.boxesFromSurvival || 0;
+        const currentToday =
+          dailyKey === currentDailyKey ? uData.dailyStats?.boxesFromSurvival || 0 : 0;
         const remainingCap = Math.max(0, 20 - currentToday);
         boxesToGrant = Math.min(Math.floor(parsed.timeSurvivedMin / 5), remainingCap);
         if (boxesToGrant > 0) {
@@ -956,11 +963,12 @@ async function syncUserMatchesCore({
       }
       if (boxesToGrant > 0) {
         const nowMs = Date.now();
-        const matchEndMs = parsed.playedAtMs + parsed.timeSurvivedSec * 1000;
         const expMs = matchEndMs + BOX_LIFETIME_MS;
         userUpdates.currentBoxes = admin.firestore.FieldValue.increment(boxesToGrant);
-        userUpdates["dailyStats.boxesFromSurvival"] =
-          admin.firestore.FieldValue.increment(boxesToGrant);
+        if (dailyKey === currentDailyKey) {
+          userUpdates["dailyStats.boxesFromSurvival"] =
+            admin.firestore.FieldValue.increment(boxesToGrant);
+        }
         userUpdates.normalBoxExpiries = appendBoxExpiries(
           uData.normalBoxExpiries,
           boxesToGrant,

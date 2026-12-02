@@ -404,3 +404,9 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
    - **해결**:
      - 서버에 `pruneBoxExpiries`, `appendBoxExpiries`, `consumeOldestBoxExpiry` 유틸을 추가해 매치 정산(`matchEndMs + 24h`), 미션 수령, 상자 개봉, 황금상자 드롭 전 경로에서 `normalBoxExpiries` / `goldenBoxExpiries`를 정확히 유지·차감.
      - 클라이언트 `_restoreExpiriesList`에서 만료된 상자 수(`expiredCount`)를 `serverCount`에서 차감해 만료 상자가 새 24시간으로 부활하지 않도록 수정하고, `_listenToUserDoc`에서도 서버의 `normalBoxExpiries`/`goldenBoxExpiries` 배열을 직접 동기화하도록 교정.
+3. **오전 6시 KST 미션 초기화 후 과거 매치가 당일 미션에 반영되는 버그 수정 (`functions/index.js` 내 `syncUserMatchesCore`)**:
+   - **원인**: `syncUserMatchesCore`가 매치를 처리할 때 매치 종료 시각(`matchEndMs`)이 아닌 서버 실행 시각(`new Date()`)으로 `dailyKey`/`weeklyKey`를 산출하여, 어제(또는 오늘 06:00 KST 이전) 플레이한 매치가 오늘 동기화되면서 오늘자 `daily_missions` 문서와 `dailyStats.boxesFromSurvival`을 채우는 문제 발생.
+   - **해결**:
+     - `dailyKey`, `weeklyKey`를 `new Date(matchEndMs)` 기준으로 산출하여 각 매치가 실제 완료된 주기의 미션 문서에만 반영되도록 수정.
+     - `dailyStats.boxesFromSurvival`은 `dailyKey === currentDailyKey`인 당일 매치일 때만 증가시키도록 제한.
+     - 이미 24시간 유효기간이 만료된 과거 매치(`matchEndMs + BOX_LIFETIME_MS <= Date.now() - BOX_OPEN_GRACE_MS`)는 신규 동기화 시 `EXPIRED`(`24시간 유효기간 만료`)로 처리해 만료 상자를 지급하지 않도록 방어.
