@@ -3465,3 +3465,122 @@ exports.adminListFlaggedUsers = onCall(
     return { success: true, users };
   }
 );
+
+// ══════════════════════════════════════════════════════════════════
+// P2-08: 클라이언트 오류/크래시 수집 & 운영자 FCM 오류 알림
+// ══════════════════════════════════════════════════════════════════
+
+/**
+ * [P2-08] 클라이언트 치명/비치명 오류 보고 저장 + 치명 오류 시 운영자 FCM 알림
+ */
+exports.reportClientError = onCall(
+  {
+    cors: true,
+    region: "us-central1",
+    memory: "256MiB",
+    timeoutSeconds: 20,
+  },
+  async (request) => {
+    const uid = request.auth?.uid;
+    if (!uid) {
+      throw new HttpsError("unauthenticated", "로그인이 필요합니다.");
+    }
+
+    const message = String(request.data?.message || "").trim().slice(0, 500);
+    if (!message) {
+      throw new HttpsError("invalid-argument", "오류 메시지가 필요합니다.");
+    }
+
+    const stackTrace = String(request.data?.stackTrace || "").slice(0, 3000);
+    const platform = String(request.data?.platform || "unknown").slice(0, 32);
+    const appVersion = String(request.data?.appVersion || "unknown").slice(0, 32);
+    const context = String(request.data?.context || "").slice(0, 120);
+    const fatal = Boolean(request.data?.fatal);
+
+    const docRef = await db.collection("error_reports").add({
+      uid,
+      message,
+      stackTrace,
+      platform,
+      appVersion,
+      context,
+      fatal,
+      resolved: false,
+      createdAt: admin.firestore.FieldValue.serverTimestamp(),
+    });
+
+    logger.error(
+      `[P2-08 ClientError] id=${docRef.id} fatal=${fatal} platform=${platform} uid=${uid} msg=${message}`
+    );
+
+    // 치명 오류인 경우 운영자 계정(role == "admin")에 FCM 오류 알림 전송
+    if (fatal) {
+      try {
+        const adminsSnap = await db
+          .collection("users")
+          .where("role", "==", "admin")
+          .limit(5)
+          .get();
+        await Promise.all(
+          adminsSnap.docs.map(async (adminDoc) => {
+            const token = adminDoc.data()?.fcmToken;
+            if (!token) return;
+            await sendPushSafe(adminDoc.ref, token, {
+              title: "PlayCash 치명 오류 알림",
+              body: `[${platform}] ${message.slice(0, 100)}`,
+              data: {
+                type: "CLIENT_FATAL_ERROR",
+                reportId: docRef.id,
+                platform,
+              },
+            });
+          })
+        );
+      } catch (alertErr) {
+        logger.warn("[reportClientError] 운영자 알림 전송 경고:", alertErr.message);
+      }
+    }
+
+    return { success: true, reportId: docRef.id };
+  }
+);
+
+/**
+ * [P2-08] 운영자용 최근 오류/크래시 리포트 조회
+ */
+exports.adminListErrorReports = onCall(
+  {
+    cors: true,
+    region: "us-central1",
+    memory: "256MiB",
+    timeoutSeconds: 30,
+  },
+  async (request) => {
+    await verifyAdmin(request);
+
+    const limit = Math.min(30, Math.max(1, Number(request.data?.limit) || 15));
+    const snap = await db
+      .collection("error_reports")
+      .orderBy("createdAt", "desc")
+      .limit(limit)
+      .get();
+
+    const reports = snap.docs.map((doc) => {
+      const d = doc.data() || {};
+      const tsMs = toEpochMs(d.createdAt);
+      return {
+        id: doc.id,
+        uid: d.uid || "",
+        message: String(d.message || ""),
+        platform: String(d.platform || "unknown"),
+        appVersion: String(d.appVersion || ""),
+        context: String(d.context || ""),
+        fatal: Boolean(d.fatal),
+        resolved: Boolean(d.resolved),
+        createdAt: tsMs ? new Date(tsMs).toISOString() : null,
+      };
+    });
+
+    return { success: true, reports };
+  }
+);

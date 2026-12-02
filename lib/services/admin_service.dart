@@ -194,6 +194,43 @@ class AdminEconomySummary {
   }
 }
 
+/// P2-08: 운영자용 클라이언트 오류/크래시 리포트 모델
+class AdminErrorReport {
+  const AdminErrorReport({
+    required this.id,
+    required this.uid,
+    required this.message,
+    required this.platform,
+    required this.appVersion,
+    required this.fatal,
+    this.context = '',
+    this.createdAt,
+  });
+
+  final String id;
+  final String uid;
+  final String message;
+  final String platform;
+  final String appVersion;
+  final bool fatal;
+  final String context;
+  final DateTime? createdAt;
+
+  factory AdminErrorReport.fromJson(Map<String, dynamic> json) {
+    final createdStr = json['createdAt'] as String?;
+    return AdminErrorReport(
+      id: json['id'] as String? ?? '',
+      uid: json['uid'] as String? ?? '',
+      message: json['message'] as String? ?? '',
+      platform: json['platform'] as String? ?? 'unknown',
+      appVersion: json['appVersion'] as String? ?? '',
+      fatal: json['fatal'] == true,
+      context: json['context'] as String? ?? '',
+      createdAt: createdStr != null ? DateTime.tryParse(createdStr) : null,
+    );
+  }
+}
+
 /// P1-13: 어드민 API 예외
 class AdminServiceException implements Exception {
   const AdminServiceException(this.message, {this.code});
@@ -487,6 +524,31 @@ class AdminService {
     return raw
         .whereType<Map>()
         .map((e) => AdminUserSummary.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
+  }
+
+  /// P2-08: 최근 클라이언트 오류/크래시 리포트 조회
+  Future<List<AdminErrorReport>> listErrorReports({int limit = 10}) async {
+    if (isMock) {
+      return [
+        AdminErrorReport(
+          id: 'err_mock_1',
+          uid: 'mock_uid_001',
+          message: 'SocketException: PUBG API timeout',
+          platform: 'iOS',
+          appVersion: '0.1.0',
+          fatal: false,
+          context: 'refreshPubgMatches',
+          createdAt: DateTime.now().subtract(const Duration(minutes: 12)),
+        ),
+      ];
+    }
+
+    final res = await _callFunction('adminListErrorReports', {'limit': limit});
+    final raw = res['reports'] as List<dynamic>? ?? const [];
+    return raw
+        .whereType<Map>()
+        .map((e) => AdminErrorReport.fromJson(Map<String, dynamic>.from(e)))
         .toList();
   }
 }

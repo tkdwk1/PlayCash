@@ -68,6 +68,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('이코노미 · 이벤트 지표 (최근 7일)'), findsOneWidget);
 
+      await tester.scrollUntilVisible(
+        find.text('조회'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.enterText(find.byType(TextField).first, 'TGLTN');
       await tester.tap(find.text('조회'));
       await tester.pumpAndSettle();

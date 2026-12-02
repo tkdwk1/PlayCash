@@ -32,6 +32,7 @@ class _AdminScreenState extends State<AdminScreen> {
   bool _isPermissionError = false;
   AdminEconomySummary? _economy;
   List<AdminUserSummary> _flaggedUsers = const [];
+  List<AdminErrorReport> _errorReports = const [];
   AdminUserSummary? _user;
   List<AdminLedgerItem> _ledger = const [];
 
@@ -41,6 +42,17 @@ class _AdminScreenState extends State<AdminScreen> {
     _service = widget.adminService ?? AdminService();
     _loadEconomySummary();
     _loadFlaggedUsers();
+    _loadErrorReports();
+  }
+
+  Future<void> _loadErrorReports() async {
+    try {
+      final list = await _service.listErrorReports(limit: 8);
+      if (!mounted) return;
+      setState(() => _errorReports = list);
+    } on AdminServiceException {
+      // 권한 미설정 시 조용히 스킵
+    }
   }
 
   Future<void> _loadFlaggedUsers() async {
@@ -378,6 +390,75 @@ class _AdminScreenState extends State<AdminScreen> {
                         _queryCtrl.text = f.uid;
                         _lookup(overrideQuery: f.uid);
                       },
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+
+          // 0-c. 최근 오류 / 크래시 알림 로그 (P2-08)
+          if (_errorReports.isNotEmpty) ...[
+            AccentCard(
+              color: AppColors.coral,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.bug_report_outlined,
+                          size: 17, color: AppColors.coral),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          '최근 오류 · 크래시 알림 (${_errorReports.length}건)',
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.coral,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  for (final err in _errorReports.take(5)) ...[
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          TagChip(
+                            err.fatal ? 'FATAL' : 'WARN',
+                            color: err.fatal ? AppColors.coral : AppColors.orange,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  err.message,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                Text(
+                                  '${err.platform}${err.createdAt != null ? " · ${fmtTime(err.createdAt!)}" : ""}',
+                                  style: const TextStyle(
+                                    fontSize: 10.5,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ],
