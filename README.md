@@ -319,7 +319,7 @@ PlayCash/
 | 개발자 | GitHub | 주요 담당 및 기여 |
 |---|---|---|
 | **김태환** | [@tkdwk1](https://github.com/tkdwk1) | 초기 기획 및 Flutter 프로토타입 설계, 흑자형 이코노미·룰렛·미션 밸런스 모델링, 미션 보상 전용 탭·파티 매칭률(%)·온보딩 검증 UI/UX 고도화, 사업자·외부 절차 총괄 |
-| **이동혁** | [@leedonghyeok](https://github.com/leedonghyeok) | PlayCash 리브랜딩 및 패키지 전환, Firebase 프로젝트·Phone Auth·Firestore 연동 및 5대 Repository 아키텍처 구축, Steam·PUBG 2단계 검증 및 API PoC 스크립트 구현, 법무 검토 |
+| **이동혁** | [@leedonghyeok](https://github.com/qkdldjtmxm) | PlayCash 리브랜딩 및 패키지 전환, Firebase 프로젝트·Phone Auth·Firestore 연동 및 5대 Repository 아키텍처 구축, Steam·PUBG 2단계 검증 및 API PoC 스크립트 구현, 법무 검토 |
 
 ---
 
