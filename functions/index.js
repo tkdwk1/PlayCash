@@ -3559,27 +3559,50 @@ exports.adminListErrorReports = onCall(
     await verifyAdmin(request);
 
     const limit = Math.min(30, Math.max(1, Number(request.data?.limit) || 15));
-    const snap = await db
+    const orderedSnap = await db
       .collection("error_reports")
       .orderBy("createdAt", "desc")
       .limit(limit)
       .get();
 
-    const reports = snap.docs.map((doc) => {
-      const d = doc.data() || {};
-      const tsMs = toEpochMs(d.createdAt);
-      return {
-        id: doc.id,
-        uid: d.uid || "",
-        message: String(d.message || ""),
-        platform: String(d.platform || "unknown"),
-        appVersion: String(d.appVersion || ""),
-        context: String(d.context || ""),
-        fatal: Boolean(d.fatal),
-        resolved: Boolean(d.resolved),
-        createdAt: tsMs ? new Date(tsMs).toISOString() : null,
-      };
-    });
+    const docMap = new Map();
+    for (const doc of orderedSnap.docs) {
+      docMap.set(doc.id, doc);
+    }
+
+    // 수동 추가 등 createdAt 필드가 없는 문서도 누락되지 않도록 보완 조회
+    if (docMap.size < limit) {
+      const fallbackSnap = await db
+        .collection("error_reports")
+        .limit(limit)
+        .get();
+      for (const doc of fallbackSnap.docs) {
+        if (!docMap.has(doc.id)) {
+          docMap.set(doc.id, doc);
+        }
+      }
+    }
+
+    const reports = Array.from(docMap.values())
+      .map((doc) => {
+        const d = doc.data() || {};
+        const tsMs = toEpochMs(d.createdAt) || doc.createTime?.toMillis() || 0;
+        return {
+          id: doc.id,
+          uid: d.uid || "",
+          message: String(d.message || "(메시지 없음)"),
+          platform: String(d.platform || "unknown"),
+          appVersion: String(d.appVersion || ""),
+          context: String(d.context || ""),
+          fatal: Boolean(d.fatal),
+          resolved: Boolean(d.resolved),
+          createdAt: tsMs ? new Date(tsMs).toISOString() : null,
+          _tsMs: tsMs,
+        };
+      })
+      .sort((a, b) => b._tsMs - a._tsMs)
+      .slice(0, limit)
+      .map(({ _tsMs, ...rest }) => rest);
 
     return { success: true, reports };
   }

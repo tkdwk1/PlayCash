@@ -269,8 +269,14 @@ class _AdminScreenState extends State<AdminScreen> {
                         ),
                       ),
                       IconButton(
-                        tooltip: '지표 새로고침',
-                        onPressed: _loadingEconomy ? null : _loadEconomySummary,
+                        tooltip: '대시보드 새로고침',
+                        onPressed: _loadingEconomy
+                            ? null
+                            : () {
+                                _loadEconomySummary();
+                                _loadFlaggedUsers();
+                                _loadErrorReports();
+                              },
                         icon: _loadingEconomy
                             ? const SizedBox(
                                 width: 15,

@@ -416,3 +416,29 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
      - 캐주얼 모드(`isCasual`)는 미인증 유저의 **5분 본인인증 승격(`verifiedPromoted`) 용도로만 허용**하고, 일반 생존 상자 지급 및 일일/주간 미션 진행도 누적에서는 완전 제외(`EXCLUDED_MODE` / `VERIFIED_ONLY`).
    - **전적 UI 및 모델 보강(`MatchRecord`, `matches_screen.dart`)**:
      - `MatchRecord.fromMap`에 `isArcadeOrEvent`, `EXCLUDED_MODE`, `VERIFIED_ONLY`, `EXPIRED` 상태 및 사유 매핑을 추가하고, 매치 카드/상세 시트에 `아케이드/이벤트` 태그 칩과 `보상 제외` 사유가 명확히 노출되도록 개선.
+
+
+### 2026-12-02 (오후): `P2-08` Crashlytics + 오류 알림 구현 · 배포 및 세션 핸드오프
+1. **`P2-08` Firebase Crashlytics + 치명 오류 운영자 FCM 알림 구현 (`af8e7f7`, `update` 브랜치 푸시 완료)**:
+   - `firebase_crashlytics` 패키지 추가 및 `lib/services/crash_reporting_service.dart` 신설 (`FlutterError.onError`, `PlatformDispatcher.instance.onError`, 60초 중복 전송 방지, `setUserIdentifier`).
+   - 서버 Cloud Functions `reportClientError`, `adminListErrorReports` 추가 (`functions/index.js`) 및 `error_reports` 컬렉션 서버 전용 규칙 추가 (`firestore.rules`).
+   - `AdminScreen`에 빨간색 **「최근 오류 · 크래시 알림」** 카드 추가 (`lib/screens/admin_screen.dart`, `lib/services/admin_service.dart`), `test/crash_reporting_test.dart` 추가 → `flutter analyze` 0건, `flutter test` **50/50 통과**, `playcash-app` 배포 완료.
+2. **사용자 상시 지침 및 환경 메모 (다음 세션 필독)**:
+   - **작업 완료 시마다 `update` 브랜치에 커밋 & 푸시** 필수.
+   - **파일 수정/테스트/배포는 별도 확인 묻지 않고 즉시 진행**.
+   - **iOS 실기기 배포 환경**: 원드라이브 폴더 내 `build`는 `~/Library/Caches/playcash-build`로 심볼릭 링크 연결 완료. 아이폰 기기 ID `00008130-000929D800EB8D3A`, Bundle ID `com.qkdldjtmxm.playcash`, Team `ZMD24W5K32`.
+   - **현재 검수 대기 항목**: 사용자가 Firestore `error_reports`에 테스트 문서(`NfLDjfPswalcbb3aQcDA`)를 추가한 상태. 새 세션에서 `adminListErrorReports` 배포 상태 및 어드민 화면 노출 여부를 바로 확인 후, 다음 로드맵 개발 항목(`P2-02` 광고 SDK 또는 `P3-04/05/06`)으로 이어서 진행.
+
+
+### 2026-12-02 (오후 2): `error_reports` 어드민 미노출 원인 규명·수정 및 아이폰 실기기 배포
+1. **원인 분석**:
+   - Cloud Functions 로그 확인 결과 `adminGetEconomySummary`·`adminListFlaggedUsers`는 호출됐으나 `adminListErrorReports`는 호출 이력이 없어, 기기에 설치된 앱이 `P2-08` 반영 이전 빌드였음을 확인.
+   - 추가로 `adminListErrorReports`가 `.orderBy("createdAt", "desc")`만 수행해 콘솔에서 `createdAt` 없이 수동 추가한 문서가 누락될 수 있는 잠재 결함 발견.
+2. **수정 내용**:
+   - `functions/index.js` (`adminListErrorReports`): `createdAt` 기준 조회 후 개수가 부족하면 무정렬 보완 조회를 병합하고 `doc.createTime` 폴백 타임스탬프로 내림차순 정렬하도록 보강 후 `playcash-app` 배포 완료.
+   - `lib/screens/admin_screen.dart`: 어드민 대시보드 새로고침 버튼이 이코노미·의심 계정·오류 리포트 3종을 모두 새로고침하도록 개선.
+   - `ios/Runner.xcodeproj/project.pbxproj`: Debug/Release 구성의 `PRODUCT_BUNDLE_IDENTIFIER`도 `com.qkdldjtmxm.playcash`로 통일.
+   - OneDrive 파일 I/O 타임아웃(`errno 60`) 방지를 위해 `.dart_tool/flutter_build`를 `~/Library/Caches/playcash-flutter-build`로 심볼릭 링크 연결.
+3. **검증 및 배포**:
+   - `flutter analyze`: 0건, `flutter test`: 50/50 통과.
+   - `flutter build ios --release` 성공(`Runner.app` 42.8MB) 및 아이폰(`00008130-000929D800EB8D3A`) 실기기 설치 진행.
