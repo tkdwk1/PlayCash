@@ -1703,7 +1703,7 @@ exports.openBox = onCall(
         amount: points,
         balanceAfter: newPoints,
         goldenDropped: goldenDropped,
-        description: `일반 상자 개봉 (+${points}P${goldenDropped ? ", 황금상자 드롭!" : ""})`,
+        description: `보급상자 개봉 (+${points}P${goldenDropped ? ", 비밀의 방 열쇠 획득!" : ""})`,
         createdAt: admin.firestore.FieldValue.serverTimestamp(),
       });
 
@@ -1771,7 +1771,7 @@ exports.openGoldenBox = onCall(
 
       const currentGoldenBoxes = data.currentGoldenBoxes || 0;
       if (currentGoldenBoxes <= 0) {
-        throw new HttpsError("failed-precondition", "개봉 가능한 황금상자가 없습니다.");
+        throw new HttpsError("failed-precondition", "보유한 비밀의 방 열쇠가 없습니다.");
       }
 
       // 포인트 추첨: 8 ~ 22 P (균등 분포, 평균 15.0 P)
@@ -1802,7 +1802,7 @@ exports.openGoldenBox = onCall(
         type: "GOLDEN_BOX_OPEN",
         amount: points,
         balanceAfter: newPoints,
-        description: `황금상자 개봉 (+${points}P)`,
+        description: `비밀의 방 오픈 (+${points}P)`,
         createdAt: admin.firestore.FieldValue.serverTimestamp(),
       });
 
@@ -2476,7 +2476,7 @@ exports.syncDemoState = onCall(
           uid,
           type: "MATCH_CLAIM_GOLDEN_AD",
           rewardGoldenBoxes: 1,
-          description: "매치 상자 수령 5% 행운 찬스 광고 시청 (황금상자 +1개)",
+          description: "매치 보급상자 수령 5% 행운 찬스 광고 시청 (비밀의 방 열쇠 +1개)",
           createdAt: admin.firestore.FieldValue.serverTimestamp(),
         });
         logger.info(`🌟 [매치 수령 5% 황금상자 광고 보상] UID ${uid} 황금상자 +1 (총: ${newGolden})`);
@@ -2520,7 +2520,7 @@ exports.syncDemoState = onCall(
           amount: pts,
           balanceAfter: newPoints,
           goldenDropped: hasGolden,
-          description: `일반 상자 개봉 (+${pts}P${hasGolden ? ", 황금상자 드롭!" : ""})`,
+          description: `보급상자 개봉 (+${pts}P${hasGolden ? ", 비밀의 방 열쇠 획득!" : ""})`,
           createdAt: admin.firestore.FieldValue.serverTimestamp(),
         });
 
@@ -2555,7 +2555,7 @@ exports.syncDemoState = onCall(
           type: "GOLDEN_BOX_OPEN",
           amount: pts,
           balanceAfter: newPoints,
-          description: `황금상자 개봉 (+${pts}P)`,
+          description: `비밀의 방 오픈 (+${pts}P)`,
           createdAt: admin.firestore.FieldValue.serverTimestamp(),
         });
 

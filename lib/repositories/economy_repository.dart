@@ -69,7 +69,7 @@ class MockEconomyRepository implements EconomyRepository {
       0,
       RewardLog(
         at: DateTime.now(),
-        title: '일반 상자 개봉',
+        title: '보급상자 개봉',
         points: pts,
         source: RewardSource.box,
       ),
@@ -93,7 +93,7 @@ class MockEconomyRepository implements EconomyRepository {
       0,
       RewardLog(
         at: DateTime.now(),
-        title: '희귀 황금상자 개봉',
+        title: '비밀의 방 오픈',
         points: pts,
         source: RewardSource.golden,
       ),

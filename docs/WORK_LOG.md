@@ -461,3 +461,13 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
    - 매치 상자 수령 시 5% 확률로 `goldenAdOffered`가 발생하면 **`5% 행운! 황금상자 찬스`** 팝업(`showMatchGoldenBoxOfferDialog`)을 노출하고, 영상 광고 시청 완료 시 황금상자 `+1개`(24시간 유효기간, `MATCH_CLAIM_GOLDEN_AD` 원장 및 `rewardedAdsCompleted: 1` 집계)를 지급.
 3. **일일 매치 보상 상자 한도 +5개 광고 확장(`dailyExtraBoxCapBonus = 5`)**:
    - 매치 기록 상단 바(`_DailyMatchCapBar`), 홈 포인트 카드, 그리고 기본 한도 도달 시 자동 안내 다이얼로그(`showExpandDailyBoxCapDialog`)에서 영상 광고를 시청하면 당일 매치 상자 한도가 **`기본 한도 → 기본 한도 + 5개`**로 즉시 확장되며 매일 오전 6시 KST에 초기화되도록 구현.
+
+
+### 2026-12-02 (오후 3): 배그 테마 명칭 개편 (보급상자 · 비밀의 방 · 비밀의 방 열쇠)
+1. **클라이언트 UI·다이얼로그·원장 명칭 통일 (`home_screen.dart`, `reward_dialogs.dart`, `matches_screen.dart`, `profile_screen.dart`, `admin_screen.dart`, `app_state.dart`, `economy_repository.dart`)**:
+   - **리워드 상자 / 일반 상자** → **보급상자**
+   - **황금상자 (카드·입장 팝업·개봉 화면)** → **비밀의 방** (아이콘 `vpn_key_rounded` 적용)
+   - **보급상자 개봉 시 드롭 / 매치 5% 행운 찬스 / 보유 아이템** → **비밀의 방 열쇠** (`비밀의 방 열쇠 획득!`, `5% 행운! 비밀의 방 열쇠 찬스`, `광고 보고 비밀의 방 열기`)
+   - 기존 Firestore 필드명(`currentBoxes`, `currentGoldenBoxes` 등)은 그대로 유지하여 데이터 호환성 100% 보존.
+2. **서버 원장·오류 메시지 동기화 (`functions/index.js`)**:
+   - `openBox`, `openGoldenBox`, `syncDemoState`의 원장 설명(`보급상자 개봉`, `비밀의 방 열쇠 획득!`, `비밀의 방 오픈`) 및 오류 메시지(`보유한 비밀의 방 열쇠가 없습니다.`) 갱신 후 `playcash-app` 배포 완료.

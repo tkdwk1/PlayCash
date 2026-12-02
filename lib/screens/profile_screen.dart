@@ -91,10 +91,10 @@ class ProfileScreen extends StatelessWidget {
                   _param('상자 유효기간', '받은 후 ${Economy.boxLifetime.inHours}시간 (개별 소멸)'),
                   _param('일일 미션 초기화', ResetCycle.dailyLabel),
                   _param('주간 미션 초기화', ResetCycle.weeklyLabel),
-                  _param('일반 상자 포인트', '${Economy.normalBoxMin}~${Economy.normalBoxMax}P (평균 2.5P)'),
-                  _param('일반 상자 팝업 광고 확률', '${(Economy.popupAdChance * 100).round()}%'),
+                  _param('보급상자 포인트', '${Economy.normalBoxMin}~${Economy.normalBoxMax}P (평균 2.5P)'),
+                  _param('보급상자 팝업 광고 확률', '${(Economy.popupAdChance * 100).round()}%'),
                   _param('선택형 보너스 광고 제안', '매 개봉 시 ${(Economy.adOfferChance * 100).round()}% (+${Economy.adOfferReward}P)'),
-                  _param('황금상자 드롭률 · 포인트', '${(Economy.goldenDropRate * 100).round()}% · ${Economy.goldenBoxMin}~${Economy.goldenBoxMax}P'),
+                  _param('비밀의 방 열쇠 드롭률 · 보상', '${(Economy.goldenDropRate * 100).round()}% · ${Economy.goldenBoxMin}~${Economy.goldenBoxMax}P'),
                   _param('일일 출석 룰렛', '${Economy.dailyRouletteRewards.first}~${fmtNum(Economy.dailyRouletteRewards.last)}P (평균 4.46P)'),
                   _param('특별 룰렛 티켓 드롭', '연속 ${Economy.minStreakForSpecialTicket}일+ 시 ${(Economy.specialTicketDropRate * 100).round()}% 확률'),
                   _param('특별 룰렛 포인트', '${Economy.specialRouletteRewards.first}~${fmtNum(Economy.specialRouletteRewards.last)}P (평균 19.64P)'),
@@ -225,14 +225,14 @@ class ProfileScreen extends StatelessWidget {
                 icon: const Icon(Icons.flash_on, size: 16, color: AppColors.teal),
                 label: const Text('캐주얼 5분 매치 감지 완료'),
               ),
-              OutlinedButton(onPressed: () => s.debugAddBoxes(5), child: const Text('상자 +5')),
+              OutlinedButton(onPressed: () => s.debugAddBoxes(5), child: const Text('보급상자 +5')),
               OutlinedButton.icon(
                 onPressed: () {
                   s.debugAddGoldenBoxes(1);
-                  showSnack(context, '⭐ [데모] 황금상자 +1개가 지급되었어요.');
+                  showSnack(context, '🔑 [데모] 비밀의 방 열쇠 +1개가 지급되었어요.');
                 },
-                icon: const Icon(Icons.star, size: 16, color: AppColors.gold),
-                label: const Text('황금상자 +1'),
+                icon: const Icon(Icons.vpn_key_rounded, size: 16, color: AppColors.gold),
+                label: const Text('비밀의 방 열쇠 +1'),
               ),
               OutlinedButton(onPressed: s.debugCompleteAllMissions, child: const Text('일일 미션 전체 달성')),
               OutlinedButton(onPressed: s.debugCompleteWeeklyMissions, child: const Text('주간 미션 전체 달성')),

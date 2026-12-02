@@ -2179,7 +2179,7 @@ class AppState extends ChangeNotifier {
             .clamp(0.0, 1.0);
     final offer = !popup && _rng.nextDouble() < conditionalOfferChance;
 
-    _log('리워드 상자 개봉', pts, RewardSource.box);
+    _log('보급상자 개봉', pts, RewardSource.box);
     notifyListeners();
     return BoxOpenResult(
       points: pts,
@@ -2229,7 +2229,7 @@ class AppState extends ChangeNotifier {
     final raw = Economy.goldenBoxMin +
         _rng.nextInt(Economy.goldenBoxMax - Economy.goldenBoxMin + 1);
     final pts = max(1, (raw * Economy.rewardRate).round());
-    _log('황금상자 개봉', pts, RewardSource.golden);
+    _log('비밀의 방 오픈', pts, RewardSource.golden);
     notifyListeners();
     return pts;
   }

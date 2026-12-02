@@ -656,8 +656,8 @@ class _AdminScreenState extends State<AdminScreen> {
                       mainAxisAlignment: MainAxisAlignment.spaceAround,
                       children: [
                         StatColumn(label: '보유 포인트', value: '${fmtNum(u.currentPoints)}P'),
-                        StatColumn(label: '일반 상자', value: '${u.currentBoxes}개'),
-                        StatColumn(label: '황금 상자', value: '${u.currentGoldenBoxes}개'),
+                        StatColumn(label: '보급상자', value: '${u.currentBoxes}개'),
+                        StatColumn(label: '비밀의 방 열쇠', value: '${u.currentGoldenBoxes}개'),
                       ],
                     ),
                   ),

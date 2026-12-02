@@ -225,7 +225,7 @@ class _GameSessionCard extends StatelessWidget {
                 ? '계정 본인 인증(캐주얼 모드 5분 플레이)을 완료해야 상자 적립이 시작됩니다.'
                 : playing
                     ? '생존 ${s.sessionMinutes}분 · 시간 보상 상자 ${s.queuedTimeBoxes}개 적립 중\n매치 종료 후 [매치 기록] 탭에서 +n 버튼을 눌러 상자를 수령하세요.'
-                    : '매치 생존 ${Economy.minutesPerBox}분당 상자 1개가 누적되며,\n[매치 기록]에서 직접 +n을 눌러 수령해요 (5% 황금상자 찬스!).',
+                    : '매치 생존 ${Economy.minutesPerBox}분당 보급상자 1개가 누적되며,\n[매치 기록]에서 직접 +n을 눌러 수령해요 (5% 비밀의 방 열쇠 찬스!).',
             style: const TextStyle(
               color: AppColors.textSecondary,
               fontSize: 13,
@@ -495,7 +495,7 @@ class _BoxInventoryState extends State<_BoxInventory> {
           children: [
             Expanded(
               child: _BoxTile(
-                label: '리워드 상자',
+                label: '보급상자',
                 count: s.normalBoxes,
                 color: AppColors.blue,
                 icon: Icons.inventory_2,
@@ -508,11 +508,11 @@ class _BoxInventoryState extends State<_BoxInventory> {
             const SizedBox(width: 12),
             Expanded(
               child: _BoxTile(
-                label: '황금상자',
+                label: '비밀의 방',
                 count: s.goldenBoxes,
                 color: AppColors.gold,
-                icon: Icons.star,
-                hint: '${Economy.goldenBoxMin}~${Economy.goldenBoxMax}P · 광고 후 개봉',
+                icon: Icons.vpn_key_rounded,
+                hint: '${Economy.goldenBoxMin}~${Economy.goldenBoxMax}P · 열쇠로 입장',
                 onOpen: s.goldenBoxes > 0
                     ? () => showBoxOpenPopup(context, golden: true)
                     : null,
@@ -578,8 +578,8 @@ class _BoxOpenPopupState extends State<_BoxOpenPopup> {
     final s = AppScope.of(context);
     final golden = widget.golden;
     final color = golden ? AppColors.gold : AppColors.blue;
-    final icon = golden ? Icons.star_rounded : Icons.inventory_2_rounded;
-    final label = golden ? '황금상자' : '리워드 상자';
+    final icon = golden ? Icons.vpn_key_rounded : Icons.inventory_2_rounded;
+    final label = golden ? '비밀의 방' : '보급상자';
     final expiries = golden ? s.goldenBoxExpiryList : s.normalBoxExpiryList;
     final now = s.now;
     final size = MediaQuery.of(context).size;
@@ -706,10 +706,10 @@ class _BoxOpenPopupState extends State<_BoxOpenPopup> {
                           ),
                           _PopupMetaChip(
                             icon: golden
-                                ? Icons.ondemand_video_rounded
+                                ? Icons.vpn_key_rounded
                                 : Icons.layers_rounded,
                             text: golden
-                                ? '광고 후 개봉 · 보유 ${expiries.length}개'
+                                ? '광고 후 입장 · 열쇠 ${expiries.length}개'
                                 : '보유 ${expiries.length}개',
                           ),
                         ],
@@ -737,8 +737,8 @@ class _BoxOpenPopupState extends State<_BoxOpenPopup> {
                           ),
                           label: Text(
                             expiries.isEmpty
-                                ? '보유한 상자가 없어요'
-                                : (golden ? '광고 보고 개봉하기' : '상자 개봉하기'),
+                                ? (golden ? '보유한 비밀의 방 열쇠가 없어요' : '보유한 보급상자가 없어요')
+                                : (golden ? '광고 보고 비밀의 방 열기' : '보급상자 개봉하기'),
                             style: const TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w800,
@@ -785,12 +785,12 @@ class _BoxOpenPopupState extends State<_BoxOpenPopup> {
               ),
             ),
             if (expiries.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 36),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 36),
                 child: Text(
-                  '보유한 상자가 없어요',
+                  golden ? '보유한 비밀의 방 열쇠가 없어요' : '보유한 보급상자가 없어요',
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: AppColors.textSecondary),
+                  style: const TextStyle(color: AppColors.textSecondary),
                 ),
               )
             else

@@ -40,7 +40,7 @@ Future<void> showBoxOpenDialog(
     final watched = await showRewardedAd(
       context,
       seconds: Economy.goldenAdSeconds,
-      title: '황금상자 개봉 광고',
+      title: '비밀의 방 입장 광고',
     );
     if (!watched || !context.mounted) return;
 
@@ -204,7 +204,7 @@ class _BoxRevealDialogState extends State<_BoxRevealDialog>
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  widget.golden ? '황금상자' : '리워드 상자',
+                  widget.golden ? '비밀의 방' : '보급상자',
                   style: TextStyle(color: color, fontWeight: FontWeight.w800),
                 ),
                 const SizedBox(height: 20),
@@ -260,10 +260,10 @@ class _BoxRevealDialogState extends State<_BoxRevealDialog>
                     child: const Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.star, color: AppColors.gold, size: 18),
+                        Icon(Icons.vpn_key_rounded, color: AppColors.gold, size: 18),
                         SizedBox(width: 6),
                         Text(
-                          '황금상자 드롭!',
+                          '비밀의 방 열쇠 획득!',
                           style: TextStyle(
                             color: AppColors.gold,
                             fontWeight: FontWeight.w800,
@@ -276,7 +276,7 @@ class _BoxRevealDialogState extends State<_BoxRevealDialog>
                 if (!widget.golden) ...[
                   const SizedBox(height: 8),
                   Text(
-                    '남은 상자 ${widget.remainingBoxes}개',
+                    '남은 보급상자 ${widget.remainingBoxes}개',
                     style: const TextStyle(
                       fontSize: 12,
                       color: AppColors.textSecondary,
@@ -512,7 +512,7 @@ class _PopupAdDialogState extends State<_PopupAdDialog> {
               children: [
                 const Expanded(
                   child: Text(
-                    '[데모] 일반 상자 개봉 시 확률 노출되는 팝업 광고',
+                    '[데모] 보급상자 개봉 시 확률 노출되는 팝업 광고',
                     style: TextStyle(
                       fontSize: 11,
                       color: AppColors.textSecondary,
@@ -695,14 +695,14 @@ Future<void> showMatchGoldenBoxOfferDialog(BuildContext context) async {
                 shape: BoxShape.circle,
               ),
               child: const Icon(
-                Icons.workspace_premium,
+                Icons.vpn_key_rounded,
                 size: 42,
                 color: AppColors.gold,
               ),
             ),
             const SizedBox(height: 14),
             const Text(
-              '5% 행운! 황금상자 찬스',
+              '5% 행운! 비밀의 방 열쇠 찬스',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 19,
@@ -712,7 +712,7 @@ Future<void> showMatchGoldenBoxOfferDialog(BuildContext context) async {
             ),
             const SizedBox(height: 8),
             Text(
-              '매치 상자 수령 중 5% 확률의 행운 찬스가 떴어요!\n짧은 영상 광고를 시청하면 황금상자 1개(최대 ${Economy.goldenBoxMax}P)를 바로 드립니다.',
+              '매치 보급상자 수령 중 5% 확률의 행운 찬스가 떴어요!\n짧은 영상 광고를 시청하면 비밀의 방 열쇠 1개(최대 ${Economy.goldenBoxMax}P)를 바로 드립니다.',
               textAlign: TextAlign.center,
               style: const TextStyle(
                 color: AppColors.textSecondary,
@@ -731,7 +731,7 @@ Future<void> showMatchGoldenBoxOfferDialog(BuildContext context) async {
                 onPressed: () => Navigator.pop(ctx, true),
                 icon: const Icon(Icons.play_circle_fill, size: 18),
                 label: const Text(
-                  '영상 광고 보고 황금상자 받기',
+                  '영상 광고 보고 비밀의 방 열쇠 받기',
                   style: TextStyle(fontWeight: FontWeight.w900),
                 ),
               ),
@@ -755,7 +755,7 @@ Future<void> showMatchGoldenBoxOfferDialog(BuildContext context) async {
   final watched = await showRewardedAd(
     context,
     seconds: Economy.goldenAdSeconds,
-    title: '행운의 황금상자 받기',
+    title: '비밀의 방 열쇠 받기',
   );
   if (!watched || !context.mounted) return;
 
@@ -767,7 +767,7 @@ Future<void> showMatchGoldenBoxOfferDialog(BuildContext context) async {
     ),
   );
   if (context.mounted) {
-    showSnack(context, '행운의 황금상자 +1개가 지급되었어요!');
+    showSnack(context, '비밀의 방 열쇠 +1개가 지급되었어요!');
   }
 }
 
@@ -1411,7 +1411,7 @@ class _SettlementViewState extends State<_SettlementView>
                       ),
                     ),
                     const Text(
-                      '리워드 상자 적립',
+                      '보급상자 적립',
                       style: TextStyle(color: AppColors.textSecondary),
                     ),
                   ],

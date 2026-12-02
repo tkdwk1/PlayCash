@@ -1059,7 +1059,7 @@ class _DailyMatchCapBar extends StatelessWidget {
           if (unclaimed > 0) ...[
             const SizedBox(height: 5),
             Text(
-              '아래 매치 우측의 [+n 눌러서 받기]를 눌러 수령하세요! (5% 황금상자 찬스)',
+              '아래 매치 우측의 [+n 눌러서 받기]를 눌러 수령하세요! (5% 비밀의 방 열쇠 찬스)',
               style: const TextStyle(
                 fontSize: 11,
                 color: AppColors.gold,
@@ -1702,7 +1702,7 @@ void _showMatchDetailSheet(
                                 : (m.canClaimBoxes
                                     ? '수령 대기 중 (+${m.claimableBoxes}상자)'
                                     : (m.boxesAwarded > 0
-                                        ? '일반 상자 +${m.boxesAwarded}개 수령 완료'
+                                        ? '보급상자 +${m.boxesAwarded}개 수령 완료'
                                         : '미지급 (${m.rejectReason ?? "조건 미달"})')),
                             valueColor: m.canClaimBoxes
                                 ? AppColors.gold
