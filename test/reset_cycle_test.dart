@@ -305,5 +305,36 @@ void main() {
       expect(s2.dailyMissions.first.claimed, isTrue);
       expect(s2.dailyMissions[1].isCompleted, isTrue);
     });
+
+    test('출석 룰렛은 무료 1회 + 광고 추가 2회가 제공되며 매일 06:00 KST에 초기화된다', () {
+      // KST 2026-04-06 05:50 = UTC 2026-04-05 20:50
+      var clock = DateTime.utc(2026, 4, 5, 20, 50);
+      final s = AppState(clock: () => clock);
+
+      expect(s.canSpinFreeDailyRoulette, isTrue);
+      expect(s.dailyAdRouletteRemaining, 2);
+
+      // 무료 1회 회전
+      final freeRes = s.spinDailyAttendanceRoulette();
+      s.applyDailyAttendanceResult(freeRes);
+      expect(s.canSpinFreeDailyRoulette, isFalse);
+      expect(s.canSpinAdDailyRoulette, isTrue);
+
+      // 광고 추가 2회 회전
+      final ad1 = s.spinAdDailyRoulette();
+      s.applyAdDailyRouletteResult(ad1);
+      expect(s.dailyAdRouletteRemaining, 1);
+
+      final ad2 = s.spinAdDailyRoulette();
+      s.applyAdDailyRouletteResult(ad2);
+      expect(s.dailyAdRouletteRemaining, 0);
+      expect(s.canSpinAdDailyRoulette, isFalse);
+
+      // KST 06:00 이후(UTC 21:05)로 시간 경과 시 무료 1회 + 광고 추가 2회 모두 초기화
+      clock = DateTime.utc(2026, 4, 5, 21, 5);
+      final nextRes = s.spinDailyAttendanceRoulette();
+      expect(nextRes.streak, 2);
+      expect(s.dailyAdRouletteRemaining, 2);
+    });
   });
 }

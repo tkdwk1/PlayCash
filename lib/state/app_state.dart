@@ -309,12 +309,31 @@ class AppState extends ChangeNotifier {
   DateTime? lastAttendance;
   int attendanceStreak = 0;
   int rouletteTickets = 0;
+  int dailyAdRouletteUsed = 0;
+  String dailyAdRouletteCycleKey = '';
 
   /// 오늘(06:00 기준 일일 주기) 출석했는지
   bool get attendedToday {
     final l = lastAttendance;
     return l != null && !l.isBefore(_dailyStart);
   }
+
+  /// 오늘(06:00 KST 초기화 기준) 영상 광고 시청 후 룰렛 추가 회전 사용 횟수
+  int get effectiveDailyAdRouletteUsed {
+    final curKey = _cycleKey(_dailyStart);
+    return dailyAdRouletteCycleKey == curKey ? dailyAdRouletteUsed : 0;
+  }
+
+  /// 오늘(06:00 KST 초기화 기준) 남은 영상 광고 추가 룰렛 횟수 (최대 2회)
+  int get dailyAdRouletteRemaining =>
+      max(0, Economy.dailyAdRouletteCap - effectiveDailyAdRouletteUsed);
+
+  /// 오늘 무료 1회 출석 룰렛 가능 여부
+  bool get canSpinFreeDailyRoulette => !attendedToday;
+
+  /// 오늘 영상 광고 추가 룰렛 가능 여부 (무료 1회 사용 후 하루 최대 2회)
+  bool get canSpinAdDailyRoulette =>
+      attendedToday && dailyAdRouletteRemaining > 0;
 
   // ── 게임 세션 (매치 감지 시뮬레이션) ──
   bool isPlaying = false;
@@ -374,6 +393,9 @@ class AppState extends ChangeNotifier {
   static const _prefLastAttendance = 'playcash_last_attendance';
   static const _prefAttendanceStreak = 'playcash_attendance_streak';
   static const _prefRouletteTickets = 'playcash_roulette_tickets';
+  static const _prefDailyAdRouletteUsed = 'playcash_daily_ad_roulette_used';
+  static const _prefDailyAdRouletteCycleKey =
+      'playcash_daily_ad_roulette_cycle_key';
   static const _prefFirebaseUid = 'playcash_firebase_uid';
   static const _prefUsername = 'playcash_username';
   static const _prefLogs = 'playcash_reward_logs';
@@ -432,6 +454,8 @@ class AppState extends ChangeNotifier {
     popupAdsShown = 0;
     attendanceStreak = 0;
     rouletteTickets = 0;
+    dailyAdRouletteUsed = 0;
+    dailyAdRouletteCycleKey = '';
     lastAttendance = null;
     _normalBoxExpiries.clear();
     _goldenBoxExpiries.clear();
@@ -749,6 +773,29 @@ class AppState extends ChangeNotifier {
       if (attMs != null) lastAttendance = DateTime.fromMillisecondsSinceEpoch(attMs);
     }
 
+    final curDailyKey = _cycleKey(_dailyStart);
+    final serverAdCycle = data['dailyAdRouletteCycleKey'] as String?;
+    if (serverAdCycle == curDailyKey) {
+      dailyAdRouletteCycleKey = serverAdCycle!;
+      dailyAdRouletteUsed =
+          (data['dailyAdRouletteUsed'] as num?)?.toInt() ?? 0;
+    } else if (serverAdCycle != null && serverAdCycle.isNotEmpty) {
+      dailyAdRouletteCycleKey = curDailyKey;
+      dailyAdRouletteUsed = 0;
+    } else if (isSameUid) {
+      final savedAdCycle = prefs.getString(_prefDailyAdRouletteCycleKey) ?? '';
+      if (savedAdCycle == curDailyKey) {
+        dailyAdRouletteCycleKey = savedAdCycle;
+        dailyAdRouletteUsed = prefs.getInt(_prefDailyAdRouletteUsed) ?? 0;
+      } else {
+        dailyAdRouletteCycleKey = curDailyKey;
+        dailyAdRouletteUsed = 0;
+      }
+    } else {
+      dailyAdRouletteCycleKey = curDailyKey;
+      dailyAdRouletteUsed = 0;
+    }
+
     // 로컬 미션 캐시 먼저 반영 (동일 주기/동일 계정인 경우)
     if (isSameUid) {
       _restoreMissionsFromPrefs(prefs);
@@ -917,6 +964,15 @@ class AppState extends ChangeNotifier {
         todayMissionBoxesEarned = prefs.getInt(_prefTodayMissionBoxes) ?? 0;
         attendanceStreak = prefs.getInt(_prefAttendanceStreak) ?? 1;
         rouletteTickets = prefs.getInt(_prefRouletteTickets) ?? 0;
+        final curDailyKey = _cycleKey(_dailyStart);
+        final savedAdCycle = prefs.getString(_prefDailyAdRouletteCycleKey) ?? '';
+        if (savedAdCycle == curDailyKey) {
+          dailyAdRouletteCycleKey = savedAdCycle;
+          dailyAdRouletteUsed = prefs.getInt(_prefDailyAdRouletteUsed) ?? 0;
+        } else {
+          dailyAdRouletteCycleKey = curDailyKey;
+          dailyAdRouletteUsed = 0;
+        }
         final attMs = prefs.getInt(_prefLastAttendance);
         if (attMs != null) {
           lastAttendance = DateTime.fromMillisecondsSinceEpoch(attMs);
@@ -1042,6 +1098,13 @@ class AppState extends ChangeNotifier {
       await prefs.setInt(_prefTodayMissionBoxes, todayMissionBoxesEarned);
       await prefs.setInt(_prefAttendanceStreak, attendanceStreak);
       await prefs.setInt(_prefRouletteTickets, rouletteTickets);
+      await prefs.setInt(_prefDailyAdRouletteUsed, effectiveDailyAdRouletteUsed);
+      await prefs.setString(
+        _prefDailyAdRouletteCycleKey,
+        dailyAdRouletteCycleKey.isEmpty
+            ? _cycleKey(_dailyStart)
+            : dailyAdRouletteCycleKey,
+      );
       if (lastAttendance != null) {
         await prefs.setInt(
             _prefLastAttendance, lastAttendance!.millisecondsSinceEpoch);
@@ -1803,6 +1866,8 @@ class AppState extends ChangeNotifier {
       todayMissionBoxesEarned = 0;
       dailyMissions = MockData.dailyMissions();
       _dailyClearCounted = false;
+      dailyAdRouletteUsed = 0;
+      dailyAdRouletteCycleKey = _cycleKey(dayStart);
       changed = true;
     }
     return changed;
@@ -2198,6 +2263,51 @@ class AppState extends ChangeNotifier {
           'rouletteTickets': rouletteTickets,
           'isSpecial': false,
           'description': '일일 출석 룰렛 (${r.streak}일 연속, +${r.points}P)',
+        });
+      }
+    }));
+  }
+
+  /// 영상 광고 시청 후 1일 최대 2회 추가 룰렛 추첨 (매일 06:00 KST 초기화)
+  DailyAttendanceSpinResult spinAdDailyRoulette() {
+    if (_applyResetsIfNeeded()) notifyListeners();
+    assert(dailyAdRouletteRemaining > 0);
+    final idx = _weightedPick(Economy.dailyRouletteWeights);
+    final pts = Economy.dailyRouletteRewards[idx];
+    return DailyAttendanceSpinResult(
+      index: idx,
+      points: pts,
+      streak: attendanceStreak,
+      specialTicketDropped: false,
+    );
+  }
+
+  /// 영상 광고 추가 룰렛 회전 애니메이션 종료 후 실제 상태 반영
+  void applyAdDailyRouletteResult(DailyAttendanceSpinResult r) {
+    if (_applyResetsIfNeeded()) {}
+    final curKey = _cycleKey(_dailyStart);
+    if (dailyAdRouletteCycleKey != curKey) {
+      dailyAdRouletteCycleKey = curKey;
+      dailyAdRouletteUsed = 0;
+    }
+    dailyAdRouletteUsed++;
+    _log(
+      '광고 추가 룰렛 ($dailyAdRouletteUsed/${Economy.dailyAdRouletteCap})',
+      r.points,
+      RewardSource.roulette,
+    );
+    notifyListeners();
+    _persistSession();
+    unawaited(_runSerializedServerCall(() async {
+      if (!boxRewardService.isMock) {
+        await boxRewardService.syncDemoActionOnServer('sync_roulette_reward', {
+          'points': r.points,
+          'isSpecial': false,
+          'isAdSpin': true,
+          'dailyAdRouletteUsed': dailyAdRouletteUsed,
+          'dailyAdRouletteCycleKey': dailyAdRouletteCycleKey,
+          'description':
+              '광고 추가 룰렛 ($dailyAdRouletteUsed/${Economy.dailyAdRouletteCap}, +${r.points}P)',
         });
       }
     }));
@@ -2753,6 +2863,8 @@ class AppState extends ChangeNotifier {
     popupAdsShown = 0;
     attendanceStreak = 0;
     rouletteTickets = 0;
+    dailyAdRouletteUsed = 0;
+    dailyAdRouletteCycleKey = '';
     lastAttendance = null;
     _normalBoxExpiries.clear();
     _goldenBoxExpiries.clear();
