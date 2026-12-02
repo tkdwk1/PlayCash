@@ -11,6 +11,7 @@ class SectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    Theme.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 20, 4, 10),
       child: Row(
@@ -67,6 +68,7 @@ class PointsText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    Theme.of(context);
     final color = !signed
         ? AppColors.textPrimary
         : (points >= 0 ? AppColors.teal : AppColors.coral);
@@ -79,21 +81,23 @@ class PointsText extends StatelessWidget {
 }
 
 class TagChip extends StatelessWidget {
-  const TagChip(this.label, {super.key, this.color = AppColors.blue});
+  const TagChip(this.label, {super.key, this.color});
 
   final String label;
-  final Color color;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
+    Theme.of(context);
+    final c = color ?? AppColors.blue;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.15),
+        color: c.withValues(alpha: 0.15),
         borderRadius: BorderRadius.circular(6),
       ),
       child: Text(label,
-          style: TextStyle(fontSize: 11, color: color, fontWeight: FontWeight.w700)),
+          style: TextStyle(fontSize: 11, color: c, fontWeight: FontWeight.w700)),
     );
   }
 }
@@ -106,13 +110,14 @@ class StatColumn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    Theme.of(context);
     return Column(
       children: [
         Text(value,
             style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
         const SizedBox(height: 2),
         Text(label,
-            style: const TextStyle(fontSize: 11, color: AppColors.textSecondary)),
+            style: TextStyle(fontSize: 11, color: AppColors.textSecondary)),
       ],
     );
   }
@@ -136,7 +141,7 @@ Future<void> showRequiredFieldsDialog(BuildContext context, List<String> fields)
     context: context,
     builder: (ctx) => AlertDialog(
       backgroundColor: AppColors.surface,
-      icon: const Icon(Icons.error_outline, color: AppColors.coral, size: 36),
+      icon: Icon(Icons.error_outline, color: AppColors.coral, size: 36),
       title: const Text('필수 입력입니다'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
@@ -149,7 +154,7 @@ Future<void> showRequiredFieldsDialog(BuildContext context, List<String> fields)
                   style: const TextStyle(fontWeight: FontWeight.w700)),
             ),
           const SizedBox(height: 8),
-          const Text('비어 있는 필수 항목을 모두 입력한 뒤 다시 시도해주세요.',
+          Text('비어 있는 필수 항목을 모두 입력한 뒤 다시 시도해주세요.',
               style: TextStyle(color: AppColors.textSecondary)),
         ],
       ),

@@ -60,11 +60,17 @@ class PlayCashApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return AppScope(
       state: state,
-      child: MaterialApp(
-        title: 'PlayCash',
-        debugShowCheckedModeBanner: false,
-        theme: buildTheme(),
-        home: const _Root(),
+      child: AnimatedBuilder(
+        animation: state,
+        builder: (context, _) {
+          AppColors.setDarkMode(state.isDarkMode);
+          return MaterialApp(
+            title: 'PlayCash',
+            debugShowCheckedModeBanner: false,
+            theme: buildTheme(dark: state.isDarkMode),
+            home: const _Root(),
+          );
+        },
       ),
     );
   }

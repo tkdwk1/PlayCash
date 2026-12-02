@@ -499,3 +499,17 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
    - `claimMatchReward`: 구버전 호환용 `DEPRECATED_USE_PLAYTIME_GAUGE` 응답으로 안전 정리.
 5. **검증 및 배포**:
    - `node -c functions/index.js` 통과, `flutter analyze` 0건, `flutter test` 전 테스트 통과, Cloud Functions `playcash-app` 배포 및 `update` 브랜치 푸시.
+
+
+### 2026-12-02 (오후 5): 기본 화이트 모드(라이트 테마) 전환 및 설정 내 다크 모드 토글 추가
+1. **동적 테마 팔레트 및 라이트/다크 `ThemeData` 구현 (`lib/theme/app_theme.dart`)**:
+   - `AppColors`를 `AppColors.isDark` 기반 동적 getter로 개편하고 기본값을 **화이트 모드(`false`)**로 설정 (`bg: #F5F6FA`, `surface: #FFFFFF`, `surfaceHigh: #EEF1F7`, `border: #E1E5F0`, `textPrimary: #15192E`, 화이트 배경 가독성에 맞춘 포인트 컬러 보정).
+   - `buildTheme({bool dark = false})`가 `Brightness.light` / `Brightness.dark`에 맞춰 `AppBar`, `Card`, `NavigationBar`, `Dialog`, `BottomSheet`, `InputDecoration`을 일괄 구성.
+2. **테마 상태 영구 보존 및 실시간 반영 (`lib/state/app_state.dart`, `lib/main.dart`, `lib/widgets/common.dart`)**:
+   - `AppState.isDarkMode` (기본 `false`) 및 `setDarkMode(bool)` 추가, `SharedPreferences`(`playcash_dark_mode`) 저장·복원 연동(로그아웃 시에도 기기 테마 설정 유지).
+   - `PlayCashApp`에 `AnimatedBuilder`를 연결해 테마 전환 시 내비게이션 탭을 유지한 채 전체 화면이 즉시 전환되도록 구현.
+3. **내 정보(설정) 다크 모드 토글 및 화이트 모드 가독성 보강 (`lib/screens/profile_screen.dart`, `lib/widgets/legal_sheet.dart`, `lib/screens/roulette_screen.dart`, `lib/screens/admin_screen.dart`, `lib/widgets/reward_dialogs.dart`)**:
+   - `ProfileScreen` 상단에 **「화면 설정 → 다크 모드」** `SwitchListTile` 추가.
+   - 기존 다크 모드 전제 하드코딩(`Colors.white10`, `Colors.white70`, 룰렛 포인터 `Colors.white`, 약관 시트 본문색 등)을 `AppColors`로 교체해 화이트/다크 양쪽에서 가독성 확보.
+4. **검증**:
+   - `flutter analyze`: 0건, `flutter test`: 53/53 통과 (기본 화이트 모드 및 다크 모드 전환 위젯 테스트 포함), `update` 브랜치 푸시 완료.

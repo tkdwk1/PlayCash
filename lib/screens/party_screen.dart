@@ -69,7 +69,7 @@ class _PartyScreenState extends State<PartyScreen> {
             color: AppColors.teal,
             child: Row(
               children: [
-                const Icon(Icons.bolt, color: AppColors.teal),
+                Icon(Icons.bolt, color: AppColors.teal),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
@@ -158,7 +158,7 @@ class _PartyScreenState extends State<PartyScreen> {
           ),
           const SizedBox(height: 12),
           if (list.isEmpty)
-            const Padding(
+            Padding(
               padding: EdgeInsets.all(32),
               child: Text(
                 '조건에 맞는 모집 중인 파티가 없어요.\n(마감된 파티는 자동으로 숨겨집니다)',
@@ -272,10 +272,10 @@ class _PartyCard extends StatelessWidget {
               Row(
                 children: [
                   if (isJoined)
-                    const TagChip('🟢 현재 내가 속한 파티', color: AppColors.teal),
+                    TagChip('🟢 현재 내가 속한 파티', color: AppColors.teal),
                   if (isJoined && isMyParty) const SizedBox(width: 6),
                   if (isMyParty)
-                    const TagChip('👑 내가 만든 파티 (방장)', color: AppColors.gold),
+                    TagChip('👑 내가 만든 파티 (방장)', color: AppColors.gold),
                 ],
               ),
               const SizedBox(height: 10),
@@ -311,7 +311,7 @@ class _PartyCard extends StatelessWidget {
                 const SizedBox(width: 8),
                 Text(
                   timeAgo(post.createdAt),
-                  style: const TextStyle(
+                  style: TextStyle(
                       fontSize: 11, color: AppColors.textSecondary),
                 ),
               ],
@@ -397,7 +397,7 @@ class _PartyCard extends StatelessWidget {
               ],
               Text(
                 '${post.leader.nickname}님에게 아래 정보가 전송돼요.',
-                style: const TextStyle(color: AppColors.textSecondary),
+                style: TextStyle(color: AppColors.textSecondary),
               ),
               const SizedBox(height: 12),
               Text(me.nickname,
@@ -439,7 +439,7 @@ class _MyPartyCard extends StatelessWidget {
       color: AppColors.teal.withValues(alpha: 0.07),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: AppColors.teal, width: 2),
+        side: BorderSide(color: AppColors.teal, width: 2),
       ),
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -470,7 +470,7 @@ class _MyPartyCard extends StatelessWidget {
                   ),
                   child: Text(
                     '${party.currentMembers}/${party.maxMembers}명',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontWeight: FontWeight.w800,
                       color: AppColors.teal,
                     ),
@@ -494,7 +494,7 @@ class _MyPartyCard extends StatelessWidget {
             // 파티원 목록 타이틀
             Row(
               children: [
-                const Icon(Icons.people, size: 18, color: AppColors.teal),
+                Icon(Icons.people, size: 18, color: AppColors.teal),
                 const SizedBox(width: 6),
                 const Text(
                   '현재 나의 파티원 목록',
@@ -503,7 +503,7 @@ class _MyPartyCard extends StatelessWidget {
                 const Spacer(),
                 Text(
                   '총 ${party.members.length}명 참여 중',
-                  style: const TextStyle(
+                  style: TextStyle(
                       fontSize: 12, color: AppColors.textSecondary),
                 ),
               ],
@@ -512,7 +512,7 @@ class _MyPartyCard extends StatelessWidget {
 
             // 3. 파티원 목록 및 상세 정보 타일들
             for (var i = 0; i < party.members.length; i++) ...[
-              if (i > 0) const Divider(height: 16, color: AppColors.border),
+              if (i > 0) Divider(height: 16, color: AppColors.border),
               _PartyMemberTile(
                 member: party.members[i],
                 isLeader: party.members[i].nickname == party.leader.nickname,
@@ -527,7 +527,7 @@ class _MyPartyCard extends StatelessWidget {
                 OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(
                     foregroundColor: AppColors.coral,
-                    side: const BorderSide(color: AppColors.coral),
+                    side: BorderSide(color: AppColors.coral),
                   ),
                   onPressed: s.leaveParty,
                   icon: const Icon(Icons.exit_to_app, size: 16),
@@ -597,11 +597,11 @@ class _PartyMemberTile extends StatelessWidget {
                     ),
                     if (isMe) ...[
                       const SizedBox(width: 6),
-                      const TagChip('나', color: AppColors.teal),
+                      TagChip('나', color: AppColors.teal),
                     ],
                     if (isLeader) ...[
                       const SizedBox(width: 6),
-                      const TagChip('방장', color: AppColors.gold),
+                      TagChip('방장', color: AppColors.gold),
                     ],
                   ],
                 ),
@@ -646,7 +646,7 @@ class _RequestCard extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  const Icon(Icons.person_add, color: AppColors.blue, size: 20),
+                  Icon(Icons.person_add, color: AppColors.blue, size: 20),
                   const SizedBox(width: 8),
                   Text(
                     '${p.nickname}님의 참가 요청',
@@ -733,7 +733,7 @@ class _CreatePartySheetState extends State<_CreatePartySheet> {
           children: [
             Row(
               children: [
-                const Icon(Icons.group_add, color: AppColors.teal),
+                Icon(Icons.group_add, color: AppColors.teal),
                 const SizedBox(width: 8),
                 const Text(
                   '파티 모집하기',
@@ -764,10 +764,10 @@ class _CreatePartySheetState extends State<_CreatePartySheet> {
                 children: [
                   Row(
                     children: [
-                      const Icon(Icons.people_alt,
+                      Icon(Icons.people_alt,
                           size: 18, color: AppColors.blue),
                       const SizedBox(width: 6),
-                      const Text(
+                      Text(
                         '1. 모집 인원수 (게임 모드)',
                         style: TextStyle(
                           fontWeight: FontWeight.w800,
@@ -822,9 +822,9 @@ class _CreatePartySheetState extends State<_CreatePartySheet> {
                 children: [
                   Row(
                     children: [
-                      const Icon(Icons.tag, size: 18, color: AppColors.purple),
+                      Icon(Icons.tag, size: 18, color: AppColors.purple),
                       const SizedBox(width: 6),
-                      const Text(
+                      Text(
                         '2. 플레이 스타일 해시태그 (최대 3개)',
                         style: TextStyle(
                           fontWeight: FontWeight.w800,
@@ -979,7 +979,7 @@ class _ModeChoiceTile extends StatelessWidget {
             const SizedBox(height: 4),
             Text(
               subtitle,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 11,
                 color: AppColors.textSecondary,
               ),
@@ -1025,7 +1025,7 @@ class _MatchBar extends StatelessWidget {
               style: TextStyle(fontWeight: FontWeight.w900, color: c, fontSize: 13)),
           const SizedBox(width: 6),
           Text(result.label,
-              style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+              style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
           const SizedBox(width: 10),
           Expanded(
             child: ClipRRect(
@@ -1106,7 +1106,7 @@ class _MatchSummary extends StatelessWidget {
                     child: Text(f.detail,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary)),
+                        style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary)),
                   ),
                 ],
               ),
@@ -1130,7 +1130,7 @@ class _PreferencesCard extends StatelessWidget {
       onTap: () => _openPreferences(context),
       child: Row(
         children: [
-          const Icon(Icons.tune, color: AppColors.purple),
+          Icon(Icons.tune, color: AppColors.purple),
           const SizedBox(width: 10),
           Expanded(
             child: prefs.isCustomized
@@ -1141,7 +1141,7 @@ class _PreferencesCard extends StatelessWidget {
                           style: const TextStyle(fontWeight: FontWeight.w800)),
                       const SizedBox(height: 6),
                       if (prefs.tags.isEmpty)
-                        const Text('선호 태그 없음',
+                        Text('선호 태그 없음',
                             style: TextStyle(fontSize: 12, color: AppColors.textSecondary))
                       else
                         Wrap(
@@ -1153,7 +1153,7 @@ class _PreferencesCard extends StatelessWidget {
                         ),
                     ],
                   )
-                : const Text(
+                : Text(
                     '선호 모드·태그·포지션을 저장하면\n내 전적과 비교해 잘 맞는 파티를 %로 알려드려요',
                     style: TextStyle(fontSize: 12.5, height: 1.45, color: AppColors.textSecondary),
                   ),
@@ -1215,7 +1215,7 @@ class _PreferencesSheetState extends State<_PreferencesSheet> {
           children: [
             Row(
               children: [
-                const Icon(Icons.tune, color: AppColors.purple),
+                Icon(Icons.tune, color: AppColors.purple),
                 const SizedBox(width: 8),
                 const Text('내 매칭 선호 설정',
                     style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
@@ -1226,7 +1226,7 @@ class _PreferencesSheetState extends State<_PreferencesSheet> {
                 ),
               ],
             ),
-            const Text('티어·딜량은 내 전적에서 자동으로 반영돼요.',
+            Text('티어·딜량은 내 전적에서 자동으로 반영돼요.',
                 style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
             const SizedBox(height: 16),
             const Text('선호 모드', style: TextStyle(fontWeight: FontWeight.w800)),

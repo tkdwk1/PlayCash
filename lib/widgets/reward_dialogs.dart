@@ -296,7 +296,7 @@ class _BoxRevealDialogState extends State<_BoxRevealDialog>
                       color: AppColors.gold.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(10),
                     ),
-                    child: const Row(
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(Icons.vpn_key_rounded, color: AppColors.gold, size: 18),
@@ -316,7 +316,7 @@ class _BoxRevealDialogState extends State<_BoxRevealDialog>
                   const SizedBox(height: 8),
                   Text(
                     '남은 보급상자 ${widget.remainingBoxes}개',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
                       color: AppColors.textSecondary,
                     ),
@@ -412,16 +412,16 @@ class _PopupAdDialogState extends State<_PopupAdDialog> {
   int _remain = Economy.popupAdCloseDelaySeconds;
   Timer? _t;
 
-  static const _samples = [
-    (
-      '게이밍 기어 특가전',
-      '마우스·키보드·헤드셋 최대 40% 할인',
-      Icons.headset_mic,
-      AppColors.purple,
-    ),
-    ('스팀 시즌 세일', '인기 FPS 타이틀 주말 한정 할인', Icons.sports_esports, AppColors.blue),
-    ('에너지 드링크 제로', '밤샘 스쿼드를 위한 무설탕 부스트', Icons.bolt, AppColors.teal),
-  ];
+  List<(String, String, IconData, Color)> get _samples => [
+        (
+          '게이밍 기어 특가전',
+          '마우스·키보드·헤드셋 최대 40% 할인',
+          Icons.headset_mic,
+          AppColors.purple,
+        ),
+        ('스팀 시즌 세일', '인기 FPS 타이틀 주말 한정 할인', Icons.sports_esports, AppColors.blue),
+        ('에너지 드링크 제로', '밤샘 스쿼드를 위한 무설탕 부스트', Icons.bolt, AppColors.teal),
+      ];
 
   late final _ad = _samples[DateTime.now().millisecond % _samples.length];
 
@@ -549,7 +549,7 @@ class _PopupAdDialogState extends State<_PopupAdDialog> {
             padding: const EdgeInsets.all(16),
             child: Row(
               children: [
-                const Expanded(
+                Expanded(
                   child: Text(
                     '[데모] 보급상자 개봉 시 확률 노출되는 팝업 광고',
                     style: TextStyle(
@@ -583,7 +583,7 @@ Future<void> _showAdOffer(BuildContext context) async {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Icon(
+            Icon(
               Icons.local_fire_department,
               color: AppColors.orange,
               size: 40,
@@ -595,7 +595,7 @@ Future<void> _showAdOffer(BuildContext context) async {
               style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
             ),
             const SizedBox(height: 6),
-            const Text(
+            Text(
               '원하실 때만 시청하세요. 건너뛰어도 불이익은 없어요.',
               textAlign: TextAlign.center,
               style: TextStyle(color: AppColors.textSecondary),
@@ -649,7 +649,7 @@ Future<bool> showExpandDailyPlaytimeDialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       title: Row(
         children: [
-          const Icon(Icons.more_time_rounded, color: AppColors.gold),
+          Icon(Icons.more_time_rounded, color: AppColors.gold),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -665,7 +665,7 @@ Future<bool> showExpandDailyPlaytimeDialog(
         fromCapReached
             ? '오늘 기본 플레이시간 보상 한도($baseCap분)에 도달했어요.\n영상 광고를 시청하면 오늘 한도가 $baseCap분 → $nextCap분으로 늘어나 추가 5분 보상을 바로 받을 수 있어요! (매일 오전 ${Economy.dailyResetHour}시 초기화)'
             : '영상 광고를 시청하면 오늘 보상을 받을 수 있는 누적 플레이시간 한도가 $baseCap분 → $nextCap분으로 늘어납니다.\n(하루 1회 · 매일 오전 ${Economy.dailyResetHour}시 초기화)',
-        style: const TextStyle(
+        style: TextStyle(
           color: AppColors.textSecondary,
           fontSize: 13,
           height: 1.45,
@@ -754,7 +754,7 @@ class _AdBonusRewardDialogState extends State<_AdBonusRewardDialog> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text(
+            Text(
               '보너스 광고 적립 완료',
               style: TextStyle(
                 color: AppColors.orange,
@@ -769,7 +769,7 @@ class _AdBonusRewardDialogState extends State<_AdBonusRewardDialog> {
                 shape: BoxShape.circle,
                 color: AppColors.orange.withValues(alpha: 0.16),
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.local_fire_department_rounded,
                 size: 48,
                 color: AppColors.orange,
@@ -778,14 +778,14 @@ class _AdBonusRewardDialogState extends State<_AdBonusRewardDialog> {
             const SizedBox(height: 16),
             Text(
               '+${fmtNum(_points)} P',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 36,
                 fontWeight: FontWeight.w900,
                 color: AppColors.gold,
               ),
             ),
             const SizedBox(height: 6),
-            const Text(
+            Text(
               '선택형 보너스 광고 포인트를 획득했어요!',
               textAlign: TextAlign.center,
               style: TextStyle(
@@ -973,14 +973,14 @@ class _RouletteDialogState extends State<_RouletteDialog>
   DailyAttendanceSpinResult? _attendanceResult;
   bool _spinning = false;
 
-  static const _colors = [
-    AppColors.blue,
-    AppColors.purple,
-    AppColors.teal,
-    AppColors.orange,
-    AppColors.coral,
-    AppColors.gold,
-  ];
+  List<Color> get _colors => [
+        AppColors.blue,
+        AppColors.purple,
+        AppColors.teal,
+        AppColors.orange,
+        AppColors.coral,
+        AppColors.gold,
+      ];
 
   List<int> get _rewards => widget.isSpecial
       ? Economy.specialRouletteRewards
@@ -1051,7 +1051,7 @@ class _RouletteDialogState extends State<_RouletteDialog>
             Text(
               sub,
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 11.5,
                 color: AppColors.textSecondary,
                 height: 1.4,
@@ -1089,7 +1089,7 @@ class _RouletteDialogState extends State<_RouletteDialog>
             if (_result != null) ...[
               Text(
                 '+${fmtNum(_rewards[_result!])} P 당첨!',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 24,
                   fontWeight: FontWeight.w900,
                   color: AppColors.gold,
@@ -1099,7 +1099,7 @@ class _RouletteDialogState extends State<_RouletteDialog>
                 const SizedBox(height: 6),
                 Text(
                   '연속 ${_attendanceResult!.streak}일 출석 달성!',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
                     color: AppColors.textSecondary,
                   ),
@@ -1115,7 +1115,7 @@ class _RouletteDialogState extends State<_RouletteDialog>
                       color: AppColors.gold.withValues(alpha: 0.16),
                       borderRadius: BorderRadius.circular(10),
                     ),
-                    child: const Row(
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(
@@ -1298,7 +1298,7 @@ class _SettlementViewState extends State<_SettlementView>
             Text(
               '${m.map} · ${m.mode} · #${m.rank}/${m.totalTeams} · ${m.kills}킬 · 딜량 ${m.damage}',
               textAlign: TextAlign.center,
-              style: const TextStyle(color: AppColors.textSecondary),
+              style: TextStyle(color: AppColors.textSecondary),
             ),
             const SizedBox(height: 24),
             AnimatedBuilder(
@@ -1309,13 +1309,13 @@ class _SettlementViewState extends State<_SettlementView>
                   children: [
                     Text(
                       '+${(widget.st.total * v).round()}분',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 56,
                         fontWeight: FontWeight.w900,
                         color: AppColors.teal,
                       ),
                     ),
-                    const Text(
+                    Text(
                       '오늘 플레이시간 적립',
                       style: TextStyle(color: AppColors.textSecondary),
                     ),
@@ -1346,11 +1346,11 @@ class _SettlementViewState extends State<_SettlementView>
                 padding: const EdgeInsets.only(top: 8),
                 child: Text(
                   '보상 제외: ${m.rejectReason}',
-                  style: const TextStyle(color: AppColors.coral, fontSize: 12),
+                  style: TextStyle(color: AppColors.coral, fontSize: 12),
                 ),
               ),
             if (widget.st.boosted)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.only(top: 8),
                 child: Text(
                   '파티원 정보가 매치 API와 일치해 부스터가 적용되었습니다.',
@@ -1392,7 +1392,7 @@ class _SettlementViewState extends State<_SettlementView>
               ),
               child: Text(
                 badge,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11,
                   color: AppColors.teal,
                   fontWeight: FontWeight.w800,

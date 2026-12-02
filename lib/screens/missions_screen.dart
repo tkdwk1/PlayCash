@@ -232,19 +232,19 @@ class _MissionSection extends StatelessWidget {
           title,
           trailing: Text(
             '완료 $done / ${missions.length}',
-            style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+            style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
           ),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
           child: Row(
             children: [
-              const Icon(Icons.refresh, size: 14, color: AppColors.orange),
+              Icon(Icons.refresh, size: 14, color: AppColors.orange),
               const SizedBox(width: 4),
               Expanded(
                 child: Text(
                   '$resetLabel 초기화 · ${ResetCycle.formatRemaining(remaining)} 남음',
-                  style: const TextStyle(fontSize: 12, color: AppColors.orange),
+                  style: TextStyle(fontSize: 12, color: AppColors.orange),
                 ),
               ),
             ],
@@ -392,7 +392,7 @@ class _GuideLine extends StatelessWidget {
           const SizedBox(width: 8),
           Expanded(
             child: Text(text,
-                style: const TextStyle(fontSize: 12.5, height: 1.45, color: AppColors.textSecondary)),
+                style: TextStyle(fontSize: 12.5, height: 1.45, color: AppColors.textSecondary)),
           ),
         ],
       ),
@@ -446,7 +446,7 @@ class MissionRow extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   mission.subtitle,
-                  style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
+                  style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
                 ),
                 const SizedBox(height: 6),
                 Row(
@@ -465,7 +465,7 @@ class MissionRow extends StatelessWidget {
                     const SizedBox(width: 8),
                     Text(
                       '${mission.progress}/${mission.target}',
-                      style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                      style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
                     ),
                   ],
                 ),

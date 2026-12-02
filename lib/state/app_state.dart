@@ -14,6 +14,7 @@ import '../repositories/repositories.dart';
 import '../services/analytics_service.dart';
 import '../services/box_reward_service.dart';
 import '../services/fcm_service.dart';
+import '../theme/app_theme.dart';
 import '../utils/party_match.dart';
 import '../utils/reset_cycle.dart';
 
@@ -424,6 +425,20 @@ class AppState extends ChangeNotifier {
     return PartyMatch.calculate(me: me, prefs: partyPreferences, party: party);
   }
 
+  // ── 앱 테마 설정 (기본: 화이트 모드, 설정에서 다크 모드 전환) ──
+  bool isDarkMode = false;
+
+  Future<void> setDarkMode(bool value) async {
+    if (isDarkMode == value) return;
+    isDarkMode = value;
+    AppColors.setDarkMode(value);
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_prefDarkMode, value);
+    } catch (_) {}
+  }
+
   // ── 스토어 ──
   final List<ExchangeOrder> orders = [];
 
@@ -431,6 +446,7 @@ class AppState extends ChangeNotifier {
   // 세션 복원 & 영구 보존 (SharedPreferences)
   // ════════════════════════════════════════
 
+  static const _prefDarkMode = 'playcash_dark_mode';
   static const _prefPhoneVerified = 'playcash_phone_verified';
   static const _prefUserName = 'playcash_user_name';
   static const _prefPhone = 'playcash_phone';
@@ -1031,6 +1047,8 @@ class AppState extends ChangeNotifier {
   Future<void> initSession() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      isDarkMode = prefs.getBool(_prefDarkMode) ?? false;
+      AppColors.setDarkMode(isDarkMode);
 
       // 1. Firebase Auth 로그인 세션 우선 확인 (모바일 앱 재실행 또는 기기 변경 대응)
       final currentUid = authRepository.firebaseUid;
@@ -1232,6 +1250,7 @@ class AppState extends ChangeNotifier {
   Future<void> _persistSession() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_prefDarkMode, isDarkMode);
       await prefs.setBool(_prefPhoneVerified, phoneVerified);
       if (userName != null) await prefs.setString(_prefUserName, userName!);
       if (phone != null) await prefs.setString(_prefPhone, phone!);
@@ -3160,6 +3179,7 @@ class AppState extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.clear();
+      await prefs.setBool(_prefDarkMode, isDarkMode);
     } catch (_) {}
 
     notifyListeners();
@@ -3236,6 +3256,7 @@ class AppState extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.clear();
+      await prefs.setBool(_prefDarkMode, isDarkMode);
     } catch (_) {}
 
     notifyListeners();

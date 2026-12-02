@@ -46,7 +46,7 @@ class _CatalogTab extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const AccentCard(
+        AccentCard(
           color: AppColors.gold,
           child: Text('고액권일수록 포인트 할인! 10,000원권 1%, 50,000원권 2% 할인',
               style: TextStyle(fontSize: 13)),
@@ -90,7 +90,7 @@ class _GiftCardTile extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(card.brand,
-                      style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                      style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
                   Text(fmtWon(card.faceValue),
                       style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
                   const SizedBox(height: 2),
@@ -98,7 +98,7 @@ class _GiftCardTile extends StatelessWidget {
                     children: [
                       if (card.discountRate > 0) ...[
                         Text('${fmtNum(card.faceValue)}P',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
                               color: AppColors.textSecondary,
                               decoration: TextDecoration.lineThrough,
@@ -106,7 +106,7 @@ class _GiftCardTile extends StatelessWidget {
                         const SizedBox(width: 6),
                       ],
                       Text('${fmtNum(card.pricePoints)}P',
-                          style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.teal)),
+                          style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.teal)),
                       if (card.discountRate > 0) ...[
                         const SizedBox(width: 6),
                         TagChip('${(card.discountRate * 100).round()}% 할인', color: AppColors.gold),
@@ -159,7 +159,7 @@ class _OrdersTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
     if (s.orders.isEmpty) {
-      return const Center(
+      return Center(
         child: Text('교환 내역이 없어요', style: TextStyle(color: AppColors.textSecondary)),
       );
     }
@@ -187,7 +187,7 @@ class _OrdersTab extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               Text('${fmtTime(o.at)} · ${fmtNum(o.card.pricePoints)}P 사용',
-                  style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                  style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
               if (issued) ...[
                 const SizedBox(height: 10),
                 Container(
@@ -218,7 +218,7 @@ class _OrdersTab extends StatelessWidget {
                 ),
               ] else ...[
                 const SizedBox(height: 10),
-                const LinearProgressIndicator(color: AppColors.orange),
+                LinearProgressIndicator(color: AppColors.orange),
               ],
             ],
           ),

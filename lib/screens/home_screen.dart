@@ -69,7 +69,7 @@ class HomeScreen extends StatelessWidget {
             '최근 적립 내역',
             trailing: Text(
               '${s.logs.length}건',
-              style: const TextStyle(
+              style: TextStyle(
                 color: AppColors.textSecondary,
                 fontSize: 12,
               ),
@@ -77,7 +77,7 @@ class HomeScreen extends StatelessWidget {
           ),
           ...s.logs.take(6).map((l) => _LogTile(log: l)),
           if (s.logs.isEmpty)
-            const Padding(
+            Padding(
               padding: EdgeInsets.all(20),
               child: Text(
                 '아직 내역이 없어요',
@@ -301,7 +301,7 @@ class _PlaytimeGaugeCardState extends State<_PlaytimeGaugeCard> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.play_circle_outline,
                           size: 13,
                           color: AppColors.gold,
@@ -309,7 +309,7 @@ class _PlaytimeGaugeCardState extends State<_PlaytimeGaugeCard> {
                         const SizedBox(width: 4),
                         Text(
                           '광고 +${Economy.dailyExtraPlayMinutesBonus}분',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w800,
                             color: AppColors.gold,
@@ -373,7 +373,7 @@ class _PlaytimeGaugeCardState extends State<_PlaytimeGaugeCard> {
                           ),
                           height: 6,
                           decoration: BoxDecoration(
-                            gradient: const LinearGradient(
+                            gradient: LinearGradient(
                               colors: [AppColors.teal, AppColors.gold],
                             ),
                             borderRadius: BorderRadius.circular(3),
@@ -560,7 +560,7 @@ class _PlaytimeExpandNode extends StatelessWidget {
                     width: 1.8,
                   ),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.play_circle_fill_rounded,
                   size: 24,
                   color: AppColors.purple,
@@ -569,7 +569,7 @@ class _PlaytimeExpandNode extends StatelessWidget {
               const SizedBox(height: 6),
               Text(
                 '+$bonusMinutes분',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w800,
                   color: AppColors.purple,
@@ -582,7 +582,7 @@ class _PlaytimeExpandNode extends StatelessWidget {
                   color: AppColors.purple.withValues(alpha: 0.18),
                   borderRadius: BorderRadius.circular(6),
                 ),
-                child: const Text(
+                child: Text(
                   '광고확장',
                   style: TextStyle(
                     fontSize: 9.5,
@@ -635,7 +635,7 @@ class _GameSessionCard extends StatelessWidget {
                 : playing
                     ? '생존 ${s.sessionMinutes}분 진행 중 · 종료 시 오늘 총 플레이시간에 합산됩니다.'
                     : '매치할 때마다 오늘 총 플레이시간에 누적되며,\n위 게이지에서 ${Economy.minutesPerBox}분마다 포인트를 바로 받아요!',
-            style: const TextStyle(
+            style: TextStyle(
               color: AppColors.textSecondary,
               fontSize: 13,
               height: 1.5,
@@ -762,7 +762,7 @@ class _CasualVerificationCardState extends State<_CasualVerificationCard> {
             verifying
                 ? '지금 PC 배그에서 [캐주얼 모드]를 5분 이상 생존해 주세요.\n매치가 끝나면 자동으로 본인 인증이 완료되고 모든 기능이 활성화됩니다.'
                 : '타인 닉네임 도용 방지를 위해 본인 확인이 필요합니다.\n[인증 시작]을 누르고 30분 이내에 PC 배그에서 캐주얼 모드를 5분 이상 플레이해 주세요.',
-            style: const TextStyle(fontSize: 12.5, height: 1.45, color: AppColors.textSecondary),
+            style: TextStyle(fontSize: 12.5, height: 1.45, color: AppColors.textSecondary),
           ),
           const SizedBox(height: 12),
           if (verifying) ...[
@@ -836,11 +836,11 @@ class _PulseDotState extends State<_PulseDot>
   @override
   Widget build(BuildContext context) {
     if (!widget.active) {
-      return const Icon(Icons.circle, size: 10, color: AppColors.textSecondary);
+      return Icon(Icons.circle, size: 10, color: AppColors.textSecondary);
     }
     return FadeTransition(
       opacity: Tween<double>(begin: 0.3, end: 1).animate(_c),
-      child: const Icon(Icons.circle, size: 10, color: AppColors.teal),
+      child: Icon(Icons.circle, size: 10, color: AppColors.teal),
     );
   }
 }
@@ -999,7 +999,7 @@ class _BoxOpenPopupState extends State<_BoxOpenPopup> {
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(24),
-        side: const BorderSide(color: AppColors.border, width: 1.2),
+        side: BorderSide(color: AppColors.border, width: 1.2),
       ),
       child: ConstrainedBox(
         constraints: BoxConstraints(
@@ -1031,7 +1031,7 @@ class _BoxOpenPopupState extends State<_BoxOpenPopup> {
                     child: IconButton(
                       tooltip: '닫기',
                       onPressed: () => Navigator.pop(context),
-                      icon: const Icon(
+                      icon: Icon(
                         Icons.close_rounded,
                         color: AppColors.textSecondary,
                       ),
@@ -1180,7 +1180,7 @@ class _BoxOpenPopupState extends State<_BoxOpenPopup> {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  const Expanded(
+                  Expanded(
                     child: Text(
                       '소멸 가까운 순 정렬',
                       textAlign: TextAlign.right,
@@ -1199,7 +1199,7 @@ class _BoxOpenPopupState extends State<_BoxOpenPopup> {
                 child: Text(
                   golden ? '보유한 비밀의 방 열쇠가 없어요' : '보유한 보급상자가 없어요',
                   textAlign: TextAlign.center,
-                  style: const TextStyle(color: AppColors.textSecondary),
+                  style: TextStyle(color: AppColors.textSecondary),
                 ),
               )
             else
@@ -1265,7 +1265,7 @@ class _BoxOpenPopupState extends State<_BoxOpenPopup> {
                                   const SizedBox(height: 2),
                                   Text(
                                     '소멸 시각 · ${fmtTime(exp)}',
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 12,
                                       color: AppColors.textSecondary,
                                     ),
@@ -1275,7 +1275,7 @@ class _BoxOpenPopupState extends State<_BoxOpenPopup> {
                             ),
                             if (soon) ...[
                               const SizedBox(width: 8),
-                              const TagChip('곧 소멸', color: AppColors.orange),
+                              TagChip('곧 소멸', color: AppColors.orange),
                             ],
                           ],
                         ),
@@ -1381,7 +1381,7 @@ class _BoxTile extends StatelessWidget {
               const SizedBox(height: 2),
               Text(
                 enabled ? hint : '보유 없음',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11,
                   color: AppColors.textSecondary,
                 ),
@@ -1447,12 +1447,12 @@ class _MissionShortcutCard extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             '오늘 받은 미션 상자 ${s.todayMissionBoxesEarned}개 (시간 보상 한도와 별도 지급)',
-            style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+            style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
           ),
           const SizedBox(height: 4),
           Text(
             '주간 미션 완료 ${s.weeklyMissions.where((m) => m.isCompleted).length} / ${s.weeklyMissions.length} · ${ResetCycle.weeklyLabel} 초기화',
-            style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+            style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
           ),
           const SizedBox(height: 12),
           SizedBox(
@@ -1496,7 +1496,7 @@ class _AttendanceCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(Icons.casino, color: AppColors.purple),
+              Icon(Icons.casino, color: AppColors.purple),
               const SizedBox(width: 8),
               Expanded(
                 child: Column(
@@ -1509,7 +1509,7 @@ class _AttendanceCard extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       '연속 ${s.attendanceStreak}일째 · 무료 ${s.attendedToday ? "완료" : "1회"} · 광고추가 ${s.dailyAdRouletteRemaining}/${Economy.dailyAdRouletteCap}회',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11.5,
                         color: AppColors.textSecondary,
                       ),
@@ -1578,7 +1578,7 @@ class _AttendanceCard extends StatelessWidget {
                       const SizedBox(height: 4),
                       Text(
                         '출석 시 ${(Economy.specialTicketDropRate * 100).round()}% 확률 티켓 · 최대 ${fmtNum(Economy.specialRouletteRewards.last)}P',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11,
                           color: AppColors.textSecondary,
                         ),
@@ -1638,7 +1638,7 @@ class _LogTile extends StatelessWidget {
       title: Text(log.title, style: const TextStyle(fontSize: 14)),
       subtitle: Text(
         timeAgo(log.at),
-        style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+        style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
       ),
       trailing: PointsText(log.points, signed: true),
     );

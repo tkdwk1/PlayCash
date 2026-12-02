@@ -1,31 +1,52 @@
 import 'package:flutter/material.dart';
 
-/// 로드맵 문서의 다크 네이비 톤을 그대로 가져온 팔레트
+/// PlayCash 컬러 팔레트 (기본: 화이트 모드 / 설정에서 다크 모드 전환)
 class AppColors {
   AppColors._();
 
-  static const bg = Color(0xFF12142B);
-  static const surface = Color(0xFF1C1F3D);
-  static const surfaceHigh = Color(0xFF262A4F);
-  static const border = Color(0xFF2E3360);
-  static const textPrimary = Color(0xFFF2F3FA);
-  static const textSecondary = Color(0xFF9BA0C4);
+  static bool _isDark = false;
+  static bool get isDark => _isDark;
 
-  static const coral = Color(0xFFF07A6E);
-  static const blue = Color(0xFF7A9BFF);
-  static const purple = Color(0xFFB184F0);
-  static const orange = Color(0xFFF0954A);
-  static const teal = Color(0xFF3CC9A5);
-  static const gold = Color(0xFFFFC94D);
+  static void setDarkMode(bool dark) {
+    _isDark = dark;
+  }
+
+  static Color get bg =>
+      _isDark ? const Color(0xFF12142B) : const Color(0xFFF5F6FA);
+  static Color get surface =>
+      _isDark ? const Color(0xFF1C1F3D) : const Color(0xFFFFFFFF);
+  static Color get surfaceHigh =>
+      _isDark ? const Color(0xFF262A4F) : const Color(0xFFEEF1F7);
+  static Color get border =>
+      _isDark ? const Color(0xFF2E3360) : const Color(0xFFE1E5F0);
+  static Color get textPrimary =>
+      _isDark ? const Color(0xFFF2F3FA) : const Color(0xFF15192E);
+  static Color get textSecondary =>
+      _isDark ? const Color(0xFF9BA0C4) : const Color(0xFF646C87);
+
+  static Color get coral =>
+      _isDark ? const Color(0xFFF07A6E) : const Color(0xFFE05246);
+  static Color get blue =>
+      _isDark ? const Color(0xFF7A9BFF) : const Color(0xFF3E63DD);
+  static Color get purple =>
+      _isDark ? const Color(0xFFB184F0) : const Color(0xFF7C4DFF);
+  static Color get orange =>
+      _isDark ? const Color(0xFFF0954A) : const Color(0xFFE67E22);
+  static Color get teal =>
+      _isDark ? const Color(0xFF3CC9A5) : const Color(0xFF0FA983);
+  static Color get gold =>
+      _isDark ? const Color(0xFFFFC94D) : const Color(0xFFD99100);
 }
 
-ThemeData buildTheme() {
+ThemeData buildTheme({bool dark = false}) {
+  AppColors.setDarkMode(dark);
+  final brightness = dark ? Brightness.dark : Brightness.light;
   final base = ThemeData(
     useMaterial3: true,
-    brightness: Brightness.dark,
+    brightness: brightness,
     colorScheme: ColorScheme.fromSeed(
       seedColor: AppColors.blue,
-      brightness: Brightness.dark,
+      brightness: brightness,
       surface: AppColors.surface,
       primary: AppColors.blue,
       secondary: AppColors.teal,
@@ -33,8 +54,9 @@ ThemeData buildTheme() {
   );
   return base.copyWith(
     scaffoldBackgroundColor: AppColors.bg,
-    appBarTheme: const AppBarTheme(
+    appBarTheme: AppBarTheme(
       backgroundColor: AppColors.bg,
+      foregroundColor: AppColors.textPrimary,
       elevation: 0,
       scrolledUnderElevation: 0,
       centerTitle: false,
@@ -46,18 +68,24 @@ ThemeData buildTheme() {
     ),
     cardTheme: CardThemeData(
       color: AppColors.surface,
-      elevation: 0,
+      elevation: dark ? 0 : 0.5,
+      shadowColor: dark ? Colors.transparent : Colors.black.withValues(alpha: 0.06),
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: AppColors.border),
+        side: BorderSide(color: AppColors.border),
       ),
     ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: AppColors.surface,
-      indicatorColor: AppColors.blue.withValues(alpha: 0.22),
+      surfaceTintColor: Colors.transparent,
+      indicatorColor: AppColors.blue.withValues(alpha: dark ? 0.22 : 0.14),
       labelTextStyle: WidgetStateProperty.all(
-        const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+        TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: AppColors.textPrimary,
+        ),
       ),
     ),
     filledButtonTheme: FilledButtonThemeData(
@@ -70,7 +98,7 @@ ThemeData buildTheme() {
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         minimumSize: const Size(0, 44),
-        side: const BorderSide(color: AppColors.border),
+        side: BorderSide(color: AppColors.border),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
     ),
@@ -83,8 +111,16 @@ ThemeData buildTheme() {
       ),
     ),
     chipTheme: base.chipTheme.copyWith(
-      side: const BorderSide(color: AppColors.border),
+      side: BorderSide(color: AppColors.border),
       backgroundColor: AppColors.surface,
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: AppColors.surface,
+      surfaceTintColor: Colors.transparent,
+    ),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: AppColors.surface,
+      surfaceTintColor: Colors.transparent,
     ),
     dividerColor: AppColors.border,
   );

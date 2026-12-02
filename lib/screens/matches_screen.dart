@@ -74,7 +74,7 @@ class _MatchesScreenState extends State<MatchesScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Text(
+                  Text(
                     'PUBG 공식 API는 영어 대·소문자를 정확히 구분합니다.\n인게임 닉네임을 입력하면 최근 매치 전적을 즉시 불러옵니다.',
                     style: TextStyle(color: AppColors.textSecondary, fontSize: 12.5, height: 1.4),
                   ),
@@ -240,7 +240,7 @@ class _MatchesScreenState extends State<MatchesScreen> {
                     Text(
                       'PUBG 공식 서버(${s.pubgPlatform.label})에서\n[${s.pubgNickname ?? ""}] 님의 최근 매치 전적을 불러오는 중입니다...',
                       textAlign: TextAlign.center,
-                      style: const TextStyle(color: AppColors.textSecondary, height: 1.5),
+                      style: TextStyle(color: AppColors.textSecondary, height: 1.5),
                     ),
                   ],
                 ),
@@ -250,14 +250,14 @@ class _MatchesScreenState extends State<MatchesScreen> {
                 padding: const EdgeInsets.symmetric(vertical: 36),
                 child: Column(
                   children: [
-                    const Icon(Icons.sports_esports, size: 48, color: AppColors.border),
+                    Icon(Icons.sports_esports, size: 48, color: AppColors.border),
                     const SizedBox(height: 12),
                     Text(
                       allMatches.isEmpty
                           ? '아직 감지된 매치가 없어요.\n상단 [전적 갱신]을 누르거나 홈에서 "게임 시작 감지"로 체험해보세요.'
                           : '선택한 필터에 해당하는 매치 기록이 없습니다.',
                       textAlign: TextAlign.center,
-                      style: const TextStyle(color: AppColors.textSecondary, height: 1.5),
+                      style: TextStyle(color: AppColors.textSecondary, height: 1.5),
                     ),
                     const SizedBox(height: 14),
                     if (allMatches.isEmpty)
@@ -374,7 +374,7 @@ class _OfficialTierBanner extends StatelessWidget {
                       const SizedBox(width: 6),
                       Text(
                         '${fmtNum(rp)} RP',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w800,
                           color: AppColors.textPrimary,
@@ -393,7 +393,7 @@ class _OfficialTierBanner extends StatelessWidget {
                             '최고 $bestTier',
                           'PUBG 공식 API',
                         ].join(' · '),
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11,
                     color: AppColors.textSecondary,
                   ),
@@ -512,7 +512,7 @@ class _PlayerTrackerDashboard extends StatelessWidget {
                       const SizedBox(height: 3),
                       Text(
                         '최근 $total전 · 치킨 $wins회 · TOP10 $top10s회',
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: AppColors.textSecondary,
                           fontSize: 12,
                         ),
@@ -523,7 +523,7 @@ class _PlayerTrackerDashboard extends StatelessWidget {
                 IconButton(
                   tooltip: '닉네임 변경',
                   onPressed: onEditNickname,
-                  icon: const Icon(Icons.edit_outlined, size: 18, color: AppColors.textSecondary),
+                  icon: Icon(Icons.edit_outlined, size: 18, color: AppColors.textSecondary),
                 ),
               ],
             ),
@@ -609,7 +609,7 @@ class _PlayerTrackerDashboard extends StatelessWidget {
                       StatColumn(label: '최근 20판 평균', value: avgRank),
                     ],
                   ),
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.symmetric(vertical: 8, horizontal: 12),
                     child: Divider(height: 1, color: AppColors.border),
                   ),
@@ -627,7 +627,7 @@ class _PlayerTrackerDashboard extends StatelessWidget {
             const SizedBox(height: 10),
             Row(
               children: [
-                const Icon(Icons.verified_user_outlined, size: 14, color: AppColors.teal),
+                Icon(Icons.verified_user_outlined, size: 14, color: AppColors.teal),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
@@ -748,7 +748,7 @@ class _MatchTile extends StatelessWidget {
                             color: AppColors.gold.withValues(alpha: 0.2),
                             borderRadius: BorderRadius.circular(4),
                           ),
-                          child: const Text(
+                          child: Text(
                             'CHICKEN',
                             style: TextStyle(
                               fontSize: 9,
@@ -765,7 +765,7 @@ class _MatchTile extends StatelessWidget {
                             color: AppColors.teal.withValues(alpha: 0.18),
                             borderRadius: BorderRadius.circular(4),
                           ),
-                          child: const Text(
+                          child: Text(
                             'TOP 10',
                             style: TextStyle(
                               fontSize: 9,
@@ -785,7 +785,7 @@ class _MatchTile extends StatelessWidget {
                       ),
                       Text(
                         '/${m.totalTeams}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11,
                           color: AppColors.textSecondary,
                         ),
@@ -804,7 +804,7 @@ class _MatchTile extends StatelessWidget {
                         '${m.map} · ${m.mode}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontWeight: FontWeight.w800,
                           fontSize: 14.5,
                           color: AppColors.textPrimary,
@@ -818,17 +818,17 @@ class _MatchTile extends StatelessWidget {
                         children: [
                           Text(
                             fmtTime(m.playedAt),
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 11.5,
                               color: AppColors.textSecondary,
                             ),
                           ),
                           if (m.partyVerified)
-                            const TagChip('파티 부스터', color: AppColors.teal),
+                            TagChip('파티 부스터', color: AppColors.teal),
                           if (m.isCasual)
-                            const TagChip('캐주얼', color: AppColors.purple),
+                            TagChip('캐주얼', color: AppColors.purple),
                           if (m.isArcadeOrEvent)
-                            const TagChip('아케이드/이벤트', color: AppColors.purple),
+                            TagChip('아케이드/이벤트', color: AppColors.purple),
                         ],
                       ),
                     ],
@@ -933,11 +933,11 @@ class _MatchTile extends StatelessWidget {
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(Icons.group_outlined, size: 13.5, color: AppColors.blue),
+                        Icon(Icons.group_outlined, size: 13.5, color: AppColors.blue),
                         const SizedBox(width: 4),
                         Text(
                           '팀원 (${m.teammates.length})',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w800,
                             color: AppColors.blue,
@@ -955,7 +955,7 @@ class _MatchTile extends StatelessWidget {
                         ),
                         child: Text(
                           '${t.name} · ${t.kills}킬',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
                             color: AppColors.textPrimary,
@@ -993,7 +993,7 @@ class _RewardStatusBadge extends StatelessWidget {
           borderRadius: BorderRadius.circular(10),
           border: Border.all(color: AppColors.border),
         ),
-        child: const Column(
+        child: Column(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             Row(
@@ -1029,7 +1029,7 @@ class _RewardStatusBadge extends StatelessWidget {
           borderRadius: BorderRadius.circular(10),
           border: Border.all(color: AppColors.teal.withValues(alpha: 0.45)),
         ),
-        child: const Column(
+        child: Column(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             Row(
@@ -1078,11 +1078,11 @@ class _RewardStatusBadge extends StatelessWidget {
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.timer_outlined, size: 15, color: AppColors.teal),
+                Icon(Icons.timer_outlined, size: 15, color: AppColors.teal),
                 const SizedBox(width: 4),
                 Text(
                   '+$addedMin분',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontWeight: FontWeight.w900,
                     fontSize: 14,
                     color: AppColors.teal,
@@ -1091,7 +1091,7 @@ class _RewardStatusBadge extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 2),
-            const Text(
+            Text(
               '플레이시간 적립',
               style: TextStyle(
                 fontSize: 10,
@@ -1114,7 +1114,7 @@ class _RewardStatusBadge extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          const Row(
+          Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(Icons.info_outline, size: 14, color: AppColors.coral),
@@ -1132,7 +1132,7 @@ class _RewardStatusBadge extends StatelessWidget {
           const SizedBox(height: 2),
           Text(
             match.rejectReason ?? '조건 미달',
-            style: const TextStyle(fontSize: 10, color: AppColors.coral),
+            style: TextStyle(fontSize: 10, color: AppColors.coral),
           ),
         ],
       ),
@@ -1223,7 +1223,7 @@ void _showMatchDetailSheet(
                             child: Column(
                               children: [
                                 if (m.rank == 1)
-                                  const Text(
+                                  Text(
                                     'CHICKEN',
                                     style: TextStyle(
                                       fontSize: 9.5,
@@ -1232,7 +1232,7 @@ void _showMatchDetailSheet(
                                     ),
                                   )
                                 else if (m.rank <= 10)
-                                  const Text(
+                                  Text(
                                     'TOP 10',
                                     style: TextStyle(
                                       fontSize: 9.5,
@@ -1251,7 +1251,7 @@ void _showMatchDetailSheet(
                                 ),
                                 Text(
                                   '/ ${m.totalTeams}팀',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 10.5,
                                     fontWeight: FontWeight.w700,
                                     color: AppColors.textSecondary,
@@ -1267,7 +1267,7 @@ void _showMatchDetailSheet(
                               children: [
                                 Text(
                                   '${m.map} · ${m.mode}',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 17,
                                     fontWeight: FontWeight.w900,
                                     color: AppColors.textPrimary,
@@ -1276,7 +1276,7 @@ void _showMatchDetailSheet(
                                 const SizedBox(height: 5),
                                 Row(
                                   children: [
-                                    const Icon(
+                                    Icon(
                                       Icons.schedule,
                                       size: 13,
                                       color: AppColors.textSecondary,
@@ -1284,7 +1284,7 @@ void _showMatchDetailSheet(
                                     const SizedBox(width: 4),
                                     Text(
                                       '플레이 시각: ${fmtTime(m.playedAt)}',
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 12,
                                         color: AppColors.textSecondary,
                                       ),
@@ -1303,11 +1303,11 @@ void _showMatchDetailSheet(
                                           : AppColors.blue,
                                     ),
                                     if (m.isCasual)
-                                      const TagChip('캐주얼', color: AppColors.purple),
+                                      TagChip('캐주얼', color: AppColors.purple),
                                     if (m.isArcadeOrEvent)
-                                      const TagChip('아케이드/이벤트', color: AppColors.purple),
+                                      TagChip('아케이드/이벤트', color: AppColors.purple),
                                     if (m.partyVerified)
-                                      const TagChip('파티 부스터', color: AppColors.teal),
+                                      TagChip('파티 부스터', color: AppColors.teal),
                                   ],
                                 ),
                               ],
@@ -1319,7 +1319,7 @@ void _showMatchDetailSheet(
                     const SizedBox(height: 18),
 
                     // 2. DAK.GG 스타일 상세 전투 기록 (2x2 대형 카드 + 3칸 보조 지표)
-                    const Row(
+                    Row(
                       children: [
                         Icon(Icons.analytics_outlined, size: 15, color: AppColors.blue),
                         SizedBox(width: 6),
@@ -1435,14 +1435,14 @@ void _showMatchDetailSheet(
                     // 3. 우리 팀 스쿼드 목록 (본인 + 팀원 전적)
                     Row(
                       children: [
-                        const Icon(Icons.groups_outlined, size: 16, color: AppColors.blue),
+                        Icon(Icons.groups_outlined, size: 16, color: AppColors.blue),
                         const SizedBox(width: 6),
                         Expanded(
                           child: Text(
                             m.teammates.isEmpty
                                 ? '함께 플레이한 팀원 (솔로 / 단독 플레이)'
                                 : '함께 플레이한 팀원 목록 (총 ${m.teammates.length + 1}명)',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w800,
                               color: AppColors.textSecondary,
@@ -1459,7 +1459,7 @@ void _showMatchDetailSheet(
                             ),
                             child: Text(
                               '팀 합계 $totalSquadKills킬 · ${fmtNum(totalSquadDamage)}딜',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.w800,
                                 color: AppColors.textPrimary,
@@ -1505,7 +1505,7 @@ void _showMatchDetailSheet(
                     const SizedBox(height: 18),
 
                     // 4. PlayCash 보상 판정 상세 영수증
-                    const Row(
+                    Row(
                       children: [
                         Icon(Icons.receipt_long_outlined, size: 15, color: AppColors.teal),
                         SizedBox(width: 6),
@@ -1548,7 +1548,7 @@ void _showMatchDetailSheet(
                             valueColor:
                                 m.isPreSignup ? AppColors.textSecondary : AppColors.teal,
                           ),
-                          const Padding(
+                          Padding(
                             padding: EdgeInsets.symmetric(vertical: 8),
                             child: Divider(height: 1, color: AppColors.border),
                           ),
@@ -1557,7 +1557,7 @@ void _showMatchDetailSheet(
                             value: '$min분 $sec초 생존',
                             valueColor: min >= 5 ? AppColors.textPrimary : AppColors.coral,
                           ),
-                          const Padding(
+                          Padding(
                             padding: EdgeInsets.symmetric(vertical: 8),
                             child: Divider(height: 1, color: AppColors.border),
                           ),
@@ -1582,7 +1582,7 @@ void _showMatchDetailSheet(
             // 하단 고정 확인 버튼
             Container(
               padding: const EdgeInsets.fromLTRB(18, 10, 18, 16),
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 color: AppColors.surface,
                 border: Border(top: BorderSide(color: AppColors.border)),
               ),
@@ -1627,7 +1627,7 @@ class _MatchKpiCell extends StatelessWidget {
       children: [
         Text(
           label,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 10.5,
             fontWeight: FontWeight.w700,
             color: AppColors.textSecondary,
@@ -1675,7 +1675,7 @@ class _MiniStatPill extends StatelessWidget {
         children: [
           Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 10.5,
               fontWeight: FontWeight.w600,
               color: AppColors.textSecondary,
@@ -1732,7 +1732,7 @@ class _DetailStatCard extends StatelessWidget {
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 10.5,
                     fontWeight: FontWeight.w800,
                     color: AppColors.textSecondary,
@@ -1758,7 +1758,7 @@ class _DetailStatCard extends StatelessWidget {
             subLabel,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w600,
               color: AppColors.textSecondary,
@@ -1848,7 +1848,7 @@ class _SquadMemberRow extends StatelessWidget {
                           color: AppColors.blue.withValues(alpha: 0.22),
                           borderRadius: BorderRadius.circular(4),
                         ),
-                        child: const Text(
+                        child: Text(
                           'ME',
                           style: TextStyle(
                             fontSize: 9.5,
@@ -1866,7 +1866,7 @@ class _SquadMemberRow extends StatelessWidget {
                           color: AppColors.gold.withValues(alpha: 0.22),
                           borderRadius: BorderRadius.circular(4),
                         ),
-                        child: const Text(
+                        child: Text(
                           '딜 1위',
                           style: TextStyle(
                             fontSize: 9.5,
@@ -1882,7 +1882,7 @@ class _SquadMemberRow extends StatelessWidget {
               const SizedBox(width: 8),
               Text(
                 '생존 $survivedMin분',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w600,
                   color: AppColors.textSecondary,
@@ -1925,7 +1925,7 @@ class _SquadMemberRow extends StatelessWidget {
                 const SizedBox(width: 4),
                 Text(
                   '($dmgSharePct%)',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
                     color: AppColors.textSecondary,
@@ -1968,7 +1968,7 @@ class _ReceiptRow extends StatelessWidget {
       children: [
         Text(
           label,
-          style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+          style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
         ),
         Text(
           value,

@@ -102,9 +102,9 @@ class _DemoOnboardingBar extends StatelessWidget {
       ),
       child: Row(
         children: [
-          const Icon(Icons.bolt_rounded, size: 16, color: AppColors.teal),
+          Icon(Icons.bolt_rounded, size: 16, color: AppColors.teal),
           const SizedBox(width: 4),
-          const Text(
+          Text(
             '데모 도구',
             style: TextStyle(
               fontSize: 12,
@@ -161,7 +161,7 @@ class _StepIndicator extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const labels = ['전화인증', '계정생성', '플랫폼', 'PUBG'];
-    const colors = [AppColors.coral, AppColors.teal, AppColors.blue, AppColors.orange];
+    final colors = [AppColors.coral, AppColors.teal, AppColors.blue, AppColors.orange];
     return Row(
       children: List.generate(4, (i) {
         final isCurrent = (i + 1 == current);
@@ -562,7 +562,7 @@ class _PhoneStepState extends State<_PhoneStep> {
               height: 68,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                gradient: const LinearGradient(
+                gradient: LinearGradient(
                   colors: [AppColors.blue, AppColors.purple],
                 ),
                 borderRadius: BorderRadius.circular(18),
@@ -575,7 +575,7 @@ class _PhoneStepState extends State<_PhoneStep> {
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900)),
           const SizedBox(height: 6),
-          const Text('아이디와 비밀번호로 로그인하면 서버 데이터가 복원됩니다.',
+          Text('아이디와 비밀번호로 로그인하면 서버 데이터가 복원됩니다.',
               textAlign: TextAlign.center,
               style: TextStyle(color: AppColors.textSecondary, fontSize: 13)),
           const SizedBox(height: 28),
@@ -620,13 +620,13 @@ class _PhoneStepState extends State<_PhoneStep> {
             children: [
               TextButton(
                 onPressed: () => _setAuthMode(0),
-                child: const Text('회원가입',
+                child: Text('회원가입',
                     style: TextStyle(color: AppColors.blue, fontWeight: FontWeight.w800, fontSize: 13.5)),
               ),
-              const Text('  |  ', style: TextStyle(color: AppColors.border)),
+              Text('  |  ', style: TextStyle(color: AppColors.border)),
               TextButton(
                 onPressed: () => _setAuthMode(2),
-                child: const Text('아이디 / 비밀번호 찾기',
+                child: Text('아이디 / 비밀번호 찾기',
                     style: TextStyle(color: AppColors.textSecondary, fontSize: 13.5)),
               ),
             ],
@@ -647,7 +647,7 @@ class _PhoneStepState extends State<_PhoneStep> {
             ],
           ),
           const SizedBox(height: 6),
-          const Text('1인 1계정 원칙에 따라 휴대폰 번호 본인인증을 먼저 진행합니다.',
+          Text('1인 1계정 원칙에 따라 휴대폰 번호 본인인증을 먼저 진행합니다.',
               style: TextStyle(color: AppColors.textSecondary, fontSize: 13)),
           const SizedBox(height: 20),
 
@@ -739,7 +739,7 @@ class _PhoneStepState extends State<_PhoneStep> {
           Center(
             child: TextButton(
               onPressed: () => _setAuthMode(1),
-              child: const Text('이미 계정이 있으신가요? 로그인',
+              child: Text('이미 계정이 있으신가요? 로그인',
                   style: TextStyle(color: AppColors.textSecondary, fontSize: 13)),
             ),
           ),
@@ -759,7 +759,7 @@ class _PhoneStepState extends State<_PhoneStep> {
             ],
           ),
           const SizedBox(height: 6),
-          const Text('가입 시 등록한 휴대폰 번호로 인증을 완료해야 계정을 확인하거나 비밀번호를 재설정할 수 있습니다.',
+          Text('가입 시 등록한 휴대폰 번호로 인증을 완료해야 계정을 확인하거나 비밀번호를 재설정할 수 있습니다.',
               style: TextStyle(color: AppColors.textSecondary, fontSize: 13)),
           const SizedBox(height: 20),
 
@@ -829,7 +829,7 @@ class _PhoneStepState extends State<_PhoneStep> {
                                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
                                       child: Text(
                                         '${(_findRemain ~/ 60).toString().padLeft(2, '0')}:${(_findRemain % 60).toString().padLeft(2, '0')}',
-                                        style: const TextStyle(color: AppColors.orange, fontWeight: FontWeight.bold),
+                                        style: TextStyle(color: AppColors.orange, fontWeight: FontWeight.bold),
                                       ),
                                     )
                                   : null,
@@ -859,11 +859,11 @@ class _PhoneStepState extends State<_PhoneStep> {
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.verified, color: AppColors.teal, size: 20),
+                        Icon(Icons.verified, color: AppColors.teal, size: 20),
                         const SizedBox(width: 8),
                         Text(
                           '인증된 번호: ${_findPhone.text.trim()}',
-                          style: const TextStyle(color: AppColors.teal, fontWeight: FontWeight.w700),
+                          style: TextStyle(color: AppColors.teal, fontWeight: FontWeight.w700),
                         ),
                       ],
                     ),
@@ -895,11 +895,11 @@ class _PhoneStepState extends State<_PhoneStep> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text('회원님의 아이디', style: TextStyle(color: AppColors.textSecondary, fontSize: 12)),
+                          Text('회원님의 아이디', style: TextStyle(color: AppColors.textSecondary, fontSize: 12)),
                           const SizedBox(height: 4),
                           Text(
                             _foundUsernameResult!,
-                            style: const TextStyle(color: AppColors.blue, fontSize: 20, fontWeight: FontWeight.w900),
+                            style: TextStyle(color: AppColors.blue, fontSize: 20, fontWeight: FontWeight.w900),
                           ),
                         ],
                       ),
@@ -917,7 +917,7 @@ class _PhoneStepState extends State<_PhoneStep> {
                   children: [
                     const Text('비밀번호 재설정', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
                     const SizedBox(height: 6),
-                    const Text('새로운 비밀번호를 입력하여 즉시 변경할 수 있습니다.',
+                    Text('새로운 비밀번호를 입력하여 즉시 변경할 수 있습니다.',
                         style: TextStyle(color: AppColors.textSecondary, fontSize: 12)),
                     const SizedBox(height: 12),
                     TextField(
@@ -957,13 +957,13 @@ class _PhoneStepState extends State<_PhoneStep> {
                 color: AppColors.orange,
                 child: Column(
                   children: [
-                    const Icon(Icons.info_outline, color: AppColors.orange, size: 36),
+                    Icon(Icons.info_outline, color: AppColors.orange, size: 36),
                     const SizedBox(height: 8),
                     const Text('가입된 계정이 없습니다', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 4),
                     Text('${_findPhone.text.trim()} 번호로 등록된 PlayCash 계정이 없습니다.',
                         textAlign: TextAlign.center,
-                        style: const TextStyle(color: AppColors.textSecondary, fontSize: 13)),
+                        style: TextStyle(color: AppColors.textSecondary, fontSize: 13)),
                     const SizedBox(height: 14),
                     FilledButton(
                       onPressed: () => _setAuthMode(0),
@@ -979,7 +979,7 @@ class _PhoneStepState extends State<_PhoneStep> {
           Center(
             child: TextButton(
               onPressed: () => _setAuthMode(1),
-              child: const Text('로그인으로 돌아가기',
+              child: Text('로그인으로 돌아가기',
                   style: TextStyle(color: AppColors.textSecondary, fontSize: 13)),
             ),
           ),
@@ -1134,7 +1134,7 @@ class _CreateAccountStepState extends State<_CreateAccountStep> {
         const Text('아이디 & 비밀번호 설정',
             style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900)),
         const SizedBox(height: 8),
-        const Text(
+        Text(
           'PlayCash에서 로그인할 때 사용할 고유 아이디와 비밀번호를 설정해주세요.\n모든 전적과 보상은 이 계정에 안전하게 서버 보관됩니다.',
           style: TextStyle(color: AppColors.textSecondary, height: 1.5, fontSize: 13),
         ),
@@ -1150,12 +1150,12 @@ class _CreateAccountStepState extends State<_CreateAccountStep> {
           ),
           child: Row(
             children: [
-              const Icon(Icons.verified_user_rounded, color: AppColors.teal, size: 20),
+              Icon(Icons.verified_user_rounded, color: AppColors.teal, size: 20),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   '${s.userName ?? '사용자'} (${s.phone ?? ''}) 본인 인증 완료',
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: AppColors.teal,
                     fontWeight: FontWeight.w700,
                     fontSize: 13,
@@ -1205,7 +1205,7 @@ class _CreateAccountStepState extends State<_CreateAccountStep> {
                 style: OutlinedButton.styleFrom(
                   foregroundColor: _isUsernameAvailable == true ? AppColors.teal : null,
                   side: _isUsernameAvailable == true
-                      ? const BorderSide(color: AppColors.teal, width: 1.5)
+                      ? BorderSide(color: AppColors.teal, width: 1.5)
                       : null,
                 ),
                 onPressed: _checkingAvailability ? null : _checkUsername,
@@ -1219,7 +1219,7 @@ class _CreateAccountStepState extends State<_CreateAccountStep> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           if (_isUsernameAvailable == true)
-                            const Icon(Icons.check, size: 16, color: AppColors.teal),
+                            Icon(Icons.check, size: 16, color: AppColors.teal),
                           Text(_isUsernameAvailable == true ? '사용가능' : '중복확인'),
                         ],
                       ),
@@ -1347,7 +1347,7 @@ class _PlatformAuthStepState extends State<_PlatformAuthStep> {
         const Text('배그 플랫폼 선택',
             style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900)),
         const SizedBox(height: 8),
-        const Text(
+        Text(
           '플레이하시는 배틀그라운드 플랫폼을 선택해 계정을 연결해주세요.\n전적 서버(Steam / Kakao)가 분리되어 있어 정확한 선택이 필요합니다.',
           style: TextStyle(color: AppColors.textSecondary, height: 1.5, fontSize: 13),
         ),
@@ -1412,7 +1412,7 @@ class _PlatformAuthStepState extends State<_PlatformAuthStep> {
                 ? '카카오 계정은 다음 단계에서 캐주얼 모드 매치로 소유권을 인증합니다'
                 : 'Steam OpenID 2.0 공식 보안 인증',
             textAlign: TextAlign.center,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12.5,
               color: AppColors.textSecondary,
               fontWeight: FontWeight.w600,
@@ -1448,13 +1448,13 @@ class _PlatformAuthStepState extends State<_PlatformAuthStep> {
               padding: const EdgeInsets.only(top: 6),
               child: TextButton(
                 onPressed: _cancel,
-                child: const Text('로그인 대기 취소',
+                child: Text('로그인 대기 취소',
                     style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
               ),
             )
           else ...[
             const SizedBox(height: 8),
-            const Text('버튼을 누르면 스팀 공식 로그인 화면으로 바로 이동합니다.',
+            Text('버튼을 누르면 스팀 공식 로그인 화면으로 바로 이동합니다.',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 11, color: AppColors.textSecondary)),
           ],
@@ -1489,7 +1489,7 @@ class _PlatformAuthStepState extends State<_PlatformAuthStep> {
             ),
           ),
           const SizedBox(height: 8),
-          const Text(
+          Text(
             '카카오 배그 서버(kakao) 전적 기준으로 보상이 적립됩니다.',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
@@ -1548,7 +1548,7 @@ class _PlatformOptionCard extends StatelessWidget {
             const SizedBox(height: 2),
             Text(
               subtitle,
-              style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+              style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
             ),
           ],
         ),
@@ -1605,7 +1605,7 @@ class _PubgStepState extends State<_PubgStep> {
         const Text('배틀그라운드 연결',
             style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900)),
         const SizedBox(height: 8),
-        const Text('PUBG 인게임 닉네임을 입력해주세요.',
+        Text('PUBG 인게임 닉네임을 입력해주세요.',
             style: TextStyle(color: AppColors.textSecondary)),
         const SizedBox(height: 20),
         AccentCard(
@@ -1623,7 +1623,7 @@ class _PubgStepState extends State<_PubgStep> {
                       s.steamAvatarUrl!,
                       width: 38,
                       height: 38,
-                      errorBuilder: (_, __, ___) => const Icon(Icons.check_circle, color: AppColors.teal),
+                      errorBuilder: (_, __, ___) => Icon(Icons.check_circle, color: AppColors.teal),
                     ),
                   ),
                 )
@@ -1653,7 +1653,7 @@ class _PubgStepState extends State<_PubgStep> {
                       s.pubgPlatform == PubgPlatform.kakao
                           ? 'Kakao 서버 · ${s.kakaoId}'
                           : 'SteamID ${s.steamId}',
-                      style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                      style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
                     ),
                   ],
                 ),

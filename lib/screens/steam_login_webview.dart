@@ -79,7 +79,7 @@ class _SteamLoginWebViewScreenState extends State<SteamLoginWebViewScreen> {
           icon: const Icon(Icons.close, color: Colors.white),
           onPressed: () => Navigator.of(context).pop(),
         ),
-        title: const Row(
+        title: Row(
           children: [
             Icon(Icons.shield_outlined, color: AppColors.blue, size: 20),
             SizedBox(width: 8),
@@ -96,8 +96,8 @@ class _SteamLoginWebViewScreenState extends State<SteamLoginWebViewScreen> {
           ),
         ],
         bottom: _isLoading
-            ? const PreferredSize(
-                preferredSize: Size.fromHeight(2),
+            ? PreferredSize(
+                preferredSize: const Size.fromHeight(2),
                 child: LinearProgressIndicator(
                   backgroundColor: Colors.transparent,
                   valueColor: AlwaysStoppedAnimation<Color>(AppColors.blue),

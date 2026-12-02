@@ -29,10 +29,10 @@ class ProfileScreen extends StatelessWidget {
               padding: const EdgeInsets.all(16),
               child: Row(
                 children: [
-                  const CircleAvatar(
+                  CircleAvatar(
                     radius: 28,
                     backgroundColor: AppColors.purple,
-                    child: Icon(Icons.person, color: Colors.white, size: 30),
+                    child: const Icon(Icons.person, color: Colors.white, size: 30),
                   ),
                   const SizedBox(width: 14),
                   Expanded(
@@ -42,13 +42,35 @@ class ProfileScreen extends StatelessWidget {
                         Text(s.userName ?? '',
                             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
                         Text(_maskPhone(s.phone ?? ''),
-                            style: const TextStyle(color: AppColors.textSecondary)),
+                            style: TextStyle(color: AppColors.textSecondary)),
                       ],
                     ),
                   ),
-                  const TagChip('본인인증 완료', color: AppColors.teal),
+                  TagChip('본인인증 완료', color: AppColors.teal),
                 ],
               ),
+            ),
+          ),
+          const SectionTitle('화면 설정'),
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: SwitchListTile(
+              secondary: Icon(
+                s.isDarkMode ? Icons.dark_mode_rounded : Icons.light_mode_rounded,
+                color: s.isDarkMode ? AppColors.purple : AppColors.orange,
+              ),
+              title: const Text(
+                '다크 모드',
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+              ),
+              subtitle: Text(
+                s.isDarkMode
+                    ? '어두운 다크 네이비 테마 사용 중'
+                    : '밝은 화이트 모드(기본) 사용 중',
+                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+              ),
+              value: s.isDarkMode,
+              onChanged: (v) => s.setDarkMode(v),
             ),
           ),
           const SectionTitle('연결된 계정 (배틀그라운드 집중)'),
@@ -105,7 +127,7 @@ class ProfileScreen extends StatelessWidget {
               ),
             ),
           ),
-          const Padding(
+          Padding(
             padding: EdgeInsets.fromLTRB(4, 6, 4, 0),
             child: Text('lib/config/economy.dart 에서 수정할 수 있어요.',
                 style: TextStyle(fontSize: 11, color: AppColors.textSecondary)),
@@ -116,45 +138,45 @@ class ProfileScreen extends StatelessWidget {
             child: Column(
               children: [
                 ListTile(
-                  leading: const Icon(Icons.description_outlined, color: AppColors.blue),
+                  leading: Icon(Icons.description_outlined, color: AppColors.blue),
                   title: const Text('서비스 이용약관', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
-                  subtitle: const Text('제정일자: 2026년 11월 30일 · 보상 적립 및 교환 정책', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
-                  trailing: const Icon(Icons.chevron_right, color: AppColors.textSecondary),
+                  subtitle: Text('제정일자: 2026년 11월 30일 · 보상 적립 및 교환 정책', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                  trailing: Icon(Icons.chevron_right, color: AppColors.textSecondary),
                   onTap: () => showLegalSheet(context, initialIsPrivacy: false),
                 ),
-                const Divider(height: 1, indent: 16, endIndent: 16, color: Colors.white10),
+                Divider(height: 1, indent: 16, endIndent: 16, color: AppColors.border),
                 ListTile(
-                  leading: const Icon(Icons.privacy_tip_outlined, color: AppColors.teal),
+                  leading: Icon(Icons.privacy_tip_outlined, color: AppColors.teal),
                   title: const Text('개인정보 처리방침', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
-                  subtitle: const Text('수집 항목, 보유 기간, 파기 절차 및 권리 안내', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
-                  trailing: const Icon(Icons.chevron_right, color: AppColors.textSecondary),
+                  subtitle: Text('수집 항목, 보유 기간, 파기 절차 및 권리 안내', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                  trailing: Icon(Icons.chevron_right, color: AppColors.textSecondary),
                   onTap: () => showLegalSheet(context, initialIsPrivacy: true),
                 ),
-                const Divider(height: 1, indent: 16, endIndent: 16, color: Colors.white10),
+                Divider(height: 1, indent: 16, endIndent: 16, color: AppColors.border),
                 Padding(
                   padding: const EdgeInsets.all(14),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(Icons.info_outline, size: 16, color: AppColors.textSecondary),
+                      Icon(Icons.info_outline, size: 16, color: AppColors.textSecondary),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           LegalContent.disclaimer,
-                          style: const TextStyle(fontSize: 11, height: 1.45, color: AppColors.textSecondary),
+                          style: TextStyle(fontSize: 11, height: 1.45, color: AppColors.textSecondary),
                         ),
                       ),
                     ],
                   ),
                 ),
-                const Divider(height: 1, color: Colors.white10),
+                Divider(height: 1, color: AppColors.border),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text('앱 버전', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
-                      Text(LegalContent.appVersion, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white70)),
+                      Text('앱 버전', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                      Text(LegalContent.appVersion, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
                     ],
                   ),
                 ),
@@ -167,17 +189,17 @@ class ProfileScreen extends StatelessWidget {
             child: Column(
               children: [
                 ListTile(
-                  leading: const Icon(Icons.logout, color: AppColors.textSecondary),
+                  leading: Icon(Icons.logout, color: AppColors.textSecondary),
                   title: const Text('로그아웃', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
-                  subtitle: const Text('현재 기기에서 세션을 종료하고 가입 화면으로 이동', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
-                  trailing: const Icon(Icons.chevron_right, color: AppColors.textSecondary),
+                  subtitle: Text('현재 기기에서 세션을 종료하고 가입 화면으로 이동', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                  trailing: Icon(Icons.chevron_right, color: AppColors.textSecondary),
                   onTap: () => _confirmLogout(context, s),
                 ),
-                const Divider(height: 1, indent: 16, endIndent: 16, color: Colors.white10),
+                Divider(height: 1, indent: 16, endIndent: 16, color: AppColors.border),
                 ListTile(
                   leading: const Icon(Icons.person_remove_outlined, color: Colors.redAccent),
                   title: const Text('회원 탈퇴', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: Colors.redAccent)),
-                  subtitle: const Text('계정 및 모든 적립 포인트·상자·전적 영구 삭제 (복구 불가)', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                  subtitle: Text('계정 및 모든 적립 포인트·상자·전적 영구 삭제 (복구 불가)', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
                   trailing: const Icon(Icons.chevron_right, color: Colors.redAccent),
                   onTap: () => _confirmDeleteAccount(context, s),
                 ),
@@ -222,7 +244,7 @@ class ProfileScreen extends StatelessWidget {
                   s.debugSimulateCasualMatchPass();
                   showSnack(context, '⚡ [데모] 캐주얼 5분 매치 감지 완료 -> 정식 인증 승격!');
                 },
-                icon: const Icon(Icons.flash_on, size: 16, color: AppColors.teal),
+                icon: Icon(Icons.flash_on, size: 16, color: AppColors.teal),
                 label: const Text('캐주얼 5분 매치 감지 완료'),
               ),
               OutlinedButton.icon(
@@ -230,7 +252,7 @@ class ProfileScreen extends StatelessWidget {
                   s.debugAddPlayMinutes(15);
                   showSnack(context, '⏱ [데모] 오늘 플레이시간 +15분이 누적되었어요.');
                 },
-                icon: const Icon(Icons.timer_outlined, size: 16, color: AppColors.teal),
+                icon: Icon(Icons.timer_outlined, size: 16, color: AppColors.teal),
                 label: const Text('플레이시간 +15분'),
               ),
               OutlinedButton(onPressed: () => s.debugAddBoxes(5), child: const Text('보급상자 +5')),
@@ -239,7 +261,7 @@ class ProfileScreen extends StatelessWidget {
                   s.debugAddGoldenBoxes(1);
                   showSnack(context, '🔑 [데모] 비밀의 방 열쇠 +1개가 지급되었어요.');
                 },
-                icon: const Icon(Icons.vpn_key_rounded, size: 16, color: AppColors.gold),
+                icon: Icon(Icons.vpn_key_rounded, size: 16, color: AppColors.gold),
                 label: const Text('비밀의 방 열쇠 +1'),
               ),
               OutlinedButton(onPressed: s.debugCompleteAllMissions, child: const Text('일일 미션 전체 달성')),
@@ -260,8 +282,8 @@ class ProfileScreen extends StatelessWidget {
                   backgroundColor: AppColors.teal.withValues(alpha: 0.2),
                 ),
                 onPressed: () => _checkFirebaseConnection(context),
-                icon: const Icon(Icons.cloud_done, size: 16, color: AppColors.teal),
-                label: const Text('🔥 Firebase 연동 확인',
+                icon: Icon(Icons.cloud_done, size: 16, color: AppColors.teal),
+                label: Text('🔥 Firebase 연동 확인',
                     style: TextStyle(
                         color: AppColors.teal, fontWeight: FontWeight.w700)),
               ),
@@ -277,12 +299,12 @@ class ProfileScreen extends StatelessWidget {
                       ),
                     );
                   },
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.admin_panel_settings,
                     size: 16,
                     color: AppColors.purple,
                   ),
-                  label: const Text(
+                  label: Text(
                     '운영자 어드민 (P1-13)',
                     style: TextStyle(
                       color: AppColors.purple,
@@ -378,7 +400,7 @@ class ProfileScreen extends StatelessWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('취소', style: TextStyle(color: AppColors.textSecondary)),
+            child: Text('취소', style: TextStyle(color: AppColors.textSecondary)),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
@@ -447,7 +469,7 @@ class ProfileScreen extends StatelessWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('취소', style: TextStyle(color: AppColors.textSecondary)),
+            child: Text('취소', style: TextStyle(color: AppColors.textSecondary)),
           ),
           FilledButton(
             style: FilledButton.styleFrom(
@@ -473,7 +495,7 @@ class ProfileScreen extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 5),
         child: Row(
           children: [
-            Text(k, style: const TextStyle(color: AppColors.textSecondary)),
+            Text(k, style: TextStyle(color: AppColors.textSecondary)),
             const SizedBox(width: 12),
             Expanded(
               child: Text(v,
@@ -509,7 +531,7 @@ class _LinkedTile extends StatelessWidget {
         leading: Icon(icon, color: color),
         title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
         subtitle: Text(subtitle,
-            style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+            style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
         trailing: TagChip(badgeText, color: badgeColor),
       ),
     );

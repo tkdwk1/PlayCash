@@ -10,6 +10,7 @@ import 'package:playcash/screens/matches_screen.dart';
 import 'package:playcash/screens/profile_screen.dart';
 import 'package:playcash/services/steam_service.dart';
 import 'package:playcash/state/app_state.dart';
+import 'package:playcash/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -459,5 +460,41 @@ void main() {
     // 비밀번호 재설정 완료 후 로그인 화면으로 자동 복귀 및 아이디 자동 채움 확인
     expect(find.text('PlayCash 로그인'), findsOneWidget);
     expect(find.text('demo_user'), findsOneWidget);
+  });
+
+  testWidgets('기본 화이트 모드로 시작하고 내 정보 설정에서 다크 모드로 전환·유지된다', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final state = AppState(authRepository: MockAuthRepository());
+    state.debugSkipOnboarding();
+
+    expect(state.isDarkMode, isFalse);
+    expect(AppColors.isDark, isFalse);
+
+    await tester.pumpWidget(PlayCashApp(state: state));
+    await tester.pumpAndSettle();
+
+    // 기본 테마가 밝은 화이트 모드인지 확인
+    final lightApp = tester.widget<MaterialApp>(find.byType(MaterialApp));
+    expect(lightApp.theme?.brightness, Brightness.light);
+
+    // 내 정보(프로필) 탭으로 이동해 다크 모드 스위치 확인 및 토글
+    await tester.tap(find.text('내 정보'));
+    await tester.pumpAndSettle();
+    expect(find.text('화면 설정'), findsOneWidget);
+    expect(find.text('다크 모드'), findsOneWidget);
+
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+
+    expect(state.isDarkMode, isTrue);
+    expect(AppColors.isDark, isTrue);
+    final darkApp = tester.widget<MaterialApp>(find.byType(MaterialApp));
+    expect(darkApp.theme?.brightness, Brightness.dark);
+
+    // 다시 화이트 모드로 원복
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    expect(state.isDarkMode, isFalse);
+    expect(AppColors.isDark, isFalse);
   });
 }

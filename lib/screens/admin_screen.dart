@@ -260,7 +260,7 @@ class _AdminScreenState extends State<AdminScreen> {
                 children: [
                   Row(
                     children: [
-                      const Icon(Icons.bar_chart, size: 17, color: AppColors.teal),
+                      Icon(Icons.bar_chart, size: 17, color: AppColors.teal),
                       const SizedBox(width: 6),
                       const Expanded(
                         child: Text(
@@ -288,7 +288,7 @@ class _AdminScreenState extends State<AdminScreen> {
                     ],
                   ),
                   if (_economy == null)
-                    const Text(
+                    Text(
                       '집계 데이터를 불러오는 중이거나 운영자 권한이 필요합니다.',
                       style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
                     )
@@ -357,13 +357,13 @@ class _AdminScreenState extends State<AdminScreen> {
                 children: [
                   Row(
                     children: [
-                      const Icon(Icons.warning_amber_rounded,
+                      Icon(Icons.warning_amber_rounded,
                           size: 17, color: AppColors.orange),
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text(
                           '어뷰징 의심 계정 (${_flaggedUsers.length}명)',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w800,
                             color: AppColors.orange,
@@ -386,7 +386,7 @@ class _AdminScreenState extends State<AdminScreen> {
                       ),
                       subtitle: Text(
                         f.abuseFlags.join(' · '),
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11,
                           color: AppColors.textSecondary,
                         ),
@@ -413,13 +413,13 @@ class _AdminScreenState extends State<AdminScreen> {
                 children: [
                   Row(
                     children: [
-                      const Icon(Icons.bug_report_outlined,
+                      Icon(Icons.bug_report_outlined,
                           size: 17, color: AppColors.coral),
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text(
                           '최근 오류 · 크래시 알림 (${_errorReports.length}건)',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w800,
                             color: AppColors.coral,
@@ -455,7 +455,7 @@ class _AdminScreenState extends State<AdminScreen> {
                                 ),
                                 Text(
                                   '${err.platform}${err.createdAt != null ? " · ${fmtTime(err.createdAt!)}" : ""}',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 10.5,
                                     color: AppColors.textSecondary,
                                   ),
@@ -485,7 +485,7 @@ class _AdminScreenState extends State<AdminScreen> {
                     style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
                   ),
                   const SizedBox(height: 4),
-                  const Text(
+                  Text(
                     'Firebase UID, PUBG 닉네임, 아이디 또는 전화번호로 조회할 수 있습니다.',
                     style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
                   ),
@@ -547,7 +547,7 @@ class _AdminScreenState extends State<AdminScreen> {
                   ),
                   if (_isPermissionError) ...[
                     const SizedBox(height: 6),
-                    const Text(
+                    Text(
                       'Firebase 콘솔 → Firestore → users/{본인UID} 문서에 role: "admin" 필드를 추가하면 즉시 활성화됩니다.',
                       style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
                     ),
@@ -581,7 +581,7 @@ class _AdminScreenState extends State<AdminScreen> {
                             const SizedBox(height: 2),
                             Text(
                               'UID: ${u.uid}',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 11.5,
                                 color: AppColors.textSecondary,
                               ),
@@ -609,7 +609,7 @@ class _AdminScreenState extends State<AdminScreen> {
                         color: u.ownershipVerified ? AppColors.teal : AppColors.orange,
                       ),
                       if (u.role == 'admin')
-                        const TagChip('ADMIN', color: AppColors.purple),
+                        TagChip('ADMIN', color: AppColors.purple),
                       if (u.isFlaggedAbuse)
                         TagChip('어뷰징 의심 (${u.abuseScore}점)', color: AppColors.orange),
                     ],
@@ -636,7 +636,7 @@ class _AdminScreenState extends State<AdminScreen> {
                       ),
                       child: Text(
                         '제재 사유: ${u.banReason}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
                           color: AppColors.coral,
@@ -731,7 +731,7 @@ class _AdminScreenState extends State<AdminScreen> {
                       style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
                     ),
                     const SizedBox(height: 4),
-                    const Text(
+                    Text(
                       '제재된 계정은 서버에서 상자 개봉, 미션 수령, 매치 보상이 차단됩니다.',
                       style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
                     ),
@@ -762,7 +762,7 @@ class _AdminScreenState extends State<AdminScreen> {
             // 5. 최근 원장 이력
             const SectionTitle('최근 원장 / 감사 이력 (최대 10건)'),
             if (_ledger.isEmpty)
-              const Card(
+              Card(
                 child: Padding(
                   padding: EdgeInsets.all(16),
                   child: Text(
@@ -777,7 +777,7 @@ class _AdminScreenState extends State<AdminScreen> {
                   children: [
                     for (var i = 0; i < _ledger.length; i++) ...[
                       if (i > 0)
-                        const Divider(height: 1, indent: 14, endIndent: 14, color: Colors.white10),
+                        Divider(height: 1, indent: 14, endIndent: 14, color: AppColors.border),
                       ListTile(
                         dense: true,
                         title: Text(
@@ -789,7 +789,7 @@ class _AdminScreenState extends State<AdminScreen> {
                         subtitle: Text(
                           '${_ledger[i].type} · 잔액 ${fmtNum(_ledger[i].balanceAfter)}P'
                           '${_ledger[i].createdAt != null ? " · ${fmtTime(_ledger[i].createdAt!)}" : ""}',
-                          style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                          style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
                         ),
                         trailing: Text(
                           _ledger[i].amount == 0

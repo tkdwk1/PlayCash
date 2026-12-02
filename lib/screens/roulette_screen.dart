@@ -36,14 +36,14 @@ class _RouletteScreenState extends State<RouletteScreen>
   bool _lastSpinWasAd = false;
   DailyAttendanceSpinResult? _attendanceResult;
 
-  static const _colors = [
-    AppColors.blue,
-    AppColors.purple,
-    AppColors.teal,
-    AppColors.orange,
-    AppColors.coral,
-    AppColors.gold,
-  ];
+  List<Color> get _colors => [
+        AppColors.blue,
+        AppColors.purple,
+        AppColors.teal,
+        AppColors.orange,
+        AppColors.coral,
+        AppColors.gold,
+      ];
 
   List<int> get _rewards => _isSpecial
       ? Economy.specialRouletteRewards
@@ -158,7 +158,7 @@ class _RouletteScreenState extends State<RouletteScreen>
                 ),
                 child: Text(
                   '${fmtNum(s.points)} P',
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: AppColors.gold,
                     fontWeight: FontWeight.w800,
                     fontSize: 13,
@@ -221,7 +221,7 @@ class _RouletteScreenState extends State<RouletteScreen>
                   _isSpecial
                       ? '연속 ${Economy.minStreakForSpecialTicket}일 이상 출석 시 ${(Economy.specialTicketDropRate * 100).round()}% 확률로 드롭되는 특별 티켓으로 돌릴 수 있어요.'
                       : '하루 1회 무료 출석 + 영상 광고 시청으로 하루 ${Economy.dailyAdRouletteCap}회 추가 회전! (매일 오전 ${Economy.dailyResetHour}시 초기화)',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
                     color: AppColors.textSecondary,
                     height: 1.4,
@@ -287,10 +287,10 @@ class _RouletteScreenState extends State<RouletteScreen>
                       ),
                     ),
                   ),
-                  const Icon(
+                  Icon(
                     Icons.arrow_drop_down,
                     size: 52,
-                    color: Colors.white,
+                    color: AppColors.textPrimary,
                   ),
                 ],
               ),
@@ -306,7 +306,7 @@ class _RouletteScreenState extends State<RouletteScreen>
                 children: [
                   Text(
                     '+${fmtNum(_rewards[_resultIndex!])} P 당첨!',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 24,
                       fontWeight: FontWeight.w900,
                       color: AppColors.gold,
@@ -319,7 +319,7 @@ class _RouletteScreenState extends State<RouletteScreen>
                         : (_lastSpinWasAd
                             ? '영상 광고 추가 룰렛 보상이 적립되었습니다.'
                             : '연속 ${_attendanceResult?.streak ?? s.attendanceStreak}일 출석 달성!'),
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12.5,
                       color: AppColors.textSecondary,
                     ),
@@ -335,7 +335,7 @@ class _RouletteScreenState extends State<RouletteScreen>
                         color: AppColors.gold.withValues(alpha: 0.16),
                         borderRadius: BorderRadius.circular(10),
                       ),
-                      child: const Row(
+                      child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(

@@ -62,7 +62,7 @@ class _LegalSheetBodyState extends State<_LegalSheetBody> {
                 width: 40,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: Colors.white24,
+                  color: AppColors.border,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -101,16 +101,16 @@ class _LegalSheetBodyState extends State<_LegalSheetBody> {
                       children: [
                         Text(
                           title,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 17,
                             fontWeight: FontWeight.w800,
-                            color: Colors.white,
+                            color: AppColors.textPrimary,
                           ),
                         ),
                         const SizedBox(height: 2),
                         Text(
                           updatedDate,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11,
                             color: AppColors.textSecondary,
                           ),
@@ -119,13 +119,13 @@ class _LegalSheetBodyState extends State<_LegalSheetBody> {
                     ),
                   ),
                   IconButton(
-                    icon: const Icon(Icons.close, color: AppColors.textSecondary),
+                    icon: Icon(Icons.close, color: AppColors.textSecondary),
                     onPressed: () => Navigator.pop(context),
                   ),
                 ],
               ),
             ),
-            const Divider(height: 1, color: Colors.white10),
+            Divider(height: 1, color: AppColors.border),
             // 본문 내용 (스크롤 가능)
             Expanded(
               child: Scrollbar(
@@ -136,16 +136,16 @@ class _LegalSheetBodyState extends State<_LegalSheetBody> {
                   child: Container(
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: AppColors.surfaceHigh.withValues(alpha: 0.5),
+                      color: AppColors.surfaceHigh.withValues(alpha: 0.65),
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: Colors.white10),
+                      border: Border.all(color: AppColors.border),
                     ),
                     child: SelectableText(
                       content,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
                         height: 1.6,
-                        color: Color(0xFFD6DBE5),
+                        color: AppColors.textPrimary,
                       ),
                     ),
                   ),
@@ -191,11 +191,11 @@ class _TabButton extends StatelessWidget {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: isSelected
-              ? AppColors.blue.withValues(alpha: 0.25)
+              ? AppColors.blue.withValues(alpha: 0.16)
               : Colors.transparent,
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
-            color: isSelected ? AppColors.blue : Colors.white12,
+            color: isSelected ? AppColors.blue : AppColors.border,
             width: isSelected ? 1.5 : 1,
           ),
         ),
@@ -204,7 +204,7 @@ class _TabButton extends StatelessWidget {
           style: TextStyle(
             fontSize: 13,
             fontWeight: isSelected ? FontWeight.w800 : FontWeight.w500,
-            color: isSelected ? Colors.white : AppColors.textSecondary,
+            color: isSelected ? AppColors.blue : AppColors.textSecondary,
           ),
         ),
       ),
