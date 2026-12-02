@@ -51,38 +51,21 @@ class DailyAttendanceSpinResult {
   final bool specialTicketDropped;
 }
 
-/// 매치 기록에서 상자(+n) 수동 수령 결과
-class MatchClaimResult {
-  const MatchClaimResult({
-    required this.grantedBoxes,
-    this.goldenAdOffered = false,
-    this.capReached = false,
-    this.canExpandCap = false,
-    this.expired = false,
-  });
-
-  final int grantedBoxes;
-  final bool goldenAdOffered;
-  final bool capReached;
-  final bool canExpandCap;
-  final bool expired;
-}
-
 /// 게임 종료 시 정산(몰아보기) 데이터
 class Settlement {
   const Settlement({
     required this.match,
-    required this.timeBoxes,
+    required this.addedPlayMinutes,
     required this.newlyCompletedMissions,
     required this.boosted,
   });
 
   final MatchRecord match;
-  final int timeBoxes;
+  final int addedPlayMinutes;
   final int newlyCompletedMissions;
   final bool boosted;
 
-  int get total => timeBoxes;
+  int get total => addedPlayMinutes;
 }
 
 /// 앱 전체 상태. 실제 서비스에서는 백엔드 API 호출로 대체됩니다.
@@ -290,32 +273,68 @@ class AppState extends ChangeNotifier {
   int popupAdsShown = 0;
   final List<RewardLog> logs = [];
 
-  /// 영상 광고 시청으로 확장된 오늘 매치 보상 상자 추가 한도 (0 또는 +5, 매일 오전 6시 KST 초기화)
-  int dailyExtraBoxCap = 0;
-  String dailyExtraBoxCapCycleKey = '';
+  /// 오늘 누적 플레이시간(분) — 매일 06:00 KST 초기화
+  int todayPlayMinutes = 0;
 
-  int get effectiveDailyExtraBoxCap {
+  /// 오늘 5분 단위 게이지에서 이미 수령한 스텝 번호 (1 = 5분, 2 = 10분, ...)
+  final Set<int> claimedPlaySteps = <int>{};
+
+  /// 오늘 플레이시간·수령 스텝이 속한 일일 주기 키
+  String todayPlayCycleKey = '';
+
+  /// 영상 광고 시청으로 확장된 오늘 플레이시간 보상 추가 한도(분) — 0 또는 +25분 (매일 06:00 KST 초기화)
+  int dailyExtraPlayMinutes = 0;
+  String dailyExtraPlayMinutesCycleKey = '';
+
+  int get effectiveDailyExtraPlayMinutes {
     final curKey = _cycleKey(_dailyStart);
-    return dailyExtraBoxCapCycleKey == curKey ? dailyExtraBoxCap : 0;
+    return dailyExtraPlayMinutesCycleKey == curKey ? dailyExtraPlayMinutes : 0;
   }
 
-  /// 현재 적용 중인 오늘 매치 보상 상자 최대 한도 (기본 한도 + 광고 확장 +5)
-  int get effectiveDailyBoxCap =>
-      Economy.runtimeDailyBoxCap + effectiveDailyExtraBoxCap;
+  /// 현재 적용 중인 일일 플레이시간 보상 최대 한도(분) (기본 100분 + 광고 확장 +25분)
+  int get effectiveDailyPlayMinutesCap =>
+      Economy.runtimeDailyPlayMinutesCap + effectiveDailyExtraPlayMinutes;
 
-  /// 오늘 아직 영상 광고로 매치 상자 한도(+5개)를 확장할 수 있는지 여부
-  bool get canExpandDailyBoxCap =>
-      effectiveDailyExtraBoxCap < Economy.dailyExtraBoxCapBonus;
+  /// 오늘 아직 영상 광고로 플레이시간 한도(+25분)를 확장할 수 있는지 여부
+  bool get canExpandDailyPlayMinutes =>
+      effectiveDailyExtraPlayMinutes < Economy.dailyExtraPlayMinutesBonus;
+
+  /// 오늘 누적 플레이시간 중 보상 한도 내에 해당하는 인정 시간(분)
+  int get cappedTodayPlayMinutes =>
+      min(todayPlayMinutes, effectiveDailyPlayMinutesCap);
+
+  /// 게이지 트랙에 표시할 총 5분 구간 수 (기본 20개 = 100분, 확장 시 25개 = 125분)
+  int get totalPlayRewardSteps =>
+      effectiveDailyPlayMinutesCap ~/ Economy.runtimeMinutesPerBox;
+
+  /// 현재까지 해금된 5분 보상 구간 수
+  int get unlockedPlayRewardSteps =>
+      cappedTodayPlayMinutes ~/ Economy.runtimeMinutesPerBox;
+
+  bool isPlayStepUnlocked(int step) =>
+      step >= 1 && step <= unlockedPlayRewardSteps;
+
+  bool isPlayStepClaimed(int step) => claimedPlaySteps.contains(step);
+
+  bool canClaimPlayStep(int step) =>
+      isPlayStepUnlocked(step) && !isPlayStepClaimed(step);
+
+  /// 지금 게이지에서 바로 수령할 수 있는 5분 보상 개수
+  int get claimablePlayRewardCount {
+    var count = 0;
+    for (var step = 1; step <= unlockedPlayRewardSteps; step++) {
+      if (!claimedPlaySteps.contains(step)) count++;
+    }
+    return count;
+  }
+
+  /// 보급상자 일일 한도 (데모 및 미션 상자 호환용)
+  int get effectiveDailyBoxCap => Economy.runtimeDailyBoxCap;
 
   int get remainingDailyBoxes =>
       max(0, effectiveDailyBoxCap - todayBoxesEarned);
 
-  /// 매치 기록에 수령 대기 중인 총 상자 개수
-  int get unclaimedMatchBoxesCount => matches
-      .where((m) => m.canClaimBoxes)
-      .fold(0, (acc, m) => acc + m.claimableBoxes);
-
-  /// 오늘 획득한 총 상자 수 (시간 보상 + 미션 보상 합계)
+  /// 오늘 획득한 총 상자 수 (미션 보급상자 등)
   int get totalBoxesEarnedToday => todayBoxesEarned + todayMissionBoxesEarned;
 
   // ── 일일 미션함 · 주간 미션함 ──
@@ -436,9 +455,12 @@ class AppState extends ChangeNotifier {
   static const _prefDailyAdRouletteUsed = 'playcash_daily_ad_roulette_used';
   static const _prefDailyAdRouletteCycleKey =
       'playcash_daily_ad_roulette_cycle_key';
-  static const _prefDailyExtraBoxCap = 'playcash_daily_extra_box_cap';
-  static const _prefDailyExtraBoxCapCycleKey =
-      'playcash_daily_extra_box_cap_cycle_key';
+  static const _prefTodayPlayMinutes = 'playcash_today_play_minutes';
+  static const _prefClaimedPlaySteps = 'playcash_claimed_play_steps';
+  static const _prefTodayPlayCycleKey = 'playcash_today_play_cycle_key';
+  static const _prefDailyExtraPlayMinutes = 'playcash_daily_extra_play_minutes';
+  static const _prefDailyExtraPlayMinutesCycleKey =
+      'playcash_daily_extra_play_minutes_cycle_key';
   static const _prefFirebaseUid = 'playcash_firebase_uid';
   static const _prefUsername = 'playcash_username';
   static const _prefLogs = 'playcash_reward_logs';
@@ -499,8 +521,11 @@ class AppState extends ChangeNotifier {
     rouletteTickets = 0;
     dailyAdRouletteUsed = 0;
     dailyAdRouletteCycleKey = '';
-    dailyExtraBoxCap = 0;
-    dailyExtraBoxCapCycleKey = '';
+    todayPlayMinutes = 0;
+    claimedPlaySteps.clear();
+    todayPlayCycleKey = '';
+    dailyExtraPlayMinutes = 0;
+    dailyExtraPlayMinutesCycleKey = '';
     lastAttendance = null;
     _normalBoxExpiries.clear();
     _goldenBoxExpiries.clear();
@@ -841,33 +866,73 @@ class AppState extends ChangeNotifier {
       dailyAdRouletteUsed = 0;
     }
 
-    // 오늘 매치 상자 수령 수 및 광고 한도 확장(+5개) 주기 복원
-    if (data['dailyBoxClaimCycleKey'] == curDailyKey) {
-      todayBoxesEarned = (data['dailyBoxesClaimed'] as num?)?.toInt() ?? 0;
-    } else if (data['dailyBoxClaimCycleKey'] != null) {
-      todayBoxesEarned = 0;
-    }
-
-    final serverExtraCapCycle = data['dailyExtraBoxCapCycleKey'] as String?;
-    if (serverExtraCapCycle == curDailyKey) {
-      dailyExtraBoxCapCycleKey = serverExtraCapCycle!;
-      dailyExtraBoxCap = (data['dailyExtraBoxCap'] as num?)?.toInt() ?? 0;
-    } else if (serverExtraCapCycle != null && serverExtraCapCycle.isNotEmpty) {
-      dailyExtraBoxCapCycleKey = curDailyKey;
-      dailyExtraBoxCap = 0;
+    // 오늘 누적 플레이시간 · 수령 스텝 · 광고 시간 한도 확장(+25분) 주기 복원
+    final serverPlayCycle = data['todayPlayCycleKey'] as String?;
+    if (serverPlayCycle == curDailyKey) {
+      todayPlayCycleKey = curDailyKey;
+      todayPlayMinutes = (data['todayPlayMinutes'] as num?)?.toInt() ?? 0;
+      claimedPlaySteps.clear();
+      final rawSteps = data['claimedPlaySteps'];
+      if (rawSteps is List) {
+        for (final item in rawSteps) {
+          final step = (item as num?)?.toInt();
+          if (step != null && step > 0) claimedPlaySteps.add(step);
+        }
+      }
+    } else if (serverPlayCycle != null && serverPlayCycle.isNotEmpty) {
+      todayPlayCycleKey = curDailyKey;
+      todayPlayMinutes = 0;
+      claimedPlaySteps.clear();
     } else if (isSameUid) {
-      final savedExtraCycle =
-          prefs.getString(_prefDailyExtraBoxCapCycleKey) ?? '';
-      if (savedExtraCycle == curDailyKey) {
-        dailyExtraBoxCapCycleKey = savedExtraCycle;
-        dailyExtraBoxCap = prefs.getInt(_prefDailyExtraBoxCap) ?? 0;
+      final savedPlayCycle = prefs.getString(_prefTodayPlayCycleKey) ?? '';
+      if (savedPlayCycle == curDailyKey) {
+        todayPlayCycleKey = savedPlayCycle;
+        todayPlayMinutes = prefs.getInt(_prefTodayPlayMinutes) ?? 0;
+        claimedPlaySteps.clear();
+        for (final s in prefs.getStringList(_prefClaimedPlaySteps) ?? const []) {
+          final step = int.tryParse(s);
+          if (step != null && step > 0) claimedPlaySteps.add(step);
+        }
       } else {
-        dailyExtraBoxCapCycleKey = curDailyKey;
-        dailyExtraBoxCap = 0;
+        todayPlayCycleKey = curDailyKey;
+        todayPlayMinutes = 0;
+        claimedPlaySteps.clear();
       }
     } else {
-      dailyExtraBoxCapCycleKey = curDailyKey;
-      dailyExtraBoxCap = 0;
+      todayPlayCycleKey = curDailyKey;
+      todayPlayMinutes = 0;
+      claimedPlaySteps.clear();
+    }
+
+    final serverExtraPlayCycle =
+        data['dailyExtraPlayMinutesCycleKey'] as String?;
+    final serverLegacyExtraCapCycle =
+        data['dailyExtraBoxCapCycleKey'] as String?;
+    if (serverExtraPlayCycle == curDailyKey) {
+      dailyExtraPlayMinutesCycleKey = curDailyKey;
+      dailyExtraPlayMinutes =
+          (data['dailyExtraPlayMinutes'] as num?)?.toInt() ?? 0;
+    } else if (serverLegacyExtraCapCycle == curDailyKey &&
+        ((data['dailyExtraBoxCap'] as num?)?.toInt() ?? 0) > 0) {
+      dailyExtraPlayMinutesCycleKey = curDailyKey;
+      dailyExtraPlayMinutes = Economy.dailyExtraPlayMinutesBonus;
+    } else if (serverExtraPlayCycle != null && serverExtraPlayCycle.isNotEmpty) {
+      dailyExtraPlayMinutesCycleKey = curDailyKey;
+      dailyExtraPlayMinutes = 0;
+    } else if (isSameUid) {
+      final savedExtraPlayCycle =
+          prefs.getString(_prefDailyExtraPlayMinutesCycleKey) ?? '';
+      if (savedExtraPlayCycle == curDailyKey) {
+        dailyExtraPlayMinutesCycleKey = savedExtraPlayCycle;
+        dailyExtraPlayMinutes =
+            prefs.getInt(_prefDailyExtraPlayMinutes) ?? 0;
+      } else {
+        dailyExtraPlayMinutesCycleKey = curDailyKey;
+        dailyExtraPlayMinutes = 0;
+      }
+    } else {
+      dailyExtraPlayMinutesCycleKey = curDailyKey;
+      dailyExtraPlayMinutes = 0;
     }
 
     // 로컬 미션 캐시 먼저 반영 (동일 주기/동일 계정인 경우)
@@ -1047,14 +1112,29 @@ class AppState extends ChangeNotifier {
           dailyAdRouletteCycleKey = curDailyKey;
           dailyAdRouletteUsed = 0;
         }
-        final savedExtraCapCycle =
-            prefs.getString(_prefDailyExtraBoxCapCycleKey) ?? '';
-        if (savedExtraCapCycle == curDailyKey) {
-          dailyExtraBoxCapCycleKey = savedExtraCapCycle;
-          dailyExtraBoxCap = prefs.getInt(_prefDailyExtraBoxCap) ?? 0;
+        final savedPlayCycle = prefs.getString(_prefTodayPlayCycleKey) ?? '';
+        if (savedPlayCycle == curDailyKey) {
+          todayPlayCycleKey = savedPlayCycle;
+          todayPlayMinutes = prefs.getInt(_prefTodayPlayMinutes) ?? 0;
+          claimedPlaySteps.clear();
+          for (final s in prefs.getStringList(_prefClaimedPlaySteps) ?? const []) {
+            final step = int.tryParse(s);
+            if (step != null && step > 0) claimedPlaySteps.add(step);
+          }
         } else {
-          dailyExtraBoxCapCycleKey = curDailyKey;
-          dailyExtraBoxCap = 0;
+          todayPlayCycleKey = curDailyKey;
+          todayPlayMinutes = 0;
+          claimedPlaySteps.clear();
+        }
+        final savedExtraPlayCycle =
+            prefs.getString(_prefDailyExtraPlayMinutesCycleKey) ?? '';
+        if (savedExtraPlayCycle == curDailyKey) {
+          dailyExtraPlayMinutesCycleKey = savedExtraPlayCycle;
+          dailyExtraPlayMinutes =
+              prefs.getInt(_prefDailyExtraPlayMinutes) ?? 0;
+        } else {
+          dailyExtraPlayMinutesCycleKey = curDailyKey;
+          dailyExtraPlayMinutes = 0;
         }
         final attMs = prefs.getInt(_prefLastAttendance);
         if (attMs != null) {
@@ -1188,12 +1268,22 @@ class AppState extends ChangeNotifier {
             ? _cycleKey(_dailyStart)
             : dailyAdRouletteCycleKey,
       );
-      await prefs.setInt(_prefDailyExtraBoxCap, effectiveDailyExtraBoxCap);
+      await prefs.setInt(_prefTodayPlayMinutes, todayPlayMinutes);
+      await prefs.setStringList(
+        _prefClaimedPlaySteps,
+        (claimedPlaySteps.toList()..sort()).map((e) => '$e').toList(),
+      );
       await prefs.setString(
-        _prefDailyExtraBoxCapCycleKey,
-        dailyExtraBoxCapCycleKey.isEmpty
+        _prefTodayPlayCycleKey,
+        todayPlayCycleKey.isEmpty ? _cycleKey(_dailyStart) : todayPlayCycleKey,
+      );
+      await prefs.setInt(
+          _prefDailyExtraPlayMinutes, effectiveDailyExtraPlayMinutes);
+      await prefs.setString(
+        _prefDailyExtraPlayMinutesCycleKey,
+        dailyExtraPlayMinutesCycleKey.isEmpty
             ? _cycleKey(_dailyStart)
-            : dailyExtraBoxCapCycleKey,
+            : dailyExtraPlayMinutesCycleKey,
       );
       if (lastAttendance != null) {
         await prefs.setInt(
@@ -1584,10 +1674,11 @@ class AppState extends ChangeNotifier {
 
           _recomputeMyStatsFromMatches();
 
-          final newlyBoxes = (res['newlyRewardedBoxes'] as num?)?.toInt() ?? 0;
+          final newlyMinutes = (res['newlyAddedPlayMinutes'] as num?)?.toInt() ?? 0;
           final promoted = res['verifiedPromoted'] == true;
-          if (newlyBoxes > 0) {
-            matchSyncNotice = '신규 매치 보상으로 상자 +$newlyBoxes개가 지급되었습니다!';
+          if (newlyMinutes > 0) {
+            matchSyncNotice =
+                '신규 매치 플레이시간 +$newlyMinutes분이 반영되었습니다! 홈 게이지에서 보상을 받으세요.';
           } else if (promoted) {
             matchSyncNotice = '캐주얼 5분 생존이 확인되어 본인 인증이 완료되었습니다! (+30P)';
           } else if (matches.isEmpty) {
@@ -1597,7 +1688,7 @@ class AppState extends ChangeNotifier {
           }
 
           final uid = authRepository.firebaseUid;
-          if (uid != null && (newlyBoxes > 0 || promoted)) {
+          if (uid != null && (newlyMinutes > 0 || promoted)) {
             unawaited(Future.wait([
               _fetchServerMissions(uid),
               _fetchServerLedgerLogs(uid),
@@ -1624,6 +1715,7 @@ class AppState extends ChangeNotifier {
   Future<void> _serverSyncQueue = Future.value();
   bool _didInitialInventorySync = false;
   bool _isOpeningBox = false;
+  bool _isClaimingPlaytime = false;
 
   /// 데모 동기화 및 서버 개봉/미션 수령 요청 순서를 보장하기 위한 직렬 큐
   Future<T> _runSerializedServerCall<T>(Future<T> Function() fn) {
@@ -1696,8 +1788,8 @@ class AppState extends ChangeNotifier {
           changed = true;
         }
 
-        // 2. 서버에서 시간 보상/미션/드롭 상자 지급 시 (개봉 트랜잭션 중 레이스 컨디션 방지)
-        if (!_isOpeningBox) {
+        // 2. 서버에서 시간 보상/미션/드롭 상자 지급 시 (개봉/플레이타임 수령 트랜잭션 중 레이스 컨디션 방지)
+        if (!_isOpeningBox && !_isClaimingPlaytime) {
           final serverNormalExpiries = data['normalBoxExpiries'];
           if (serverNormalExpiries is List) {
             final prevCount = normalBoxes;
@@ -1728,6 +1820,43 @@ class AppState extends ChangeNotifier {
             final addedGolden = serverGolden - goldenBoxes;
             _addBoxes(_goldenBoxExpiries, addedGolden);
             changed = true;
+          }
+        }
+
+        // 2-b. 서버에서 오늘 누적 플레이시간 · 수령 스텝 · 광고 시간 한도 확장(+25분) 동기화
+        if (!_isClaimingPlaytime) {
+          final curDailyKey = _cycleKey(_dailyStart);
+          if (data['todayPlayCycleKey'] == curDailyKey) {
+            if (todayPlayCycleKey != curDailyKey) {
+              todayPlayCycleKey = curDailyKey;
+              todayPlayMinutes = 0;
+              claimedPlaySteps.clear();
+              changed = true;
+            }
+            final serverPlayMin = (data['todayPlayMinutes'] as num?)?.toInt() ?? 0;
+            if (serverPlayMin > todayPlayMinutes) {
+              todayPlayMinutes = serverPlayMin;
+              changed = true;
+            }
+            final rawSteps = data['claimedPlaySteps'];
+            if (rawSteps is List) {
+              for (final item in rawSteps) {
+                final step = (item as num?)?.toInt();
+                if (step != null && step > 0 && claimedPlaySteps.add(step)) {
+                  changed = true;
+                }
+              }
+            }
+          }
+          if (data['dailyExtraPlayMinutesCycleKey'] == curDailyKey) {
+            final serverExtraMin =
+                (data['dailyExtraPlayMinutes'] as num?)?.toInt() ?? 0;
+            if (dailyExtraPlayMinutesCycleKey != curDailyKey ||
+                serverExtraMin > dailyExtraPlayMinutes) {
+              dailyExtraPlayMinutesCycleKey = curDailyKey;
+              dailyExtraPlayMinutes = serverExtraMin;
+              changed = true;
+            }
           }
         }
 
@@ -1958,8 +2087,11 @@ class AppState extends ChangeNotifier {
       _dailyClearCounted = false;
       dailyAdRouletteUsed = 0;
       dailyAdRouletteCycleKey = _cycleKey(dayStart);
-      dailyExtraBoxCap = 0;
-      dailyExtraBoxCapCycleKey = _cycleKey(dayStart);
+      todayPlayMinutes = 0;
+      claimedPlaySteps.clear();
+      todayPlayCycleKey = _cycleKey(dayStart);
+      dailyExtraPlayMinutes = 0;
+      dailyExtraPlayMinutesCycleKey = _cycleKey(dayStart);
       changed = true;
     }
     return changed;
@@ -2429,7 +2561,7 @@ class AppState extends ChangeNotifier {
   }
 
   // ════════════════════════════════════════
-  // 게임 세션 (생존 5분당 1개 시간 보상 + 일일 미션함 진행도 반영)
+  // 게임 세션 (오늘 누적 플레이시간 적립 & 5분 게이지 보상 + 미션 진행도)
   // ════════════════════════════════════════
 
   void startGame() {
@@ -2445,32 +2577,41 @@ class AppState extends ChangeNotifier {
 
   void _tickMinute() {
     sessionMinutes++;
-    // 파티 부스터 활성화 시 적립 속도 2배 (일일 상자 한도는 동일)
+    // 파티 부스터 활성화 시 적립 속도 2배
     _minuteCounter += boosterActive ? Economy.partyBoosterMultiplier : 1;
     while (_minuteCounter >= Economy.minutesPerBox) {
       _minuteCounter -= Economy.minutesPerBox;
-      if (queuedTimeBoxes < Economy.dailyBoxCap + Economy.dailyExtraBoxCapBonus) {
-        queuedTimeBoxes++;
-      }
+      queuedTimeBoxes++;
     }
     notifyListeners();
   }
 
-  /// 게임 종료 감지 → 매치 기록에 수령 대기 상자(+n) 등록 & 일일·주간 미션 진행도 업데이트
+  /// 게임 종료 감지 → 오늘 누적 플레이시간 반영 & 매치 기록 저장 & 일일·주간 미션 진행도 업데이트
   Settlement endGame() {
     _sessionTimer?.cancel();
     isPlaying = false;
     _applyResetsIfNeeded(); // 매치 종료 시점이 속한 일일·주간 주기에 반영
     final boosted = boosterActive;
     final validMatch = sessionMinutes >= Economy.minMatchMinutes;
-    final claimable = validMatch ? max(1, queuedTimeBoxes) : 0;
+    final multiplier = boosted ? Economy.runtimePartyBoosterMultiplier : 1;
+    final addedMinutes = validMatch ? sessionMinutes * multiplier : 0;
+
+    final curKey = _cycleKey(_dailyStart);
+    if (todayPlayCycleKey != curKey) {
+      todayPlayCycleKey = curKey;
+      todayPlayMinutes = 0;
+      claimedPlaySteps.clear();
+    }
+    if (validMatch && addedMinutes > 0) {
+      todayPlayMinutes += addedMinutes;
+    }
 
     final match = MockData.randomMatch(
       _rng,
       minutes: sessionMinutes,
       mode: joinedParty?.mode ?? '솔로',
       timeBoxesAwarded: 0,
-      claimableBoxes: claimable,
+      playMinutesGranted: addedMinutes,
       minMinutes: Economy.minMatchMinutes,
       partyVerified: boosted,
     );
@@ -2487,10 +2628,12 @@ class AppState extends ChangeNotifier {
 
     _persistSession();
     notifyListeners();
-    if ((validMatch || claimable > 0) && !boxRewardService.isMock) {
+    if (validMatch && !boxRewardService.isMock) {
       unawaited(_runSerializedServerCall(
         () => boxRewardService.syncDemoActionOnServer('sync_match_settlement', {
-          'count': claimable,
+          'addedPlayMinutes': addedMinutes,
+          'todayPlayMinutes': todayPlayMinutes,
+          'todayPlayCycleKey': todayPlayCycleKey,
           ..._missionSyncPayload(),
           'match': {
             'id': match.id,
@@ -2500,139 +2643,111 @@ class AppState extends ChangeNotifier {
             'kills': match.kills,
             'damage': match.damage,
             'minutes': match.survived.inMinutes,
-            'boxesAwarded': 0,
+            'playMinutesGranted': addedMinutes,
           },
         }),
       ));
     }
     return Settlement(
       match: match,
-      timeBoxes: claimable,
+      addedPlayMinutes: addedMinutes,
       newlyCompletedMissions: newlyDone,
       boosted: boosted,
     );
   }
 
-  /// 매치 기록에서 +n 버튼을 눌러 상자 수령 (5% 확률로 영상 광고 보고 황금상자 찬스 제공)
-  Future<MatchClaimResult> claimMatchBoxesAsync(
-    MatchRecord match, {
-    bool? debugForceGoldenOffer,
-  }) async {
-    if (_applyResetsIfNeeded()) {
-      notifyListeners();
+  /// 5분 단위 누적 플레이시간 게이지 노드 보상 즉시 수령 (로컬 즉시 반영)
+  BoxOpenResult claimPlaytimeStep(int step) {
+    _applyResetsIfNeeded();
+    assert(canClaimPlayStep(step));
+    final curKey = _cycleKey(_dailyStart);
+    if (todayPlayCycleKey != curKey) {
+      todayPlayCycleKey = curKey;
+      todayPlayMinutes = 0;
+      claimedPlaySteps.clear();
     }
-    if (!match.canClaimBoxes) {
-      return const MatchClaimResult(grantedBoxes: 0);
-    }
+    claimedPlaySteps.add(step);
+    openedCount++;
 
-    // 24시간 유효기간 만료 검사
-    final matchEnd = match.playedAt.add(match.survived);
-    if (_now().isAfter(matchEnd.add(Economy.boxLifetime).add(_openGrace))) {
-      return const MatchClaimResult(grantedBoxes: 0, expired: true);
-    }
+    final minPts = Economy.runtimeNormalBoxMin;
+    final maxPts = Economy.runtimeNormalBoxMax;
+    final raw = minPts + _rng.nextInt(max(1, maxPts - minPts + 1));
+    final pts = max(1, (raw * Economy.rewardRate).round());
+    final golden = _rng.nextDouble() < Economy.runtimeGoldenDropRate;
+    if (golden) _addBoxes(_goldenBoxExpiries, 1);
 
-    // 일일 상자 한도 검사
-    if (remainingDailyBoxes <= 0) {
-      return MatchClaimResult(
-        grantedBoxes: 0,
-        capReached: true,
-        canExpandCap: canExpandDailyBoxCap,
-      );
-    }
+    final popup = _rng.nextDouble() < Economy.runtimePopupAdChance;
+    if (popup) popupAdsShown++;
 
-    // 서버 연동 계정인 경우 서버 트랜잭션 우선 호출
-    final uid = authRepository.firebaseUid;
-    if (!boxRewardService.isMock && uid != null) {
-      final res = await _runSerializedServerCall(
-        () => boxRewardService.claimMatchRewardOnServer(match.id),
-      );
-      if (res != null) {
-        if (res['success'] == true) {
-          final granted = (res['boxesGranted'] as num?)?.toInt() ?? 0;
-          final goldenOffered = debugForceGoldenOffer ??
-              (res['goldenAdOffered'] == true);
-          final serverUsed = (res['usedToday'] as num?)?.toInt();
+    final conditionalOfferChance = (Economy.runtimeAdOfferChance /
+            max(0.01, 1.0 - Economy.runtimePopupAdChance))
+        .clamp(0.0, 1.0);
+    final offer = !popup && _rng.nextDouble() < conditionalOfferChance;
 
-          final idx = matches.indexWhere((m) => m.id == match.id);
-          if (idx >= 0) {
-            matches[idx] = matches[idx].copyClaimed(granted);
-          }
-          if (granted > 0) {
-            _addBoxes(_normalBoxExpiries, granted);
-            todayBoxesEarned = serverUsed ?? (todayBoxesEarned + granted);
-          }
-          _persistSession();
-          notifyListeners();
-          return MatchClaimResult(
-            grantedBoxes: granted,
-            goldenAdOffered: goldenOffered,
-          );
-        }
-        final code = res['code'] as String? ?? '';
-        if (code == 'DAILY_CAP_REACHED') {
-          final canExpand = res['canExpandCap'] == true;
-          return MatchClaimResult(
-            grantedBoxes: 0,
-            capReached: true,
-            canExpandCap: canExpand,
-          );
-        }
-        if (code == 'EXPIRED') {
-          return const MatchClaimResult(grantedBoxes: 0, expired: true);
-        }
-      }
-    }
-
-    // 로컬 / 데모 / 오프라인 수령 처리
-    final granted = _grantBoxes(match.claimableBoxes);
-    if (granted <= 0) {
-      return MatchClaimResult(
-        grantedBoxes: 0,
-        capReached: true,
-        canExpandCap: canExpandDailyBoxCap,
-      );
-    }
-    final idx = matches.indexWhere((m) => m.id == match.id);
-    if (idx >= 0) {
-      matches[idx] = matches[idx].copyClaimed(granted);
-    }
-    final goldenOffered = debugForceGoldenOffer ??
-        (_rng.nextDouble() < Economy.matchClaimGoldenOfferChance);
+    final minuteLabel = step * Economy.runtimeMinutesPerBox;
+    _log('플레이 $minuteLabel분 보상', pts, RewardSource.box);
     _persistSession();
     notifyListeners();
-    return MatchClaimResult(
-      grantedBoxes: granted,
-      goldenAdOffered: goldenOffered,
+
+    return BoxOpenResult(
+      points: pts,
+      goldenDropped: golden,
+      adOffered: offer,
+      popupAd: popup,
     );
   }
 
-  /// 영상 광고 시청 완료 후 오늘 매치 보상 상자 한도를 +5개 확장 (매일 06:00 KST 초기화)
-  Future<bool> expandDailyBoxCapWithAdAsync() async {
+  /// 5분 단위 누적 플레이시간 게이지 노드 수령 + 백그라운드 서버 원장 동기화
+  Future<BoxOpenResult?> claimPlaytimeStepAsync(int step) async {
     _applyResetsIfNeeded();
-    if (!canExpandDailyBoxCap) return false;
-    dailyExtraBoxCap = Economy.dailyExtraBoxCapBonus;
-    dailyExtraBoxCapCycleKey = _cycleKey(_dailyStart);
+    if (!canClaimPlayStep(step)) return null;
+
+    _isClaimingPlaytime = true;
+    final localRes = claimPlaytimeStep(step);
+    unawaited(AnalyticsService.logBoxOpened(
+      points: localRes.points,
+      popupAd: localRes.popupAd,
+      goldenDropped: localRes.goldenDropped,
+    ));
+
+    unawaited(_runSerializedServerCall(() async {
+      try {
+        if (!boxRewardService.isMock) {
+          await boxRewardService.syncDemoActionOnServer('sync_playtime_reward', {
+            'step': step,
+            'points': localRes.points,
+            'goldenDropped': localRes.goldenDropped,
+            'todayPlayMinutes': todayPlayMinutes,
+            'todayPlayCycleKey': todayPlayCycleKey,
+            'claimedPlaySteps': claimedPlaySteps.toList()..sort(),
+            ..._inventorySyncPayload(),
+          });
+        }
+      } catch (e) {
+        debugPrint('[AppState] background playtime claim sync error: $e');
+      } finally {
+        _isClaimingPlaytime = false;
+      }
+    }));
+
+    return localRes;
+  }
+
+  /// 영상 광고 시청 완료 후 오늘 플레이시간 보상 한도를 +25분 확장 (100분 → 125분, 매일 06:00 KST 초기화)
+  Future<bool> expandDailyPlayMinutesWithAdAsync() async {
+    _applyResetsIfNeeded();
+    if (!canExpandDailyPlayMinutes) return false;
+    dailyExtraPlayMinutes = Economy.dailyExtraPlayMinutesBonus;
+    dailyExtraPlayMinutesCycleKey = _cycleKey(_dailyStart);
     _persistSession();
     notifyListeners();
     if (!boxRewardService.isMock) {
       await _runSerializedServerCall(
-        () => boxRewardService.syncDemoActionOnServer('expand_daily_box_cap'),
+        () => boxRewardService
+            .syncDemoActionOnServer('expand_daily_playtime_cap'),
       );
     }
     return true;
-  }
-
-  /// 매치 상자 수령 시 5% 확률로 뜬 행운 찬스에서 영상 광고 시청 후 황금상자 +1개 지급
-  Future<void> claimMatchGoldenAdOfferAsync() async {
-    _applyResetsIfNeeded();
-    _addBoxes(_goldenBoxExpiries, 1);
-    _persistSession();
-    notifyListeners();
-    if (!boxRewardService.isMock) {
-      await _runSerializedServerCall(
-        () => boxRewardService.syncDemoActionOnServer('claim_match_golden_ad'),
-      );
-    }
   }
 
   /// 매치 결과를 일일·주간 미션에 반영. 새로 달성된 미션 수 반환
@@ -2811,6 +2926,30 @@ class AppState extends ChangeNotifier {
   // ════════════════════════════════════════
   // 데모용
   // ════════════════════════════════════════
+
+  /// 데모: 오늘 누적 플레이시간 추가 (로컬 + 서버 Firestore 동기화)
+  void debugAddPlayMinutes(int minutes) {
+    if (minutes <= 0) return;
+    _applyResetsIfNeeded();
+    final curKey = _cycleKey(_dailyStart);
+    if (todayPlayCycleKey != curKey) {
+      todayPlayCycleKey = curKey;
+      todayPlayMinutes = 0;
+      claimedPlaySteps.clear();
+    }
+    todayPlayMinutes += minutes;
+    _persistSession();
+    notifyListeners();
+    if (!boxRewardService.isMock) {
+      unawaited(_runSerializedServerCall(
+        () => boxRewardService.syncDemoActionOnServer('add_play_minutes', {
+          'minutes': minutes,
+          'todayPlayMinutes': todayPlayMinutes,
+          'todayPlayCycleKey': todayPlayCycleKey,
+        }),
+      ));
+    }
+  }
 
   void debugAddBoxes(int n) {
     final granted = _grantBoxes(n);
@@ -2995,6 +3134,7 @@ class AppState extends ChangeNotifier {
     _ledgerSub = null;
     _didInitialInventorySync = false;
     _isOpeningBox = false;
+    _isClaimingPlaytime = false;
     authRepository.signOut(); // Firebase Auth 세션 종료
     phoneVerified = false;
     username = null;
@@ -3038,6 +3178,7 @@ class AppState extends ChangeNotifier {
     _ledgerSub = null;
     _didInitialInventorySync = false;
     _isOpeningBox = false;
+    _isClaimingPlaytime = false;
 
     // 1. Firebase Auth 및 Firestore 데이터 영구 삭제 (서버 Admin SDK + 클라이언트 이중 삭제)
     try {
@@ -3079,8 +3220,11 @@ class AppState extends ChangeNotifier {
     rouletteTickets = 0;
     dailyAdRouletteUsed = 0;
     dailyAdRouletteCycleKey = '';
-    dailyExtraBoxCap = 0;
-    dailyExtraBoxCapCycleKey = '';
+    todayPlayMinutes = 0;
+    claimedPlaySteps.clear();
+    todayPlayCycleKey = '';
+    dailyExtraPlayMinutes = 0;
+    dailyExtraPlayMinutesCycleKey = '';
     lastAttendance = null;
     _normalBoxExpiries.clear();
     _goldenBoxExpiries.clear();

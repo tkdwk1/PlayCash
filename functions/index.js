@@ -853,7 +853,7 @@ async function syncUserMatchesCore({
     .filter(Boolean)
     .sort((a, b) => a.playedAtMs - b.playedAtMs);
 
-  let totalNewlyRewardedBoxes = 0;
+  let totalNewlyAddedPlayMinutes = 0;
   let anyVerifiedPromoted = false;
 
   for (const parsed of newParsedList) {
@@ -928,8 +928,7 @@ async function syncUserMatchesCore({
       const uData = userSnap.exists ? userSnap.data() : userData || {};
 
       let verifiedPromoted = false;
-      let boxesToGrant = 0;
-      let claimableBoxes = 0;
+      let playMinutesToAdd = 0;
 
       // 1. 캐주얼 모드 5분 인증 확인
       if (!uData.ownershipVerified && uData.casualVerificationStartedAt) {
@@ -940,50 +939,44 @@ async function syncUserMatchesCore({
         }
       }
 
-      // 2. 일반 상자 계산 (생존 5분당 1개, 일일 20개 한도 내)
+      // 2. 일일 누적 플레이시간 판정 (정상 매치 생존 시간 누적, 홈 게이지에서 5분 단위 즉시 포인트 수령)
       const isVerified = Boolean(uData.ownershipVerified) || verifiedPromoted;
-      let rewardStatus = "REWARDED";
+      let rewardStatus = "TIME_RECORDED";
       let rejectReason = null;
 
       const abuse = evaluateMatchAbuseSignals(parsed, Array.from(existingById.values()));
 
       if (uData.isBanned === true) {
         verifiedPromoted = false;
-        boxesToGrant = 0;
+        playMinutesToAdd = 0;
         rewardStatus = "BANNED";
         rejectReason = "제재된 계정";
       } else if (abuse.blockReward) {
         verifiedPromoted = false;
-        boxesToGrant = 0;
+        playMinutesToAdd = 0;
         rewardStatus = "ABUSE_FLAGGED";
         rejectReason = "비정상 플레이 감지 (보상 보류)";
       } else if (!isVerified) {
-        boxesToGrant = 0;
+        playMinutesToAdd = 0;
         rewardStatus = "UNVERIFIED";
         rejectReason = "본인 인증 전";
       } else if (parsed.isArcadeOrEvent) {
-        boxesToGrant = 0;
+        playMinutesToAdd = 0;
         rewardStatus = "EXCLUDED_MODE";
         rejectReason = "아케이드·이벤트 매치 보상 제외";
       } else if (parsed.isCasual) {
-        boxesToGrant = 0;
+        playMinutesToAdd = 0;
         rewardStatus = verifiedPromoted ? "VERIFIED_ONLY" : "EXCLUDED_MODE";
         rejectReason = verifiedPromoted
           ? "본인 인증 완료 (캐주얼 보상 제외)"
           : "캐주얼 모드 보상 제외";
       } else if (parsed.timeSurvivedMin < 5) {
-        boxesToGrant = 0;
+        playMinutesToAdd = 0;
         rewardStatus = "UNDER_5MIN";
         rejectReason = "5분 미만 생존";
-      } else if (matchEndMs + BOX_LIFETIME_MS <= Date.now() - BOX_OPEN_GRACE_MS) {
-        boxesToGrant = 0;
-        rewardStatus = "EXPIRED";
-        rejectReason = "24시간 유효기간 만료";
       } else {
-        // 매치 감지 시 자동 지급하지 않고, [매치 기록] 화면에서 유저가 직접 +n을 눌러 수령하도록 CLAIMABLE로 기록
-        claimableBoxes = Math.max(1, Math.floor(parsed.timeSurvivedMin / 5));
-        boxesToGrant = 0;
-        rewardStatus = "CLAIMABLE";
+        playMinutesToAdd = parsed.timeSurvivedMin;
+        rewardStatus = "TIME_RECORDED";
         rejectReason = null;
       }
 
@@ -1001,20 +994,16 @@ async function syncUserMatchesCore({
         userUpdates.verifiedAt = admin.firestore.FieldValue.serverTimestamp();
         userUpdates.currentPoints = admin.firestore.FieldValue.increment(30);
       }
-      if (boxesToGrant > 0) {
-        const nowMs = Date.now();
-        const expMs = matchEndMs + BOX_LIFETIME_MS;
-        userUpdates.currentBoxes = admin.firestore.FieldValue.increment(boxesToGrant);
-        if (dailyKey === currentDailyKey) {
-          userUpdates["dailyStats.boxesFromSurvival"] =
-            admin.firestore.FieldValue.increment(boxesToGrant);
+      const isTodayMatch = dailyKey === currentDailyKey;
+      const playMinutesForToday = isTodayMatch ? playMinutesToAdd : 0;
+      if (playMinutesForToday > 0) {
+        const sameCycle = uData.todayPlayCycleKey === currentDailyKey;
+        const prevMinutes = sameCycle ? Number(uData.todayPlayMinutes || 0) : 0;
+        userUpdates.todayPlayCycleKey = currentDailyKey;
+        userUpdates.todayPlayMinutes = prevMinutes + playMinutesForToday;
+        if (!sameCycle) {
+          userUpdates.claimedPlaySteps = [];
         }
-        userUpdates.normalBoxExpiries = appendBoxExpiries(
-          uData.normalBoxExpiries,
-          boxesToGrant,
-          expMs,
-          nowMs
-        );
       }
       t.set(userRef, userUpdates, { merge: true });
 
@@ -1027,17 +1016,6 @@ async function syncUserMatchesCore({
           amount: 30,
           balanceAfter: (uData.currentPoints || 0) + 30,
           description: "배그 계정 본인인증 완료 축하 보너스 (+30P)",
-          createdAt: admin.firestore.FieldValue.serverTimestamp(),
-        });
-      }
-      if (boxesToGrant > 0) {
-        const boxLedgerRef = userRef.collection("ledger").doc();
-        t.set(boxLedgerRef, {
-          id: boxLedgerRef.id,
-          uid,
-          type: "MATCH_REWARD",
-          rewardBoxes: boxesToGrant,
-          description: `[매치 보상] ${parsed.mapName} ${parsed.timeSurvivedMin}분 생존 (+${boxesToGrant}상자)`,
           createdAt: admin.firestore.FieldValue.serverTimestamp(),
         });
       }
@@ -1162,8 +1140,9 @@ async function syncUserMatchesCore({
         isPreSignup: false,
         rewardStatus,
         rejectReason,
-        boxesGranted: boxesToGrant,
-        claimableBoxes,
+        boxesGranted: 0,
+        claimableBoxes: 0,
+        playMinutesGranted: playMinutesToAdd,
         verifiedPromoted,
         matchCreatedAt: parsed.createdAtIso,
         playedAt: admin.firestore.Timestamp.fromMillis(parsed.playedAtMs),
@@ -1173,8 +1152,7 @@ async function syncUserMatchesCore({
 
       return {
         verifiedPromoted,
-        boxesToGrant,
-        claimableBoxes,
+        playMinutesAdded: playMinutesForToday,
         fcmToken: uData.fcmToken || null,
         matchDocData: {
           ...matchDocData,
@@ -1184,7 +1162,7 @@ async function syncUserMatchesCore({
     });
 
     if (txResult) {
-      totalNewlyRewardedBoxes += txResult.claimableBoxes || 0;
+      totalNewlyAddedPlayMinutes += txResult.playMinutesAdded || 0;
       if (txResult.verifiedPromoted) anyVerifiedPromoted = true;
       existingById.set(parsed.matchId, txResult.matchDocData);
 
@@ -1203,14 +1181,14 @@ async function syncUserMatchesCore({
             data: { type: "VERIFIED_PROMOTED", matchId: parsed.matchId },
           });
         }
-        if (txResult.claimableBoxes > 0) {
+        if (txResult.playMinutesAdded > 0) {
           await sendPushSafe(userRef, txResult.fcmToken, {
-            title: "매치 보상 상자 도착!",
-            body: `${parsed.timeSurvivedMin}분 생존! [매치 기록]에서 상자 +${txResult.claimableBoxes}개를 수령하세요.`,
+            title: `플레이시간 +${txResult.playMinutesAdded}분 적립!`,
+            body: "홈 화면 게이지에서 5분 단위 포인트를 바로 받으세요.",
             data: {
-              type: "MATCH_CLAIMABLE",
+              type: "MATCH_PLAYTIME_ADDED",
               matchId: parsed.matchId,
-              boxes: String(txResult.claimableBoxes),
+              minutes: String(txResult.playMinutesAdded),
             },
           });
         }
@@ -1239,7 +1217,8 @@ async function syncUserMatchesCore({
 
   return {
     syncedCount: newParsedList.length,
-    newlyRewardedBoxes: totalNewlyRewardedBoxes,
+    newlyRewardedBoxes: 0,
+    newlyAddedPlayMinutes: totalNewlyAddedPlayMinutes,
     verifiedPromoted: anyVerifiedPromoted,
     matches: allMatches,
   };
@@ -1570,7 +1549,8 @@ exports.syncPlayerMatches = onCall(
       pubgName: pubgPlayer.attributes?.name || reqName,
       pubgPlatform: resolvedShard,
       syncedCount: syncRes.syncedCount,
-      newlyRewardedBoxes: syncRes.newlyRewardedBoxes,
+      newlyRewardedBoxes: syncRes.newlyRewardedBoxes || 0,
+      newlyAddedPlayMinutes: syncRes.newlyAddedPlayMinutes || 0,
       verifiedPromoted: syncRes.verifiedPromoted,
       stats: summaryStats,
       matches: mList.map((m) => ({
@@ -1582,6 +1562,7 @@ exports.syncPlayerMatches = onCall(
         gameMode: m.gameMode,
         matchType: m.matchType,
         isCasual: m.isCasual,
+        isArcadeOrEvent: Boolean(m.isArcadeOrEvent),
         winPlace: m.winPlace,
         totalTeams: m.totalTeams,
         kills: m.kills,
@@ -1599,7 +1580,8 @@ exports.syncPlayerMatches = onCall(
         isPreSignup: m.isPreSignup,
         rewardStatus: m.rewardStatus,
         rejectReason: m.rejectReason,
-        boxesGranted: m.boxesGranted,
+        boxesGranted: m.boxesGranted || 0,
+        playMinutesGranted: m.playMinutesGranted || 0,
         verifiedPromoted: m.verifiedPromoted,
         playedAt: m.playedAtIso,
         pubgPlatform: m.pubgPlatform,
@@ -2397,10 +2379,23 @@ exports.syncDemoState = onCall(
       }
 
       if (action === "sync_match_settlement") {
-        const claimable = Math.max(0, Math.min(20, Number(count) || 0));
-        t.update(userRef, {
+        const addedPlayMin = Math.max(
+          0,
+          Math.min(180, Number(request.data?.addedPlayMinutes) || 0)
+        );
+        const todayKey = getDailyPeriodKey(new Date());
+        const sameCycle = uData.todayPlayCycleKey === todayKey;
+        const prevPlayMin = sameCycle ? Number(uData.todayPlayMinutes || 0) : 0;
+        const nextPlayMin = prevPlayMin + addedPlayMin;
+        const userUpdates = {
+          todayPlayCycleKey: todayKey,
+          todayPlayMinutes: nextPlayMin,
           updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-        });
+        };
+        if (!sameCycle) {
+          userUpdates.claimedPlaySteps = [];
+        }
+        t.update(userRef, userUpdates);
         applyMissionSyncWrites();
 
         if (match && typeof match === "object" && match.id) {
@@ -2416,40 +2411,163 @@ exports.syncDemoState = onCall(
             timeSurvivedMin: Number(match.minutes) || 0,
             timeSurvivedSec: (Number(match.minutes) || 0) * 60,
             boxesGranted: 0,
-            claimableBoxes: claimable,
-            rewardStatus: claimable > 0 ? "CLAIMABLE" : "UNDER_5MIN",
+            claimableBoxes: 0,
+            playMinutesGranted: addedPlayMin,
+            rewardStatus: addedPlayMin > 0 ? "TIME_RECORDED" : "UNDER_5MIN",
             playedAt: admin.firestore.FieldValue.serverTimestamp(),
             processedAt: admin.firestore.FieldValue.serverTimestamp(),
           });
         }
-        logger.info(`🎮 [데모 매치 기록 동기화] UID ${uid} 수령 대기 상자 +${claimable}개`);
-        return { success: true, claimableBoxes: claimable };
+        logger.info(`🎮 [데모 매치 기록 동기화] UID ${uid} 플레이시간 +${addedPlayMin}분 (오늘 ${nextPlayMin}분)`);
+        return {
+          success: true,
+          addedPlayMinutes: addedPlayMin,
+          todayPlayMinutes: nextPlayMin,
+        };
       }
 
-      if (action === "expand_daily_box_cap") {
+      if (action === "sync_playtime_reward") {
+        const step = Math.floor(Number(request.data?.step) || 0);
+        if (step < 1 || step > 25) {
+          throw new HttpsError("invalid-argument", "유효하지 않은 보상 구간입니다.");
+        }
+        const todayKey = getDailyPeriodKey(new Date());
+        const extraPlayMin =
+          uData.dailyExtraPlayMinutesCycleKey === todayKey
+            ? Number(uData.dailyExtraPlayMinutes || 0)
+            : uData.dailyExtraBoxCapCycleKey === todayKey &&
+                Number(uData.dailyExtraBoxCap || 0) > 0
+              ? 25
+              : 0;
+        const maxSteps = Math.floor((100 + extraPlayMin) / 5);
+        if (step > maxSteps) {
+          throw new HttpsError(
+            "failed-precondition",
+            "오늘 플레이시간 보상 한도를 초과했습니다."
+          );
+        }
+
+        const sameCycle = uData.todayPlayCycleKey === todayKey;
+        const serverPlayMin = sameCycle
+          ? Number(uData.todayPlayMinutes || 0)
+          : 0;
+        const clientPlayMin = Number(request.data?.todayPlayMinutes || 0);
+        const resolvedPlayMin = Math.max(serverPlayMin, clientPlayMin);
+        const prevClaimed =
+          sameCycle && Array.isArray(uData.claimedPlaySteps)
+            ? uData.claimedPlaySteps.map(Number).filter((n) => n > 0)
+            : [];
+
+        if (prevClaimed.includes(step)) {
+          return {
+            success: true,
+            alreadyClaimed: true,
+            points: 0,
+            currentPoints: uData.currentPoints || 0,
+          };
+        }
+
+        const pts = Math.max(1, Math.min(10, Number(points) || 1));
+        const hasGolden = Boolean(goldenDropped);
+        const newPoints = (uData.currentPoints || 0) + pts;
+        const newGolden = (uData.currentGoldenBoxes || 0) + (hasGolden ? 1 : 0);
+        const nextClaimed = Array.from(new Set([...prevClaimed, step])).sort(
+          (a, b) => a - b
+        );
+        const invMeta = buildInventoryMetaUpdates();
+        if (hasGolden && !invMeta.goldenBoxExpiries) {
+          invMeta.goldenBoxExpiries = appendBoxExpiries(
+            uData.goldenBoxExpiries,
+            1,
+            Date.now() + BOX_LIFETIME_MS,
+            Date.now()
+          );
+        }
+
+        t.update(userRef, {
+          currentPoints: newPoints,
+          currentGoldenBoxes: newGolden,
+          todayPlayCycleKey: todayKey,
+          todayPlayMinutes: resolvedPlayMin,
+          claimedPlaySteps: nextClaimed,
+          ...invMeta,
+          openedCount: admin.firestore.FieldValue.increment(1),
+          lastBoxOpenedAt: admin.firestore.FieldValue.serverTimestamp(),
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+
+        const ledgerRef = userRef.collection("ledger").doc();
+        t.set(ledgerRef, {
+          id: ledgerRef.id,
+          uid,
+          type: "PLAYTIME_REWARD",
+          amount: pts,
+          balanceAfter: newPoints,
+          goldenDropped: hasGolden,
+          description: `플레이 ${step * 5}분 보상 (+${pts}P${hasGolden ? ", 비밀의 방 열쇠 획득!" : ""})`,
+          createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+
+        logger.info(
+          `⏱ [플레이시간 보상] UID ${uid} step=${step}(${step * 5}분) → +${pts}P (열쇠=${hasGolden})`
+        );
+        return {
+          success: true,
+          alreadyClaimed: false,
+          points: pts,
+          goldenDropped: hasGolden,
+          newPoints,
+          newGoldenBoxes: newGolden,
+          claimedPlaySteps: nextClaimed,
+        };
+      }
+
+      if (action === "add_play_minutes") {
+        const mins = Math.max(1, Math.min(300, Number(request.data?.minutes) || 15));
+        const todayKey = getDailyPeriodKey(new Date());
+        const sameCycle = uData.todayPlayCycleKey === todayKey;
+        const prevPlayMin = sameCycle ? Number(uData.todayPlayMinutes || 0) : 0;
+        const nextPlayMin = prevPlayMin + mins;
+        const userUpdates = {
+          todayPlayCycleKey: todayKey,
+          todayPlayMinutes: nextPlayMin,
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        };
+        if (!sameCycle) {
+          userUpdates.claimedPlaySteps = [];
+        }
+        t.update(userRef, userUpdates);
+        logger.info(`🧪 [데모 플레이시간 추가] UID ${uid} +${mins}분 (오늘 ${nextPlayMin}분)`);
+        return { success: true, todayPlayMinutes: nextPlayMin };
+      }
+
+      if (
+        action === "expand_daily_playtime_cap" ||
+        action === "expand_daily_box_cap"
+      ) {
         const todayKey = getDailyPeriodKey(new Date());
         const currentExtra =
-          uData.dailyExtraBoxCapCycleKey === todayKey
-            ? Number(uData.dailyExtraBoxCap || 0)
+          uData.dailyExtraPlayMinutesCycleKey === todayKey
+            ? Number(uData.dailyExtraPlayMinutes || 0)
             : 0;
-        if (currentExtra >= 5) {
+        if (currentExtra >= 25) {
           return {
             success: true,
             alreadyExpanded: true,
-            dailyExtraBoxCap: currentExtra,
+            dailyExtraPlayMinutes: currentExtra,
             cycleKey: todayKey,
           };
         }
         t.update(userRef, {
-          dailyExtraBoxCap: 5,
-          dailyExtraBoxCapCycleKey: todayKey,
+          dailyExtraPlayMinutes: 25,
+          dailyExtraPlayMinutesCycleKey: todayKey,
           updatedAt: admin.firestore.FieldValue.serverTimestamp(),
         });
-        logger.info(`📺 [일일 매치 상자 한도 확장] UID ${uid} → +5개 (주기: ${todayKey})`);
+        logger.info(`📺 [일일 플레이시간 한도 확장] UID ${uid} → +25분 (주기: ${todayKey})`);
         return {
           success: true,
           alreadyExpanded: false,
-          dailyExtraBoxCap: 5,
+          dailyExtraPlayMinutes: 25,
           cycleKey: todayKey,
         };
       }
@@ -2778,6 +2896,12 @@ exports.syncDemoState = onCall(
         boxesOpened: 1,
         pointsAwarded: txResult?.points || 0,
       }).catch(() => {});
+    } else if (action === "sync_playtime_reward" && !txResult?.alreadyClaimed) {
+      recordDailyEconomyMetric({
+        uid,
+        boxesOpened: 1,
+        pointsAwarded: txResult?.points || 0,
+      }).catch(() => {});
     } else if (action === "sync_golden_box_opened") {
       recordDailyEconomyMetric({
         uid,
@@ -2791,7 +2915,11 @@ exports.syncDemoState = onCall(
         pointsAwarded: txResult?.pointsAwarded || 0,
         rewardedAdsCompleted: txResult?.isAdSpin ? 1 : 0,
       }).catch(() => {});
-    } else if (action === "expand_daily_box_cap" && !txResult?.alreadyExpanded) {
+    } else if (
+      (action === "expand_daily_playtime_cap" ||
+        action === "expand_daily_box_cap") &&
+      !txResult?.alreadyExpanded
+    ) {
       recordDailyEconomyMetric({
         uid,
         rewardedAdsCompleted: 1,
@@ -2820,157 +2948,12 @@ exports.claimMatchReward = onCall(
     memory: "256MiB",
     timeoutSeconds: 30,
   },
-  async (request) => {
-    const uid = request.auth?.uid;
-    if (!uid) {
-      throw new HttpsError("unauthenticated", "로그인이 필요합니다.");
-    }
-    const matchId = String(request.data?.matchId || "").trim();
-    if (!matchId) {
-      throw new HttpsError("invalid-argument", "matchId가 필요합니다.");
-    }
-
-    const userRef = db.collection("users").doc(uid);
-    const matchRef = userRef.collection("matches").doc(matchId);
-    const todayKey = getDailyPeriodKey(new Date());
-
-    const result = await db.runTransaction(async (t) => {
-      const [userSnap, matchSnap] = await Promise.all([
-        t.get(userRef),
-        t.get(matchRef),
-      ]);
-      if (!userSnap.exists) {
-        throw new HttpsError("not-found", "사용자 정보를 찾을 수 없습니다.");
-      }
-      if (!matchSnap.exists) {
-        throw new HttpsError("not-found", "매치 기록을 찾을 수 없습니다.");
-      }
-
-      const uData = userSnap.data() || {};
-      assertNotBanned(uData);
-      const mData = matchSnap.data() || {};
-
-      const status = String(mData.rewardStatus || "");
-      const claimable = Math.max(0, Number(mData.claimableBoxes || 0));
-      if (status !== "CLAIMABLE" || claimable <= 0) {
-        return {
-          success: false,
-          code: "ALREADY_CLAIMED_OR_INELIGIBLE",
-          rewardStatus: status,
-          boxesGranted: Number(mData.boxesGranted || 0),
-        };
-      }
-
-      const nowMs = Date.now();
-      const playedMs = toEpochMs(mData.playedAt) || nowMs;
-      const matchEndMs = playedMs + Number(mData.timeSurvivedSec || 0) * 1000;
-      if (matchEndMs + BOX_LIFETIME_MS <= nowMs - BOX_OPEN_GRACE_MS) {
-        t.update(matchRef, {
-          rewardStatus: "EXPIRED",
-          claimableBoxes: 0,
-          rejectReason: "24시간 유효기간 만료",
-        });
-        return {
-          success: false,
-          code: "EXPIRED",
-        };
-      }
-
-      const baseCap = 20;
-      const extraCap =
-        uData.dailyExtraBoxCapCycleKey === todayKey
-          ? Number(uData.dailyExtraBoxCap || 0)
-          : 0;
-      const maxCap = baseCap + extraCap;
-      const usedToday =
-        uData.dailyBoxClaimCycleKey === todayKey
-          ? Number(uData.dailyBoxesClaimed || 0)
-          : 0;
-      const remainingCap = Math.max(0, maxCap - usedToday);
-
-      if (remainingCap <= 0) {
-        return {
-          success: false,
-          code: "DAILY_CAP_REACHED",
-          canExpandCap: extraCap < 5,
-          usedToday,
-          maxCap,
-        };
-      }
-
-      const granted = Math.min(claimable, remainingCap);
-      const goldenAdOffered = Math.random() < 0.05;
-      const newBoxes = (uData.currentBoxes || 0) + granted;
-      const nextNormalExpiries = appendBoxExpiries(
-        uData.normalBoxExpiries,
-        granted,
-        nowMs + BOX_LIFETIME_MS,
-        nowMs
-      );
-      const newUsedToday = usedToday + granted;
-
-      const userUpdates = {
-        currentBoxes: newBoxes,
-        normalBoxExpiries: nextNormalExpiries,
-        dailyBoxClaimCycleKey: todayKey,
-        dailyBoxesClaimed: newUsedToday,
-        "dailyStats.boxesFromSurvival": newUsedToday,
-        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-      };
-      if (goldenAdOffered) {
-        userUpdates.pendingMatchGoldenOffers = Math.min(
-          5,
-          Number(uData.pendingMatchGoldenOffers || 0) + 1
-        );
-      }
-      t.update(userRef, userUpdates);
-
-      t.update(matchRef, {
-        rewardStatus: "REWARDED",
-        boxesGranted: granted,
-        claimableBoxes: 0,
-        rejectReason: null,
-        claimedAt: admin.firestore.FieldValue.serverTimestamp(),
-      });
-
-      const boxLedgerRef = userRef.collection("ledger").doc();
-      t.set(boxLedgerRef, {
-        id: boxLedgerRef.id,
-        uid,
-        type: "MATCH_REWARD",
-        rewardBoxes: granted,
-        description: `[매치 보상 수령] ${mData.mapName || "매치"} ${mData.timeSurvivedMin || 5}분 생존 (+${granted}상자)`,
-        createdAt: admin.firestore.FieldValue.serverTimestamp(),
-      });
-
-      logger.info(
-        `📦 [매치 상자 수령] UID ${uid} match=${matchId} → +${granted}상자 (오늘 ${newUsedToday}/${maxCap}, 5%황금찬스=${goldenAdOffered})`
-      );
-
-      return {
-        success: true,
-        boxesGranted: granted,
-        goldenAdOffered,
-        newBoxes,
-        usedToday: newUsedToday,
-        maxCap,
-        canExpandCap: extraCap < 5,
-      };
-    });
-
-    if (result?.success && result.boxesGranted > 0) {
-      recordDailyEconomyMetric({
-        uid,
-        boxesEarned: result.boxesGranted,
-      }).catch(() => {});
-      recordAnalyticsEvent(uid, "box_earned", {
-        count: result.boxesGranted,
-        source: "match_claim",
-        matchId,
-      }).catch(() => {});
-    }
-
-    return result;
+  async () => {
+    return {
+      success: false,
+      code: "DEPRECATED_USE_PLAYTIME_GAUGE",
+      message: "매치 보상 방식이 홈 화면 누적 플레이시간 게이지로 개편되었습니다.",
+    };
   }
 );
 

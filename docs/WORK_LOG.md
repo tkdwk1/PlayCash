@@ -476,3 +476,26 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
 - **해결(`lib/main.dart`)**:
   - `Firebase.initializeApp()`, `CrashReportingService.init()`, `state.initSession()`에 짧은 안전 타임아웃(2~4초)을 적용.
   - `AppCheckService.init()`, `RemoteConfigService.init()`, `FcmService.init()`은 `runApp()` 호출 직후 백그라운드 비동기로 실행되도록 분리하여 첫 화면이 즉시 렌더링되도록 개선.
+
+
+### 2026-12-02 (오후 4): "차덕" 스타일 누적 플레이시간 게이지 & 5분 단위 즉시 포인트 보상 개편
+1. **매치 상자 수령 제거 → 일일 누적 플레이시간(`todayPlayMinutes`) 기반 5분 단위 즉시 포인트 보상**:
+   - **이코노미 상수 (`lib/config/economy.dart`)**: `dailyPlayMinutesCap = 100` (기본 100분 = 20구간), `dailyExtraPlayMinutesBonus = 25` (광고 시청 시 +25분 = 최대 125분/25구간).
+   - **상태·동기화 (`lib/state/app_state.dart`)**:
+     - `todayPlayMinutes`, `claimedPlaySteps`, `todayPlayCycleKey`, `dailyExtraPlayMinutes`, `dailyExtraPlayMinutesCycleKey` 도입 (매일 06:00 KST 초기화, SharedPreferences & Firestore 양방향 동기화, `_isClaimingPlaytime` 레이스 방지).
+     - `endGame()` / `syncUserMatchesCore`에서 매치 생존 시간(파티 부스터 시 x2)을 오늘 총 플레이시간에 누적(자투리 시간 손실 없음).
+     - `claimPlaytimeStepAsync(step)`으로 게이지 노드 탭 시 보급상자 없이 즉시 포인트(`1~4P`) 지급 + 기존 확률 그대로 **10% 비밀의 방 열쇠 드롭**, **35% 팝업(전면) 광고**, **20% 선택형 보너스 광고(+8P)** 적용.
+     - `expandDailyPlayMinutesWithAdAsync()`로 광고 시청 후 일일 한도 +25분 확장 (`100분 → 125분`, 이미 100분 초과 누적된 상태에서도 추가 구간 즉시 해금).
+     - 데모 도구(`lib/screens/profile_screen.dart`)에 `플레이시간 +15분` 버튼 추가.
+2. **"차덕" 스타일 가로 드래그 게이지 UI & 다이얼로그 (`lib/screens/home_screen.dart`, `lib/widgets/reward_dialogs.dart`)**:
+   - `_PlaytimeGaugeCard`: 가로 스크롤(`ScrollController` + 자동 활성 위치 포커싱) 가능한 진행 게이지 트랙 위에 5분 간격 보상 노드(5분~100분/125분) 및 끝단 `+25분 광고확장` 노드 배치.
+   - `showPlaytimeRewardDialog` / `showExpandDailyPlaytimeDialog` 신설, 기존 `handleClaimMatchBoxes` / `showMatchGoldenBoxOfferDialog` / `claimMatchRewardOnServer` 등 데드코드 제거.
+3. **매치 기록 화면 보급상자 받기 완전 삭제 (`lib/screens/matches_screen.dart`, `lib/models/models.dart`, `lib/data/mock_data.dart`)**:
+   - `_DailyMatchCapBar`, `+n 눌러서 받기` 버튼, 상세 바텀시트 수령 버튼 제거.
+   - `MatchRecord.isTimeRecorded` / `playMinutesGranted` 추가, 매치 카드 우측 배지를 `+{분}분 · 플레이시간 적립` 정보 배지로 전환.
+4. **Cloud Functions 개편 (`functions/index.js`)**:
+   - `syncUserMatchesCore`: 정상 매치 시 `rewardStatus: "TIME_RECORDED"`, `playMinutesGranted` 저장 및 당일 매치 `todayPlayMinutes` 누적, FCM 알림을 플레이시간 적립 안내로 변경.
+   - `syncDemoState`: `sync_match_settlement`, `sync_playtime_reward` (`PLAYTIME_REWARD` 원장 & 중복 수령 방지), `add_play_minutes`, `expand_daily_playtime_cap` 지원.
+   - `claimMatchReward`: 구버전 호환용 `DEPRECATED_USE_PLAYTIME_GAUGE` 응답으로 안전 정리.
+5. **검증 및 배포**:
+   - `node -c functions/index.js` 통과, `flutter analyze` 0건, `flutter test` 전 테스트 통과, Cloud Functions `playcash-app` 배포 및 `update` 브랜치 푸시.

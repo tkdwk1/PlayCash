@@ -337,64 +337,66 @@ void main() {
       expect(s.dailyAdRouletteRemaining, 2);
     });
 
-    test('매치 보상은 자동 지급되지 않고 매치 기록에서 +n 수령 시 지급되며, 5% 황금상자 찬스와 일일 +5개 한도 확장이 동작한다', () async {
+    test('매치할 때마다 오늘 총 플레이시간이 누적되고, 5분마다 즉시 포인트 수령·광고로 +25분 확장·06시 초기화가 동작한다', () async {
       var clock = DateTime.utc(2026, 4, 5, 20, 30); // KST 05:30
       final s = AppState(clock: () => clock);
       s.completeCasualVerification();
+      expect(s.todayPlayMinutes, 0);
       expect(s.normalBoxes, 0);
 
-      // 15분 생존 매치 종료 → 자동 지급 없이 CLAIMABLE(+3)로 기록
-      s.sessionMinutes = 15;
-      s.queuedTimeBoxes = 3;
-      final st = s.endGame();
-      expect(st.match.canClaimBoxes, isTrue);
-      expect(st.match.claimableBoxes, 3);
-      expect(s.normalBoxes, 0);
-      expect(s.unclaimedMatchBoxesCount, 3);
+      // 1. 여러 매치(9분 + 6분 = 15분) 플레이 시 자투리 시간 손실 없이 누적되어 5·10·15분 총 3구간 해금
+      s.sessionMinutes = 9;
+      final st1 = s.endGame();
+      expect(st1.addedPlayMinutes, 9);
+      expect(st1.match.isTimeRecorded, isTrue);
+      expect(s.todayPlayMinutes, 9);
+      expect(s.unlockedPlayRewardSteps, 1);
 
-      // 매치 기록에서 +3 수령 + 5% 황금상자 찬스 발동 검증
-      final claimRes = await s.claimMatchBoxesAsync(
-        st.match,
-        debugForceGoldenOffer: true,
-      );
-      expect(claimRes.grantedBoxes, 3);
-      expect(claimRes.goldenAdOffered, isTrue);
-      expect(s.normalBoxes, 3);
-      expect(s.unclaimedMatchBoxesCount, 0);
-      expect(s.matches.first.canClaimBoxes, isFalse);
-      expect(s.matches.first.boxesAwarded, 3);
-
-      // 5% 황금상자 광고 시청 보상 수령
-      final beforeGolden = s.goldenBoxes;
-      await s.claimMatchGoldenAdOfferAsync();
-      expect(s.goldenBoxes, beforeGolden + 1);
-
-      // 기본 한도(20개) 도달 시 capReached=true 반환 후 광고로 +5개(25개) 확장
-      s.todayBoxesEarned = Economy.dailyBoxCap;
-      s.sessionMinutes = 25;
-      s.queuedTimeBoxes = 5;
+      s.sessionMinutes = 6;
       final st2 = s.endGame();
+      expect(st2.addedPlayMinutes, 6);
+      expect(s.todayPlayMinutes, 15);
+      expect(s.unlockedPlayRewardSteps, 3);
+      expect(s.claimablePlayRewardCount, 3);
 
-      final capRes = await s.claimMatchBoxesAsync(st2.match);
-      expect(capRes.capReached, isTrue);
-      expect(capRes.canExpandCap, isTrue);
+      // 2. 게이지 스텝 수령 시 보급상자가 아닌 즉시 포인트가 지급되고 중복 수령이 방지된다
+      final beforePoints = s.points;
+      final beforeBoxes = s.normalBoxes;
+      final res1 = await s.claimPlaytimeStepAsync(1);
+      expect(res1, isNotNull);
+      expect(res1!.points, greaterThan(0));
+      expect(s.points, beforePoints + res1.points);
+      expect(s.normalBoxes, beforeBoxes); // 보급상자 지급 아님
+      expect(s.isPlayStepClaimed(1), isTrue);
+      expect(s.claimablePlayRewardCount, 2);
 
-      final expanded = await s.expandDailyBoxCapWithAdAsync();
+      // 중복 수령 방지
+      final dupRes = await s.claimPlaytimeStepAsync(1);
+      expect(dupRes, isNull);
+
+      // 3. 기본 한도(100분) 초과 플레이 후 광고 시청으로 +25분(125분) 확장 시 추가 구간 즉시 해금
+      s.debugAddPlayMinutes(100); // 총 115분
+      expect(s.todayPlayMinutes, 115);
+      expect(s.effectiveDailyPlayMinutesCap, Economy.dailyPlayMinutesCap);
+      expect(s.unlockedPlayRewardSteps, 20);
+      expect(s.canExpandDailyPlayMinutes, isTrue);
+
+      final expanded = await s.expandDailyPlayMinutesWithAdAsync();
       expect(expanded, isTrue);
-      expect(s.effectiveDailyBoxCap, Economy.dailyBoxCap + 5);
-      expect(s.canExpandDailyBoxCap, isFalse);
+      expect(
+        s.effectiveDailyPlayMinutesCap,
+        Economy.dailyPlayMinutesCap + Economy.dailyExtraPlayMinutesBonus,
+      );
+      expect(s.canExpandDailyPlayMinutes, isFalse);
+      expect(s.unlockedPlayRewardSteps, 23); // 115분 → 21, 22, 23구간 즉시 해금
 
-      final afterExpandRes = await s.claimMatchBoxesAsync(st2.match);
-      expect(afterExpandRes.grantedBoxes, 5);
-      expect(s.todayBoxesEarned, Economy.dailyBoxCap + 5);
-
-      // 오전 06:00 KST 경과 시 확장 한도가 다시 기본 한도로 초기화
-      clock = DateTime.utc(2026, 4, 5, 21, 10);
-      s.sessionMinutes = 5;
-      s.queuedTimeBoxes = 1;
-      s.endGame();
-      expect(s.effectiveDailyBoxCap, Economy.dailyBoxCap);
-      expect(s.canExpandDailyBoxCap, isTrue);
+      // 4. 오전 06:00 KST 경과 시 플레이시간, 수령 스텝, 광고 확장 한도가 모두 초기화된다
+      clock = DateTime.utc(2026, 4, 5, 21, 10); // KST 06:10
+      expect(s.refreshResets(), isTrue);
+      expect(s.todayPlayMinutes, 0);
+      expect(s.claimedPlaySteps, isEmpty);
+      expect(s.effectiveDailyPlayMinutesCap, Economy.dailyPlayMinutesCap);
+      expect(s.canExpandDailyPlayMinutes, isTrue);
     });
   });
 }

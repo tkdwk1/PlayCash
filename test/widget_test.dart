@@ -341,8 +341,8 @@ void main() {
     // 공식 경쟁전 티어·RP 배지 및 상단 매치 배지 확인
     expect(find.text('크리스탈 4'), findsOneWidget);
     expect(find.text('2,697 RP'), findsOneWidget);
-    expect(find.text('보상 지급완료'), findsOneWidget);
-    expect(find.text('+6'), findsOneWidget);
+    expect(find.text('플레이시간 적립'), findsOneWidget);
+    expect(find.text('+30분'), findsOneWidget);
 
     // '가입 전 전적 (1)' 필터 탭 클릭 시 가입 전 매치 및 팀원 이름 칩 노출
     await tester.tap(find.text('가입 전 전적 (1)'));
@@ -350,7 +350,7 @@ void main() {
     expect(find.text('가입 전 매치'), findsOneWidget);
     expect(find.text('Shrimzy · 4킬'), findsOneWidget);
     expect(find.text('GustavIRL · 2킬'), findsOneWidget);
-    expect(find.text('보상 지급완료'), findsNothing);
+    expect(find.text('플레이시간 적립'), findsNothing);
 
     // 매치 카드 클릭 시 DAK.GG 전투 상세 기록, 팀원 전적 목록, PlayCash 보상 영수증 바텀시트 오픈
     await tester.tap(find.text('가입 전 매치'));

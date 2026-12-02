@@ -1,12 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../config/economy.dart';
 import '../models/models.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../utils/format.dart';
 import '../widgets/common.dart';
-import '../widgets/reward_dialogs.dart';
 
 enum _MatchFilter { all, rewarded, preSignup, top10 }
 
@@ -229,9 +227,6 @@ class _MatchesScreenState extends State<MatchesScreen> {
                 ],
               ),
             ),
-
-            const SizedBox(height: 8),
-            _DailyMatchCapBar(state: s),
 
             const SectionTitle('감지된 매치'),
 
@@ -979,101 +974,7 @@ class _MatchTile extends StatelessWidget {
   }
 }
 
-class _DailyMatchCapBar extends StatelessWidget {
-  const _DailyMatchCapBar({required this.state});
-
-  final AppState state;
-
-  @override
-  Widget build(BuildContext context) {
-    final used = state.todayBoxesEarned;
-    final cap = state.effectiveDailyBoxCap;
-    final unclaimed = state.unclaimedMatchBoxesCount;
-    final canExpand = state.canExpandDailyBoxCap;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: unclaimed > 0
-              ? AppColors.gold.withValues(alpha: 0.5)
-              : AppColors.border,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(Icons.inventory_2_outlined, size: 16, color: AppColors.gold),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  '오늘 매치 상자: $used / $cap개${unclaimed > 0 ? " · 대기 +$unclaimed" : ""}',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 12.5,
-                  ),
-                ),
-              ),
-              if (canExpand)
-                InkWell(
-                  borderRadius: BorderRadius.circular(8),
-                  onTap: () => showExpandDailyBoxCapDialog(context),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: AppColors.gold.withValues(alpha: 0.16),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: AppColors.gold.withValues(alpha: 0.45),
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          Icons.play_circle_outline,
-                          size: 13,
-                          color: AppColors.gold,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          '광고 보고 +${Economy.dailyExtraBoxCapBonus}개 한도',
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                            color: AppColors.gold,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                )
-              else
-                const TagChip('한도 +5 적용중', color: AppColors.teal),
-            ],
-          ),
-          if (unclaimed > 0) ...[
-            const SizedBox(height: 5),
-            Text(
-              '아래 매치 우측의 [+n 눌러서 받기]를 눌러 수령하세요! (5% 비밀의 방 열쇠 찬스)',
-              style: const TextStyle(
-                fontSize: 11,
-                color: AppColors.gold,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _RewardStatusBadge extends StatefulWidget {
+class _RewardStatusBadge extends StatelessWidget {
   const _RewardStatusBadge({
     required this.match,
     required this.survivedSec,
@@ -1083,25 +984,7 @@ class _RewardStatusBadge extends StatefulWidget {
   final int survivedSec;
 
   @override
-  State<_RewardStatusBadge> createState() => _RewardStatusBadgeState();
-}
-
-class _RewardStatusBadgeState extends State<_RewardStatusBadge> {
-  bool _claiming = false;
-
-  Future<void> _onClaimTap() async {
-    if (_claiming) return;
-    setState(() => _claiming = true);
-    try {
-      await handleClaimMatchBoxes(context, widget.match);
-    } finally {
-      if (mounted) setState(() => _claiming = false);
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final match = widget.match;
     if (match.isPreSignup) {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
@@ -1138,67 +1021,50 @@ class _RewardStatusBadgeState extends State<_RewardStatusBadge> {
       );
     }
 
-    if (match.canClaimBoxes) {
-      return Material(
-        color: AppColors.gold.withValues(alpha: 0.18),
-        borderRadius: BorderRadius.circular(10),
-        child: InkWell(
+    if (match.verifiedPromoted) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        decoration: BoxDecoration(
+          color: AppColors.teal.withValues(alpha: 0.14),
           borderRadius: BorderRadius.circular(10),
-          onTap: _claiming ? null : _onClaimTap,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: AppColors.gold.withValues(alpha: 0.75),
-                width: 1.3,
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
+          border: Border.all(color: AppColors.teal.withValues(alpha: 0.45)),
+        ),
+        child: const Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (_claiming)
-                      const SizedBox(
-                        width: 13,
-                        height: 13,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: AppColors.gold,
-                        ),
-                      )
-                    else
-                      const Icon(Icons.redeem, size: 15, color: AppColors.gold),
-                    const SizedBox(width: 4),
-                    Text(
-                      '+${match.claimableBoxes}',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w900,
-                        fontSize: 14.5,
-                        color: AppColors.gold,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 2),
+                Icon(Icons.verified, size: 15, color: AppColors.teal),
+                SizedBox(width: 4),
                 Text(
-                  _claiming ? '수령 중...' : '눌러서 받기',
-                  style: const TextStyle(
-                    fontSize: 10.5,
+                  '+30P',
+                  style: TextStyle(
                     fontWeight: FontWeight.w900,
-                    color: AppColors.gold,
+                    fontSize: 14,
+                    color: AppColors.teal,
                   ),
                 ),
               ],
             ),
-          ),
+            SizedBox(height: 2),
+            Text(
+              '인증완료 +30P',
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w800,
+                color: AppColors.teal,
+              ),
+            ),
+          ],
         ),
       );
     }
 
-    if (match.boxesAwarded > 0 || match.verifiedPromoted) {
+    if (match.isTimeRecorded) {
+      final addedMin = match.playMinutesGranted > 0
+          ? match.playMinutesGranted
+          : (survivedSec ~/ 60);
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
         decoration: BoxDecoration(
@@ -1212,10 +1078,10 @@ class _RewardStatusBadgeState extends State<_RewardStatusBadge> {
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.inventory_2, size: 15, color: AppColors.teal),
+                const Icon(Icons.timer_outlined, size: 15, color: AppColors.teal),
                 const SizedBox(width: 4),
                 Text(
-                  '+${match.boxesAwarded}',
+                  '+$addedMin분',
                   style: const TextStyle(
                     fontWeight: FontWeight.w900,
                     fontSize: 14,
@@ -1225,9 +1091,9 @@ class _RewardStatusBadgeState extends State<_RewardStatusBadge> {
               ],
             ),
             const SizedBox(height: 2),
-            Text(
-              match.verifiedPromoted ? '인증완료 +30P' : '보상 지급완료',
-              style: const TextStyle(
+            const Text(
+              '플레이시간 적립',
+              style: TextStyle(
                 fontSize: 10,
                 fontWeight: FontWeight.w800,
                 color: AppColors.teal,
@@ -1687,7 +1553,7 @@ void _showMatchDetailSheet(
                             child: Divider(height: 1, color: AppColors.border),
                           ),
                           _ReceiptRow(
-                            label: '생존 시간 기준 (5분당 1상자)',
+                            label: '매치 생존 시간',
                             value: '$min분 $sec초 생존',
                             valueColor: min >= 5 ? AppColors.textPrimary : AppColors.coral,
                           ),
@@ -1696,17 +1562,15 @@ void _showMatchDetailSheet(
                             child: Divider(height: 1, color: AppColors.border),
                           ),
                           _ReceiptRow(
-                            label: '최종 보상 지급 상태',
+                            label: '플레이시간 반영 상태',
                             value: m.isPreSignup
-                                ? '가입 전 전적 조회 전용 (0상자)'
-                                : (m.canClaimBoxes
-                                    ? '수령 대기 중 (+${m.claimableBoxes}상자)'
-                                    : (m.boxesAwarded > 0
-                                        ? '보급상자 +${m.boxesAwarded}개 수령 완료'
-                                        : '미지급 (${m.rejectReason ?? "조건 미달"})')),
-                            valueColor: m.canClaimBoxes
-                                ? AppColors.gold
-                                : (m.isRewarded ? AppColors.teal : AppColors.coral),
+                                ? '가입 전 전적 조회 전용 (미반영)'
+                                : (m.verifiedPromoted
+                                    ? '본인 인증 완료 (+30P)'
+                                    : (m.isTimeRecorded
+                                        ? '오늘 플레이시간 +${m.playMinutesGranted > 0 ? m.playMinutesGranted : min}분 반영'
+                                        : '미반영 (${m.rejectReason ?? "조건 미달"})')),
+                            valueColor: m.isRewarded ? AppColors.teal : AppColors.coral,
                           ),
                         ],
                       ),
@@ -1715,7 +1579,7 @@ void _showMatchDetailSheet(
                 ),
               ),
             ),
-            // 하단 고정 확인 / 수령 버튼
+            // 하단 고정 확인 버튼
             Container(
               padding: const EdgeInsets.fromLTRB(18, 10, 18, 16),
               decoration: const BoxDecoration(
@@ -1724,26 +1588,10 @@ void _showMatchDetailSheet(
               ),
               child: SizedBox(
                 width: double.infinity,
-                child: m.canClaimBoxes
-                    ? FilledButton.icon(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.gold,
-                          foregroundColor: Colors.black,
-                        ),
-                        onPressed: () {
-                          Navigator.of(ctx).pop();
-                          handleClaimMatchBoxes(context, m);
-                        },
-                        icon: const Icon(Icons.redeem, size: 18),
-                        label: Text(
-                          '상자 +${m.claimableBoxes}개 수령하기',
-                          style: const TextStyle(fontWeight: FontWeight.w900),
-                        ),
-                      )
-                    : FilledButton(
-                        onPressed: () => Navigator.of(ctx).pop(),
-                        child: const Text('확인'),
-                      ),
+                child: FilledButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  child: const Text('확인'),
+                ),
               ),
             ),
           ],

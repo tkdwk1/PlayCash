@@ -342,7 +342,7 @@ class _RewardGuideCard extends StatelessWidget {
         children: [
           const _GuideLine(
             icon: Icons.add_box,
-            text: '미션 상자(일일 ${Economy.dailyMissionTotalBoxes}개 · 주간 ${Economy.weeklyMissionTotalBoxes}개)는 시간 보상 한도(${Economy.dailyBoxCap}개)와 별도로 지급돼요.',
+            text: '미션 보급상자(일일 ${Economy.dailyMissionTotalBoxes}개 · 주간 ${Economy.weeklyMissionTotalBoxes}개)는 플레이시간 게이지 보상(${Economy.dailyPlayMinutesCap}분)과 별도로 지급돼요.',
           ),
           _GuideLine(
             icon: Icons.refresh,

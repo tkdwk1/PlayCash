@@ -30,7 +30,7 @@ class MockData {
     required int minutes,
     required String mode,
     required int timeBoxesAwarded,
-    int claimableBoxes = 0,
+    int playMinutesGranted = 0,
     required int minMinutes,
     bool partyVerified = false,
   }) {
@@ -62,6 +62,8 @@ class MockData {
         survived: Duration(minutes: max(1, min(minutes, 35) - r.nextInt(4))),
       );
     });
+    final cappedMin = min(minutes, 35);
+    final recordedMin = tooShort ? 0 : (playMinutesGranted > 0 ? playMinutesGranted : cappedMin);
     return MatchRecord(
       id: 'match-${DateTime.now().millisecondsSinceEpoch}',
       map: maps[r.nextInt(maps.length)],
@@ -70,10 +72,10 @@ class MockData {
       totalTeams: totalTeams,
       kills: kills,
       damage: damage,
-      survived: Duration(minutes: min(minutes, 35)),
+      survived: Duration(minutes: cappedMin),
       playedAt: DateTime.now(),
       boxesAwarded: awarded,
-      claimableBoxes: tooShort ? 0 : claimableBoxes,
+      playMinutesGranted: recordedMin,
       partyVerified: partyVerified,
       rejectReason: tooShort ? '최소 생존 시간($minMinutes분) 미달' : null,
       assists: assists,
@@ -86,11 +88,7 @@ class MockData {
       teammates: mates,
       hasTeammateMeta: true,
       isPreSignup: false,
-      rewardStatus: tooShort
-          ? 'UNDER_5MIN'
-          : (claimableBoxes > 0
-              ? 'CLAIMABLE'
-              : (awarded > 0 ? 'REWARDED' : 'DAILY_CAP')),
+      rewardStatus: tooShort ? 'UNDER_5MIN' : 'TIME_RECORDED',
     );
   }
 

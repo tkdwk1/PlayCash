@@ -85,7 +85,7 @@ class ProfileScreen extends StatelessWidget {
               padding: const EdgeInsets.all(14),
               child: Column(
                 children: [
-                  _param('시간 보상 일일 한도', '${Economy.dailyBoxCap}개 (생존 ${Economy.minutesPerBox}분당 1개)'),
+                  _param('일일 플레이시간 보상 한도', '기본 ${Economy.dailyPlayMinutesCap}분 (광고 시 +${Economy.dailyExtraPlayMinutesBonus}분 · ${Economy.minutesPerBox}분당 포인트)'),
                   _param('일일 미션 8종 상자', '총 ${Economy.dailyMissionTotalBoxes}개'),
                   _param('주간 미션 7종 상자', '총 ${Economy.weeklyMissionTotalBoxes}개'),
                   _param('상자 유효기간', '받은 후 ${Economy.boxLifetime.inHours}시간 (개별 소멸)'),
@@ -224,6 +224,14 @@ class ProfileScreen extends StatelessWidget {
                 },
                 icon: const Icon(Icons.flash_on, size: 16, color: AppColors.teal),
                 label: const Text('캐주얼 5분 매치 감지 완료'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () {
+                  s.debugAddPlayMinutes(15);
+                  showSnack(context, '⏱ [데모] 오늘 플레이시간 +15분이 누적되었어요.');
+                },
+                icon: const Icon(Icons.timer_outlined, size: 16, color: AppColors.teal),
+                label: const Text('플레이시간 +15분'),
               ),
               OutlinedButton(onPressed: () => s.debugAddBoxes(5), child: const Text('보급상자 +5')),
               OutlinedButton.icon(

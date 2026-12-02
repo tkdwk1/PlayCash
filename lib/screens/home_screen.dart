@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 
@@ -50,6 +51,8 @@ class HomeScreen extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
         children: [
           const _PointsCard(),
+          const SizedBox(height: 12),
+          const _PlaytimeGaugeCard(),
           if (!s.ownershipVerified) ...[
             const SizedBox(height: 12),
             const _CasualVerificationCard(),
@@ -94,8 +97,10 @@ class _PointsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
-    final cap = s.effectiveDailyBoxCap;
-    final progress = cap > 0 ? (s.todayBoxesEarned / cap).clamp(0.0, 1.0) : 0.0;
+    final capMin = s.effectiveDailyPlayMinutesCap;
+    final progress =
+        capMin > 0 ? (s.cappedTodayPlayMinutes / capMin).clamp(0.0, 1.0) : 0.0;
+    final claimableCount = s.claimablePlayRewardCount;
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -127,12 +132,12 @@ class _PointsCard extends StatelessWidget {
           Row(
             children: [
               const Text(
-                '오늘 시간 보상 상자 (생존 5분당 1개)',
+                '오늘 총 플레이시간 (5분마다 포인트)',
                 style: TextStyle(color: Colors.white70, fontSize: 12),
               ),
               const Spacer(),
               Text(
-                '${s.todayBoxesEarned} / $cap',
+                '${s.todayPlayMinutes}분 / $capMin분',
                 style: const TextStyle(
                   color: Colors.white,
                   fontWeight: FontWeight.w700,
@@ -156,26 +161,27 @@ class _PointsCard extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  s.unclaimedMatchBoxesCount > 0
-                      ? '매치 기록에 미수령 상자 +${s.unclaimedMatchBoxesCount}개가 대기 중이에요!'
-                      : (s.remainingDailyBoxes == 0
-                          ? '오늘 매치 상자 한도를 모두 채웠어요!'
-                          : '매치 완료 후 [매치 기록]에서 상자(+n)를 수령하세요'),
+                  claimableCount > 0
+                      ? '게이지에서 바로 받을 수 있는 보상 $claimableCount개가 대기 중이에요!'
+                      : (s.todayPlayMinutes >= capMin
+                          ? '오늘 플레이시간 보상 한도($capMin분)를 모두 채웠어요!'
+                          : '매치할 때마다 플레이시간이 쌓이고 5분마다 바로 포인트를 받아요'),
                   style: const TextStyle(color: Colors.white, fontSize: 11.5),
                 ),
               ),
-              if (s.canExpandDailyBoxCap)
+              if (s.canExpandDailyPlayMinutes)
                 TextButton.icon(
                   style: TextButton.styleFrom(
                     foregroundColor: AppColors.gold,
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                     minimumSize: Size.zero,
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
-                  onPressed: () => showExpandDailyBoxCapDialog(context),
+                  onPressed: () => showExpandDailyPlaytimeDialog(context),
                   icon: const Icon(Icons.play_circle_outline, size: 15),
                   label: Text(
-                    '한도 +${Economy.dailyExtraBoxCapBonus}개',
+                    '+${Economy.dailyExtraPlayMinutesBonus}분 늘리기',
                     style: const TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w800,
@@ -185,6 +191,409 @@ class _PointsCard extends StatelessWidget {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// "차덕" 스타일 가로 드래그 누적 플레이시간 게이지 (5분당 보상 노드 즉시 포인트 수령)
+class _PlaytimeGaugeCard extends StatefulWidget {
+  const _PlaytimeGaugeCard();
+
+  @override
+  State<_PlaytimeGaugeCard> createState() => _PlaytimeGaugeCardState();
+}
+
+class _PlaytimeGaugeCardState extends State<_PlaytimeGaugeCard> {
+  final ScrollController _scrollCtrl = ScrollController();
+  bool _didInitialScroll = false;
+
+  static const double _stepWidth = 68.0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToActiveStep());
+  }
+
+  void _scrollToActiveStep() {
+    if (!mounted || _didInitialScroll || !_scrollCtrl.hasClients) return;
+    _didInitialScroll = true;
+    final s = AppScope.read(context);
+    var targetStep = 1;
+    for (var i = 1; i <= s.totalPlayRewardSteps; i++) {
+      if (s.canClaimPlayStep(i)) {
+        targetStep = i;
+        break;
+      }
+    }
+    if (targetStep == 1 && s.unlockedPlayRewardSteps > 0) {
+      targetStep = (s.unlockedPlayRewardSteps + 1)
+          .clamp(1, s.totalPlayRewardSteps);
+    }
+    final offset = ((targetStep - 2) * _stepWidth)
+        .clamp(0.0, _scrollCtrl.position.maxScrollExtent);
+    if (offset > 0) {
+      _scrollCtrl.jumpTo(offset);
+    }
+  }
+
+  @override
+  void dispose() {
+    _scrollCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.of(context);
+    final totalSteps = s.totalPlayRewardSteps;
+    final stepMin = Economy.runtimeMinutesPerBox;
+    final capMin = s.effectiveDailyPlayMinutesCap;
+    final claimable = s.claimablePlayRewardCount;
+    final canExpand = s.canExpandDailyPlayMinutes;
+    final itemCount = totalSteps + (canExpand ? 1 : 0);
+    final trackWidth = max(300.0, itemCount * _stepWidth);
+    final gaugeRatio = capMin > 0
+        ? (s.cappedTodayPlayMinutes / (itemCount * stepMin)).clamp(0.0, 1.0)
+        : 0.0;
+    final remainToNext = stepMin - (s.todayPlayMinutes % stepMin);
+
+    return AccentCard(
+      color: claimable > 0 ? AppColors.gold : AppColors.teal,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.speed_rounded,
+                size: 18,
+                color: claimable > 0 ? AppColors.gold : AppColors.teal,
+              ),
+              const SizedBox(width: 6),
+              const Text(
+                '오늘 플레이 리워드',
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+              ),
+              const SizedBox(width: 8),
+              TagChip(
+                '${s.todayPlayMinutes}분 누적',
+                color: s.todayPlayMinutes > 0
+                    ? AppColors.teal
+                    : AppColors.textSecondary,
+              ),
+              const Spacer(),
+              if (canExpand)
+                InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: () => showExpandDailyPlaytimeDialog(context),
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: AppColors.gold.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: AppColors.gold.withValues(alpha: 0.45),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.play_circle_outline,
+                          size: 13,
+                          color: AppColors.gold,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          '광고 +${Economy.dailyExtraPlayMinutesBonus}분',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.gold,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              else
+                TagChip('최대 $capMin분 확장됨', color: AppColors.teal),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            claimable > 0
+                ? '받을 수 있는 5분 보상이 $claimable개 있어요! 빛나는 아이콘을 탭해 포인트를 받으세요.'
+                : (s.todayPlayMinutes >= capMin
+                    ? '오늘 보상 구간($totalSteps회 · $capMin분)에 도달했어요. (오전 ${Economy.dailyResetHour}시 초기화)'
+                    : '매치할 때마다 누적! 다음 보상까지 $remainToNext분 남았어요 · 옆으로 드래그'),
+            style: TextStyle(
+              fontSize: 12,
+              color: claimable > 0 ? AppColors.gold : AppColors.textSecondary,
+              fontWeight: claimable > 0 ? FontWeight.w700 : FontWeight.normal,
+            ),
+          ),
+          const SizedBox(height: 12),
+          SingleChildScrollView(
+            controller: _scrollCtrl,
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            child: SizedBox(
+              width: trackWidth,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Stack(
+                    alignment: Alignment.centerLeft,
+                    children: [
+                      // 배경 트랙 바
+                      Positioned(
+                        left: _stepWidth / 2,
+                        right: _stepWidth / 2,
+                        top: 23,
+                        child: Container(
+                          height: 6,
+                          decoration: BoxDecoration(
+                            color: AppColors.surfaceHigh,
+                            borderRadius: BorderRadius.circular(3),
+                          ),
+                        ),
+                      ),
+                      // 채워진 진행 게이지 바
+                      Positioned(
+                        left: _stepWidth / 2,
+                        top: 23,
+                        child: Container(
+                          width: max(
+                            0.0,
+                            (trackWidth - _stepWidth) * gaugeRatio,
+                          ),
+                          height: 6,
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              colors: [AppColors.teal, AppColors.gold],
+                            ),
+                            borderRadius: BorderRadius.circular(3),
+                          ),
+                        ),
+                      ),
+                      // 5분 간격 보상 노드 목록 + 끝단 광고 확장 노드
+                      Row(
+                        children: [
+                          for (var step = 1; step <= totalSteps; step++)
+                            _PlaytimeStepNode(
+                              width: _stepWidth,
+                              minutes: step * stepMin,
+                              unlocked: s.isPlayStepUnlocked(step),
+                              claimed: s.isPlayStepClaimed(step),
+                              onTap: s.canClaimPlayStep(step)
+                                  ? () => showPlaytimeRewardDialog(context, step)
+                                  : null,
+                            ),
+                          if (canExpand)
+                            _PlaytimeExpandNode(
+                              width: _stepWidth,
+                              bonusMinutes: Economy.dailyExtraPlayMinutesBonus,
+                              onTap: () => showExpandDailyPlaytimeDialog(
+                                context,
+                                fromCapReached: s.todayPlayMinutes >= capMin,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PlaytimeStepNode extends StatelessWidget {
+  const _PlaytimeStepNode({
+    required this.width,
+    required this.minutes,
+    required this.unlocked,
+    required this.claimed,
+    this.onTap,
+  });
+
+  final double width;
+  final int minutes;
+  final bool unlocked;
+  final bool claimed;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final canClaim = unlocked && !claimed;
+    final bgColor = claimed
+        ? AppColors.teal.withValues(alpha: 0.18)
+        : (canClaim ? AppColors.gold : AppColors.surfaceHigh);
+    final borderColor = claimed
+        ? AppColors.teal
+        : (canClaim ? Colors.white : AppColors.border);
+    final iconColor = claimed
+        ? AppColors.teal
+        : (canClaim ? Colors.black : AppColors.textSecondary);
+
+    return SizedBox(
+      width: width,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: bgColor,
+                  border: Border.all(
+                    color: borderColor,
+                    width: canClaim ? 2.2 : 1.3,
+                  ),
+                  boxShadow: canClaim
+                      ? [
+                          BoxShadow(
+                            color: AppColors.gold.withValues(alpha: 0.45),
+                            blurRadius: 10,
+                            spreadRadius: 1,
+                          ),
+                        ]
+                      : null,
+                ),
+                child: Icon(
+                  claimed
+                      ? Icons.check_rounded
+                      : (canClaim
+                          ? Icons.monetization_on_rounded
+                          : Icons.lock_clock_outlined),
+                  size: 22,
+                  color: iconColor,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '$minutes분',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight:
+                      canClaim || claimed ? FontWeight.w800 : FontWeight.w600,
+                  color: canClaim
+                      ? AppColors.gold
+                      : (claimed ? AppColors.teal : AppColors.textSecondary),
+                ),
+              ),
+              const SizedBox(height: 2),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                decoration: BoxDecoration(
+                  color: canClaim
+                      ? AppColors.gold.withValues(alpha: 0.2)
+                      : (claimed
+                          ? AppColors.teal.withValues(alpha: 0.14)
+                          : Colors.transparent),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  claimed ? '완료' : (canClaim ? '받기' : '대기'),
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    color: canClaim
+                        ? AppColors.gold
+                        : (claimed ? AppColors.teal : AppColors.textSecondary),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PlaytimeExpandNode extends StatelessWidget {
+  const _PlaytimeExpandNode({
+    required this.width,
+    required this.bonusMinutes,
+    required this.onTap,
+  });
+
+  final double width;
+  final int bonusMinutes;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: width,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: AppColors.purple.withValues(alpha: 0.22),
+                  border: Border.all(
+                    color: AppColors.purple,
+                    width: 1.8,
+                  ),
+                ),
+                child: const Icon(
+                  Icons.play_circle_fill_rounded,
+                  size: 24,
+                  color: AppColors.purple,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '+$bonusMinutes분',
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.purple,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                decoration: BoxDecoration(
+                  color: AppColors.purple.withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: const Text(
+                  '광고확장',
+                  style: TextStyle(
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.purple,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -222,10 +631,10 @@ class _GameSessionCard extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             !s.ownershipVerified
-                ? '계정 본인 인증(캐주얼 모드 5분 플레이)을 완료해야 상자 적립이 시작됩니다.'
+                ? '계정 본인 인증(캐주얼 모드 5분 플레이)을 완료해야 플레이시간 적립이 시작됩니다.'
                 : playing
-                    ? '생존 ${s.sessionMinutes}분 · 시간 보상 상자 ${s.queuedTimeBoxes}개 적립 중\n매치 종료 후 [매치 기록] 탭에서 +n 버튼을 눌러 상자를 수령하세요.'
-                    : '매치 생존 ${Economy.minutesPerBox}분당 보급상자 1개가 누적되며,\n[매치 기록]에서 직접 +n을 눌러 수령해요 (5% 비밀의 방 열쇠 찬스!).',
+                    ? '생존 ${s.sessionMinutes}분 진행 중 · 종료 시 오늘 총 플레이시간에 합산됩니다.'
+                    : '매치할 때마다 오늘 총 플레이시간에 누적되며,\n위 게이지에서 ${Economy.minutesPerBox}분마다 포인트를 바로 받아요!',
             style: const TextStyle(
               color: AppColors.textSecondary,
               fontSize: 13,
