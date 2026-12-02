@@ -50,7 +50,11 @@ class _PartyScreenState extends State<PartyScreen> {
             padding: const EdgeInsets.only(right: 12),
             child: TagChip(
               isKakao ? '카카오 서버' : 'Steam 서버',
-              color: isKakao ? const Color(0xFFFEE500) : AppColors.blue,
+              color: isKakao
+                  ? (AppColors.isDark
+                      ? const Color(0xFFFEE500)
+                      : const Color(0xFF9E7400))
+                  : AppColors.blue,
             ),
           ),
         ],
@@ -578,7 +582,9 @@ class _PartyMemberTile extends StatelessWidget {
                 child: Icon(
                   isLeader ? Icons.star : Icons.person,
                   size: 16,
-                  color: Colors.black,
+                  color: isLeader
+                      ? (AppColors.isDark ? Colors.black : Colors.white)
+                      : Colors.white,
                 ),
               ),
               const SizedBox(width: 8),
@@ -903,12 +909,12 @@ class _CreatePartySheetState extends State<_CreatePartySheet> {
                 );
                 Navigator.pop(context);
               },
-              child: const Text(
+              child: Text(
                 '파티 모집 등록',
                 style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w800,
-                  color: Colors.black,
+                  color: AppColors.isDark ? Colors.black : Colors.white,
                 ),
               ),
             ),

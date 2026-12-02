@@ -52,20 +52,25 @@ class _MissionsScreenState extends State<MissionsScreen> {
             child: FilledButton.icon(
               style: FilledButton.styleFrom(
                 backgroundColor: AppColors.teal,
-                foregroundColor: Colors.black,
+                foregroundColor: AppColors.isDark ? Colors.black : Colors.white,
+                disabledBackgroundColor: AppColors.surfaceHigh,
+                disabledForegroundColor: AppColors.textSecondary,
+                side: claimableBoxes > 0
+                    ? BorderSide.none
+                    : BorderSide(color: AppColors.border),
               ),
               onPressed: claimableBoxes > 0
                   ? () {
                       final count = s.claimableMissionCount;
                       final granted = claimableBoxes;
                       // 0ms 즉각 반응: 서버 비동기 대기 없이 즉시 스낵바 피드백
-                      showSnack(context, '미션 $count건 보상으로 상자 +$granted개를 받았어요!');
+                      showSnack(context, '미션 $count건 보상으로 보급상자 +$granted개를 받았어요!');
                       unawaited(s.claimAllMissionsAsync());
                     }
                   : null,
               icon: const Icon(Icons.inventory_2),
               label: Text(
-                claimableBoxes > 0 ? '모두 받기 (상자 +$claimableBoxes)' : '받을 수 있는 보상이 없어요',
+                claimableBoxes > 0 ? '모두 받기 (보급상자 +$claimableBoxes)' : '받을 수 있는 보상이 없어요',
                 style: const TextStyle(fontWeight: FontWeight.w800),
               ),
             ),
@@ -473,16 +478,23 @@ class MissionRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 10),
-          FilledButton.tonal(
+          FilledButton(
             style: FilledButton.styleFrom(
               minimumSize: const Size(76, 36),
               padding: const EdgeInsets.symmetric(horizontal: 10),
+              backgroundColor: AppColors.teal,
+              foregroundColor: AppColors.isDark ? Colors.black : Colors.white,
+              disabledBackgroundColor: AppColors.surfaceHigh,
+              disabledForegroundColor: AppColors.textSecondary,
+              side: mission.canClaim
+                  ? BorderSide.none
+                  : BorderSide(color: AppColors.border),
             ),
             onPressed: mission.canClaim
                 ? () {
                     final granted = mission.rewardBoxes;
                     // 0ms 즉각 반응: 서버 비동기 대기 없이 즉시 스낵바 피드백
-                    showSnack(context, '${mission.title} 보상으로 상자 +$granted개를 받았어요!');
+                    showSnack(context, '${mission.title} 보상으로 보급상자 +$granted개를 받았어요!');
                     unawaited(s.claimMissionAsync(mission));
                   }
                 : null,

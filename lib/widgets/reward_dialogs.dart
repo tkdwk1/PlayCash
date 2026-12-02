@@ -261,15 +261,15 @@ class _BoxRevealDialogState extends State<_BoxRevealDialog>
                         ),
                       Transform.rotate(
                         angle: shake,
-                        child: Icon(
-                          opened
-                              ? Icons.auto_awesome
-                              : (widget.isPlaytimeReward
-                                  ? Icons.monetization_on_rounded
-                                  : Icons.inventory_2),
-                          size: opened ? 64 + 12 * t : 80,
-                          color: color,
-                        ),
+                        child: !opened && widget.isPlaytimeReward
+                            ? const PointCoinIcon(size: 76)
+                            : Icon(
+                                opened
+                                    ? Icons.auto_awesome
+                                    : Icons.inventory_2,
+                                size: opened ? 64 + 12 * t : 80,
+                                color: color,
+                              ),
                       ),
                     ],
                   ),

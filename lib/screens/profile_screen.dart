@@ -79,7 +79,9 @@ class ProfileScreen extends StatelessWidget {
                 ? Icons.chat_bubble_rounded
                 : Icons.videogame_asset,
             color: s.pubgPlatform == PubgPlatform.kakao
-                ? const Color(0xFFFEE500)
+                ? (AppColors.isDark
+                    ? const Color(0xFFFEE500)
+                    : const Color(0xFF9E7400))
                 : AppColors.blue,
             title: s.pubgPlatform == PubgPlatform.kakao
                 ? '카카오 배틀그라운드'
@@ -446,23 +448,35 @@ class ProfileScreen extends StatelessWidget {
                 children: [
                   Text(
                     '• 보유 포인트: ${fmtNum(s.points)} P',
-                    style: const TextStyle(fontWeight: FontWeight.w700, color: Colors.white, fontSize: 13),
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
+                      fontSize: 13,
+                    ),
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    '• 보유 상자: 일반 ${s.normalBoxes}개 / 황금 ${s.goldenBoxes}개',
-                    style: const TextStyle(fontWeight: FontWeight.w700, color: Colors.white, fontSize: 13),
+                    '• 보유 아이템: 보급상자 ${s.normalBoxes}개 / 비밀의 방 열쇠 ${s.goldenBoxes}개',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
+                      fontSize: 13,
+                    ),
                   ),
                 ],
               ),
             ),
             const SizedBox(height: 14),
-            const Text(
+            Text(
               '⚠️ 탈퇴 시 유의사항:\n'
-              '1. 적립된 모든 포인트와 상자는 즉시 소멸되며 복구할 수 없습니다.\n'
+              '1. 적립된 모든 포인트와 보급상자·열쇠는 즉시 소멸되며 복구할 수 없습니다.\n'
               '2. 배틀그라운드 연동 정보 및 전적 기록이 영구히 삭제됩니다.\n'
               '3. 구글 플레이/앱스토어 정책에 따라 계정 정보가 즉시 완전 파기됩니다.',
-              style: TextStyle(fontSize: 12, height: 1.5, color: Color(0xFFD6DBE5)),
+              style: TextStyle(
+                fontSize: 12,
+                height: 1.5,
+                color: AppColors.textSecondary,
+              ),
             ),
           ],
         ),

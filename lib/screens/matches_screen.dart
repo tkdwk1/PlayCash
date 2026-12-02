@@ -317,7 +317,9 @@ class _OfficialTierBanner extends StatelessWidget {
     if (tier.contains('크리스탈')) return AppColors.blue;
     if (tier.contains('플래티넘')) return AppColors.teal;
     if (tier.contains('골드')) return AppColors.gold;
-    if (tier.contains('실버')) return const Color(0xFFB8C4DC);
+    if (tier.contains('실버')) {
+      return AppColors.isDark ? const Color(0xFFB8C4DC) : const Color(0xFF5D6B89);
+    }
     if (tier.contains('브론즈')) return AppColors.orange;
     return AppColors.textSecondary;
   }
@@ -466,7 +468,9 @@ class _PlayerTrackerDashboard extends StatelessWidget {
                 CircleAvatar(
                   radius: 22,
                   backgroundColor: isKakao
-                      ? const Color(0xFFFEE500).withValues(alpha: 0.2)
+                      ? (AppColors.isDark
+                          ? const Color(0xFFFEE500).withValues(alpha: 0.2)
+                          : const Color(0xFFD4A000).withValues(alpha: 0.14))
                       : AppColors.blue.withValues(alpha: 0.2),
                   backgroundImage: (!isKakao && state.steamAvatarUrl != null)
                       ? NetworkImage(state.steamAvatarUrl!)
@@ -475,7 +479,11 @@ class _PlayerTrackerDashboard extends StatelessWidget {
                       ? null
                       : Icon(
                           Icons.sports_esports,
-                          color: isKakao ? const Color(0xFFFEE500) : AppColors.blue,
+                          color: isKakao
+                              ? (AppColors.isDark
+                                  ? const Color(0xFFFEE500)
+                                  : const Color(0xFF9E7400))
+                              : AppColors.blue,
                         ),
                 ),
                 const SizedBox(width: 12),

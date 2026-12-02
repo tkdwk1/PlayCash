@@ -80,6 +80,81 @@ class PointsText extends StatelessWidget {
   }
 }
 
+/// PlayCash 전용 포인트 코인 아이콘 (홈 · 게이지 · 스토어 전 화면 통일)
+class PointCoinIcon extends StatelessWidget {
+  const PointCoinIcon({
+    super.key,
+    this.size = 18,
+    this.muted = false,
+  });
+
+  final double size;
+  final bool muted;
+
+  @override
+  Widget build(BuildContext context) {
+    Theme.of(context);
+    if (muted) {
+      return Container(
+        width: size,
+        height: size,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: AppColors.textSecondary.withValues(alpha: 0.28),
+          border: Border.all(
+            color: AppColors.textSecondary.withValues(alpha: 0.45),
+            width: 1,
+          ),
+        ),
+        child: Text(
+          'P',
+          style: TextStyle(
+            fontSize: size * 0.62,
+            fontWeight: FontWeight.w900,
+            color: AppColors.surface,
+            height: 1.0,
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFFFFE066), Color(0xFFF5A623)],
+        ),
+        border: Border.all(
+          color: const Color(0xFFD48806),
+          width: size >= 24 ? 1.5 : 1.0,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFFF5A623).withValues(alpha: 0.28),
+            blurRadius: 4,
+            offset: const Offset(0, 1),
+          ),
+        ],
+      ),
+      child: Text(
+        'P',
+        style: TextStyle(
+          fontSize: size * 0.6,
+          fontWeight: FontWeight.w900,
+          color: const Color(0xFF4A2B00),
+          height: 1.0,
+        ),
+      ),
+    );
+  }
+}
+
 class TagChip extends StatelessWidget {
   const TagChip(this.label, {super.key, this.color});
 
@@ -93,8 +168,12 @@ class TagChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: c.withValues(alpha: 0.15),
+        color: c.withValues(alpha: AppColors.isDark ? 0.16 : 0.11),
         borderRadius: BorderRadius.circular(6),
+        border: Border.all(
+          color: c.withValues(alpha: AppColors.isDark ? 0.28 : 0.24),
+          width: 0.8,
+        ),
       ),
       child: Text(label,
           style: TextStyle(fontSize: 11, color: c, fontWeight: FontWeight.w700)),

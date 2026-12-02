@@ -91,6 +91,8 @@ ThemeData buildTheme({bool dark = false}) {
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         minimumSize: const Size(0, 48),
+        disabledBackgroundColor: AppColors.surfaceHigh,
+        disabledForegroundColor: AppColors.textSecondary,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
       ),
@@ -98,9 +100,17 @@ ThemeData buildTheme({bool dark = false}) {
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         minimumSize: const Size(0, 44),
+        foregroundColor: AppColors.textPrimary,
         side: BorderSide(color: AppColors.border),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
+    ),
+    tabBarTheme: TabBarThemeData(
+      labelColor: AppColors.blue,
+      unselectedLabelColor: AppColors.textSecondary,
+      indicatorColor: AppColors.blue,
+      labelStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+      unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,

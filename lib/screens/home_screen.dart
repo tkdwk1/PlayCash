@@ -197,8 +197,7 @@ class _ChadeokPlaytimeHeroState extends State<_ChadeokPlaytimeHero> {
                 runSpacing: 6,
                 children: [
                   _HeroTopPill(
-                    icon: Icons.monetization_on_rounded,
-                    iconColor: AppColors.gold,
+                    leading: const PointCoinIcon(size: 19),
                     child: TweenAnimationBuilder<int>(
                       tween: IntTween(begin: 0, end: s.points),
                       duration: const Duration(milliseconds: 500),
@@ -213,8 +212,11 @@ class _ChadeokPlaytimeHeroState extends State<_ChadeokPlaytimeHero> {
                     ),
                   ),
                   _HeroTopPill(
-                    icon: Icons.inventory_2_rounded,
-                    iconColor: accentPurple,
+                    leading: Icon(
+                      Icons.inventory_2_rounded,
+                      size: 17,
+                      color: accentPurple,
+                    ),
                     onTap: s.normalBoxes > 0
                         ? () => showBoxOpenPopup(context, golden: false)
                         : null,
@@ -228,8 +230,11 @@ class _ChadeokPlaytimeHeroState extends State<_ChadeokPlaytimeHero> {
                     ),
                   ),
                   _HeroTopPill(
-                    icon: Icons.vpn_key_rounded,
-                    iconColor: AppColors.gold,
+                    leading: Icon(
+                      Icons.vpn_key_rounded,
+                      size: 17,
+                      color: AppColors.gold,
+                    ),
                     onTap: s.goldenBoxes > 0
                         ? () => showBoxOpenPopup(context, golden: true)
                         : null,
@@ -613,12 +618,8 @@ class _ChadeokPlaytimeHeroState extends State<_ChadeokPlaytimeHero> {
                               child: Row(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
-                                  Icon(
-                                    Icons.monetization_on_rounded,
-                                    size: 18,
-                                    color: AppColors.gold,
-                                  ),
-                                  const SizedBox(width: 6),
+                                  const PointCoinIcon(size: 19),
+                                  const SizedBox(width: 7),
                                   Text(
                                     '광고 보고 플레이시간 +${Economy.dailyExtraPlayMinutesBonus}분 늘리기',
                                     style: TextStyle(
@@ -648,14 +649,12 @@ class _ChadeokPlaytimeHeroState extends State<_ChadeokPlaytimeHero> {
 
 class _HeroTopPill extends StatelessWidget {
   const _HeroTopPill({
-    required this.icon,
-    required this.iconColor,
+    required this.leading,
     required this.child,
     this.onTap,
   });
 
-  final IconData icon;
-  final Color iconColor;
+  final Widget leading;
   final Widget child;
   final VoidCallback? onTap;
 
@@ -665,7 +664,7 @@ class _HeroTopPill extends StatelessWidget {
     return Material(
       color: isDark
           ? AppColors.surface.withValues(alpha: 0.88)
-          : Colors.white.withValues(alpha: 0.92),
+          : Colors.white.withValues(alpha: 0.94),
       borderRadius: BorderRadius.circular(999),
       child: InkWell(
         borderRadius: BorderRadius.circular(999),
@@ -677,13 +676,13 @@ class _HeroTopPill extends StatelessWidget {
             border: Border.all(
               color: isDark
                   ? AppColors.border
-                  : Colors.white.withValues(alpha: 0.8),
+                  : AppColors.border.withValues(alpha: 0.7),
             ),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 17, color: iconColor),
+              leading,
               const SizedBox(width: 6),
               child,
             ],
@@ -755,26 +754,7 @@ class _ChadeokStepAction extends StatelessWidget {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Container(
-                    width: 16,
-                    height: 16,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: canClaim
-                          ? AppColors.gold
-                          : AppColors.textSecondary.withValues(alpha: 0.35),
-                    ),
-                    child: Text(
-                      'P',
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w900,
-                        color: canClaim ? Colors.black : AppColors.surface,
-                        height: 1.0,
-                      ),
-                    ),
-                  ),
+                  PointCoinIcon(size: 17, muted: !canClaim),
                   const SizedBox(width: 5),
                   Text(
                     '받기',
@@ -783,7 +763,7 @@ class _ChadeokStepAction extends StatelessWidget {
                       fontWeight: FontWeight.w800,
                       color: canClaim
                           ? Colors.white
-                          : AppColors.textSecondary.withValues(alpha: 0.7),
+                          : AppColors.textSecondary.withValues(alpha: 0.78),
                     ),
                   ),
                 ],

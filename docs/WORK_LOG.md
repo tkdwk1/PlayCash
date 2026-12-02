@@ -523,3 +523,17 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
    - **하단 연보라 광고 확장 배너**: `광고 보고 플레이시간 +25분 늘리기` 화이트 CTA 버튼 배치(화이트/다크 모드 모두 자동 대응).
 2. **검증 및 푸시**:
    - `flutter analyze` 0건, `flutter test` 53/53 통과, `update` 브랜치 푸시 완료.
+
+
+### 2026-12-02 (오후 7): 포인트 코인(`P`) 아이콘 통일, 스토어 보유 포인트 강조 및 전 화면 화이트/다크 가시성 패치
+1. **전용 포인트 코인 아이콘(`PointCoinIcon`) 신설 및 통일 (`lib/widgets/common.dart`, `home_screen.dart`, `store_screen.dart`, `reward_dialogs.dart`)**:
+   - 기존 달러(`$`) 아이콘과 `P` 원형 배지가 혼재하던 부분을 황금 그라데이션 + 굵은 **`P`** 각인 전용 코인 아이콘(`PointCoinIcon`, 비활성 `muted` 지원)으로 전 화면 통일.
+   - 홈 좌측 상단 포인트 필 · 5분 게이지 `[P 받기]` 버튼 · 광고 확장 버튼 · 스토어 상단/요약 카드 · 보상 다이얼로그에 일괄 적용.
+2. **스토어 보유 포인트 가시성 강화 (`lib/screens/store_screen.dart`)**:
+   - 앱바 우측에 `PointCoinIcon` + 고대비 보더 필로 보유 포인트 강조, 상품권 탭 최상단에 대형 **「내 보유 포인트」** 요약 카드(`교환 가능 N종` 배지 포함) 추가.
+3. **화이트/다크 모드 전체 가시성 완화 (`app_theme.dart`, `missions_screen.dart`, `matches_screen.dart`, `party_screen.dart`, `profile_screen.dart`, `common.dart`)**:
+   - `app_theme.dart`: `FilledButton` 비활성 색상(`surfaceHigh`/`textSecondary`), `OutlinedButton` 전경색(`textPrimary`), `TabBarTheme` 대비 통일.
+   - `TagChip`: 라이트/다크 모드 모두 또렷하도록 미세 테두리 및 배경 알파 조정.
+   - `missions_screen.dart`: `모두 받기` 및 개별 `받기/진행 중` 버튼의 활성(화이트 모드 흰 글씨 / 다크 모드 검정 글씨) · 비활성 대비 보강.
+   - `matches_screen.dart`, `party_screen.dart`, `profile_screen.dart`: 화이트 모드에서 흐렸던 실버 티어색·카카오 노란색(`#FEE500` → `#9E7400`), 파티장/멤버 아바타 아이콘 및 모집 등록 버튼 글씨색, 회원 탈퇴 다이얼로그 하드코딩 흰 글씨를 모두 동적 `AppColors`로 교정.
+4. **검증 및 푸시**: `flutter analyze` 0건, `flutter test` 53/53 통과, `update` 브랜치 푸시 완료.

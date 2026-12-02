@@ -21,8 +21,34 @@ class StoreScreen extends StatelessWidget {
           title: const Text('스토어'),
           actions: [
             Padding(
-              padding: const EdgeInsets.only(right: 16),
-              child: Center(child: PointsText(s.points, size: 15)),
+              padding: const EdgeInsets.only(right: 14),
+              child: Center(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: AppColors.gold.withValues(alpha: AppColors.isDark ? 0.18 : 0.14),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: AppColors.gold.withValues(alpha: AppColors.isDark ? 0.45 : 0.4),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const PointCoinIcon(size: 18),
+                      const SizedBox(width: 6),
+                      Text(
+                        '${fmtNum(s.points)} P',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w900,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
           ],
           bottom: TabBar(
@@ -43,13 +69,77 @@ class _CatalogTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppScope.of(context);
+    final exchangeableCount =
+        MockData.giftCards.where((c) => s.points >= c.pricePoints).length;
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        // 내 보유 포인트 요약 카드 (화이트/다크 모두 높은 가시성)
+        Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: AppColors.gold.withValues(alpha: AppColors.isDark ? 0.4 : 0.45),
+              width: 1.2,
+            ),
+            boxShadow: AppColors.isDark
+                ? null
+                : [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.04),
+                      blurRadius: 8,
+                      offset: const Offset(0, 3),
+                    ),
+                  ],
+          ),
+          child: Row(
+            children: [
+              const PointCoinIcon(size: 38),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '내 보유 포인트',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${fmtNum(s.points)} P',
+                      style: TextStyle(
+                        fontSize: 26,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: -0.5,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              TagChip(
+                exchangeableCount > 0
+                    ? '교환 가능 $exchangeableCount종'
+                    : '포인트 적립 중',
+                color: exchangeableCount > 0 ? AppColors.teal : AppColors.blue,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
         AccentCard(
           color: AppColors.gold,
-          child: Text('고액권일수록 포인트 할인! 10,000원권 1%, 50,000원권 2% 할인',
-              style: TextStyle(fontSize: 13)),
+          child: Text(
+            '고액권일수록 포인트 할인! 10,000원권 1%, 50,000원권 2% 할인',
+            style: TextStyle(fontSize: 13, color: AppColors.textPrimary),
+          ),
         ),
         const SizedBox(height: 12),
         ...MockData.giftCards.map((c) => Padding(
