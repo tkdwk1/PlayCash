@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../config/economy.dart';
 import '../models/models.dart';
+import '../services/patch_notes_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../utils/format.dart';
@@ -13,6 +14,7 @@ import '../widgets/common.dart';
 import '../widgets/reward_dialogs.dart';
 import 'main_shell.dart';
 import 'missions_screen.dart';
+import 'patch_notes_screen.dart';
 import 'roulette_screen.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -61,6 +63,8 @@ class HomeScreen extends StatelessWidget {
                   const SizedBox(height: 12),
                 ],
                 const _PubgOxQuizCard(),
+                const SizedBox(height: 16),
+                const _PubgPatchNotesSection(),
                 const SizedBox(height: 14),
                 const _GameSessionCard(),
                 const SectionTitle('내 상자'),
@@ -2179,6 +2183,304 @@ class _PubgOxQuizCardState extends State<_PubgOxQuizCard> {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// 홈 화면 최신 PUBG 공식 패치노트 섹션 (OX 퀴즈 바로 아래 배치)
+/// - Cloud Functions(`syncPubgPatchNotesWorker`, 6시간 주기) 자동 수집 결과를 캐시 표시
+class _PubgPatchNotesSection extends StatefulWidget {
+  const _PubgPatchNotesSection();
+
+  @override
+  State<_PubgPatchNotesSection> createState() => _PubgPatchNotesSectionState();
+}
+
+class _PubgPatchNotesSectionState extends State<_PubgPatchNotesSection> {
+  List<PubgPatchNote> _notes = const [];
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final cached = await PatchNotesService.loadCached();
+    if (mounted && cached.isNotEmpty) {
+      setState(() {
+        _notes = cached;
+        _loading = false;
+      });
+    }
+    final fresh = await PatchNotesService.fetchLatest();
+    if (mounted) {
+      setState(() {
+        if (fresh.isNotEmpty) _notes = fresh;
+        _loading = false;
+      });
+    }
+  }
+
+  void _openAll() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => PatchNotesListScreen(initialNotes: _notes),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    Theme.of(context);
+    final preview = _notes.take(2).toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Text(
+              '배그 최신 패치노트',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const Spacer(),
+            InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: _openAll,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      '전체보기',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      size: 17,
+                      color: AppColors.textSecondary,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        if (preview.isEmpty)
+          Material(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(14),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: _openAll,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 14,
+                ),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        color: AppColors.orange.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Icon(
+                        Icons.newspaper_rounded,
+                        color: AppColors.orange,
+                        size: 20,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        _loading
+                            ? '최신 배그 패치노트를 불러오는 중...'
+                            : 'PUBG 공식 패치노트 보러 가기',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                    ),
+                    if (_loading)
+                      const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    else
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        color: AppColors.textSecondary,
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          )
+        else
+          Column(
+            children: [
+              for (var i = 0; i < preview.length; i++) ...[
+                if (i > 0) const SizedBox(height: 8),
+                _HomePatchNoteRow(
+                  note: preview[i],
+                  onTap: () => openPatchNoteArticle(context, preview[i]),
+                ),
+              ],
+            ],
+          ),
+      ],
+    );
+  }
+}
+
+class _HomePatchNoteRow extends StatelessWidget {
+  const _HomePatchNoteRow({required this.note, required this.onTap});
+
+  final PubgPatchNote note;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.all(11),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: AppColors.border),
+          ),
+          child: Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: SizedBox(
+                  width: 80,
+                  height: 56,
+                  child: note.thumbnailUrl.isNotEmpty
+                      ? Image.network(
+                          note.thumbnailUrl,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => Container(
+                            color: AppColors.surfaceHigh,
+                            alignment: Alignment.center,
+                            child: Icon(
+                              Icons.newspaper_rounded,
+                              color: AppColors.orange,
+                              size: 22,
+                            ),
+                          ),
+                        )
+                      : Container(
+                          color: AppColors.surfaceHigh,
+                          alignment: Alignment.center,
+                          child: Icon(
+                            Icons.newspaper_rounded,
+                            color: AppColors.orange,
+                            size: 22,
+                          ),
+                        ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        if (note.isRecent) ...[
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 1.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.coral,
+                              borderRadius: BorderRadius.circular(5),
+                            ),
+                            child: const Text(
+                              'NEW',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                        ],
+                        Text(
+                          note.formattedDate,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      note.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    if (note.summary.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        note.summary,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 4),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 18,
+                color: AppColors.textSecondary,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

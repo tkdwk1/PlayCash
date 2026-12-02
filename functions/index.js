@@ -13,6 +13,7 @@ const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { logger } = require("firebase-functions");
 const admin = require("firebase-admin");
+const vm = require("vm");
 
 admin.initializeApp();
 const db = admin.firestore();
@@ -3963,5 +3964,221 @@ exports.adminListErrorReports = onCall(
       .map(({ _tsMs, ...rest }) => rest);
 
     return { success: true, reports };
+  }
+);
+
+// ═══════════════════════════════════════════════════════════════════════
+// PUBG 공식 패치노트 자동 수집 (6시간 주기) + 캐시 조회 API
+// - 1순위: pubg.com/ko/news?category=patch_notes (공식 한국어)
+// - 2순위: Steam ISteamNews API (appid=578080) 자동 폴백
+// ═══════════════════════════════════════════════════════════════════════
+const PATCH_NOTES_CACHE_DOC = "app_cache/pubg_patch_notes";
+const PATCH_NOTES_TTL_MS = 6 * 60 * 60 * 1000; // 6시간
+
+function parsePubgDateToIso(raw) {
+  if (!raw) return new Date().toISOString();
+  const s = String(raw).trim();
+  // "2026-11-30 11:24:48" (UTC) → ISO
+  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(s)) {
+    const d = new Date(s.replace(" ", "T") + "Z");
+    if (!Number.isNaN(d.getTime())) return d.toISOString();
+  }
+  const d = new Date(s);
+  return Number.isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
+}
+
+async function fetchPubgPatchNotesFromOfficial() {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12000);
+  try {
+    const res = await fetch("https://pubg.com/ko/news?category=patch_notes", {
+      headers: {
+        "User-Agent":
+          "Mozilla/5.0 (compatible; PlayCashBot/1.0; +https://playcash-app.web.app)",
+        "Accept-Language": "ko-KR,ko;q=0.9",
+      },
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      throw new Error(`pubg.com HTTP ${res.status}`);
+    }
+    const html = await res.text();
+    const m = html.match(/<script>window\.__NUXT__=([\s\S]*?)<\/script>/);
+    if (!m) {
+      throw new Error("window.__NUXT__ payload not found");
+    }
+    const expr = `(${m[1].replace(/;\s*$/, "")})`;
+    const nuxt = vm.runInNewContext(expr, Object.create(null), {
+      timeout: 1200,
+    });
+    const fetchObj = nuxt && typeof nuxt.fetch === "object" ? nuxt.fetch : {};
+    const newsKey = Object.keys(fetchObj).find(
+      (k) => fetchObj[k] && fetchObj[k].news && Array.isArray(fetchObj[k].news.posts)
+    );
+    const posts = newsKey ? fetchObj[newsKey].news.posts : [];
+    const items = posts
+      .filter((p) => p && p.postId && p.title)
+      .slice(0, 12)
+      .map((p) => {
+        const imgObj =
+          Array.isArray(p.images) && p.images.length > 0 ? p.images[0] : null;
+        const thumb = imgObj?.thumbUrl || imgObj?.imageUrl || "";
+        return {
+          id: `pubg_${p.postId}`,
+          postId: Number(p.postId),
+          title: String(p.title).trim(),
+          summary: String(p.summary || "").trim(),
+          url: `https://pubg.com/ko/news/${p.postId}`,
+          thumbnailUrl: String(thumb),
+          publishedAt: parsePubgDateToIso(p.displayStartTime || p.createdAt),
+          source: "pubg_official_ko",
+        };
+      });
+
+    if (items.length === 0) {
+      throw new Error("pubg.com returned 0 patch notes");
+    }
+    return { items, source: "pubg_official_ko" };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function fetchPubgPatchNotesFromSteam() {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10000);
+  try {
+    const url = `${STEAM_BASE_URL}/ISteamNews/GetNewsForApp/v2/?appid=${PUBG_APP_ID}&count=20&maxlength=260&feeds=steam_community_announcements&format=json`;
+    const res = await fetch(url, { signal: controller.signal });
+    if (!res.ok) {
+      throw new Error(`Steam News HTTP ${res.status}`);
+    }
+    const json = await res.json();
+    const rawList = json?.appnews?.newsitems || [];
+    const patchFiltered = rawList.filter((it) => {
+      const t = String(it.title || "").toLowerCase();
+      return (
+        t.includes("patch notes") ||
+        t.includes("update ") ||
+        t.includes("패치") ||
+        t.includes("업데이트")
+      );
+    });
+    const chosen = (patchFiltered.length >= 3 ? patchFiltered : rawList).slice(
+      0,
+      12
+    );
+    const items = chosen.map((it) => {
+      const cleanSummary = String(it.contents || "")
+        .replace(/\[[^\]]+\]/g, " ")
+        .replace(/<[^>]+>/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+      return {
+        id: `steam_${it.gid}`,
+        postId: 0,
+        title: String(it.title || "").trim(),
+        summary: cleanSummary.slice(0, 180),
+        url: String(it.url || `https://store.steampowered.com/news/app/${PUBG_APP_ID}`),
+        thumbnailUrl: "",
+        publishedAt: new Date((Number(it.date) || 0) * 1000).toISOString(),
+        source: "steam_news",
+      };
+    });
+    return { items, source: "steam_news" };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function syncPubgPatchNotesCore({ force = false } = {}) {
+  const cacheRef = db.doc(PATCH_NOTES_CACHE_DOC);
+  const snap = await cacheRef.get();
+  const cached = snap.exists ? snap.data() || {} : null;
+  const cachedItems = Array.isArray(cached?.items) ? cached.items : [];
+  const updatedMs = toEpochMs(cached?.updatedAt);
+  const isFresh =
+    cachedItems.length > 0 && Date.now() - updatedMs < PATCH_NOTES_TTL_MS;
+
+  if (!force && isFresh) {
+    return {
+      items: cachedItems,
+      source: cached.source || "pubg_official_ko",
+      updatedAt: new Date(updatedMs).toISOString(),
+      fromCache: true,
+    };
+  }
+
+  let fetched;
+  try {
+    fetched = await fetchPubgPatchNotesFromOfficial();
+  } catch (err) {
+    logger.warn(
+      `⚠️ [패치노트] pubg.com 한국 공식 파싱 실패 → Steam News 폴백: ${err.message}`
+    );
+    try {
+      fetched = await fetchPubgPatchNotesFromSteam();
+    } catch (steamErr) {
+      logger.error(`❌ [패치노트] Steam News 폴백도 실패: ${steamErr.message}`);
+      if (cachedItems.length > 0) {
+        return {
+          items: cachedItems,
+          source: cached.source || "cache",
+          updatedAt: updatedMs ? new Date(updatedMs).toISOString() : null,
+          fromCache: true,
+        };
+      }
+      return { items: [], source: "none", updatedAt: null, fromCache: false };
+    }
+  }
+
+  const nowIso = new Date().toISOString();
+  await cacheRef.set(
+    {
+      items: fetched.items,
+      source: fetched.source,
+      latestId: fetched.items[0]?.id || "",
+      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      updatedAtIso: nowIso,
+    },
+    { merge: true }
+  );
+
+  logger.info(
+    `📰 [패치노트 동기화 완료] source=${fetched.source}, count=${fetched.items.length}, latest="${fetched.items[0]?.title || ""}"`
+  );
+  return {
+    items: fetched.items,
+    source: fetched.source,
+    updatedAt: nowIso,
+    fromCache: false,
+  };
+}
+
+exports.syncPubgPatchNotesWorker = onSchedule(
+  {
+    schedule: "every 6 hours",
+    timeZone: "Asia/Seoul",
+    region: "us-central1",
+    memory: "256MiB",
+    maxInstances: 1,
+  },
+  async () => {
+    await syncPubgPatchNotesCore({ force: true });
+  }
+);
+
+exports.getPubgPatchNotes = onCall(
+  { region: "us-central1", memory: "256MiB", maxInstances: 3 },
+  async (request) => {
+    const force = Boolean(request.data?.forceRefresh);
+    const result = await syncPubgPatchNotesCore({ force });
+    return {
+      success: true,
+      items: result.items,
+      source: result.source,
+      updatedAt: result.updatedAt,
+      fromCache: result.fromCache,
+    };
   }
 );

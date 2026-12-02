@@ -554,3 +554,15 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
 3. **홈 화면 UI (`home_screen.dart`, `reward_dialogs.dart`)**:
    - 홈 화면 플레이시간 게이지 바로 아래에 차덕 스타일 **`_PubgOxQuizCard`** 배치 (화이트/다크 모드 최적화, O/X 버튼, 정답 해설, `광고 보고 한 문제 더 풀기` 버튼).
 4. **단위 테스트 추가 (`test/pubg_quiz_test.dart`)**: 60문항 무결성·O/X 균형·정답/오답 보상·광고 추가 해금·중복 방지·06:00 KST 리셋 검증.
+
+
+### 2026-12-02 (오후 9): 배틀그라운드 공식 패치노트 자동 수집(6시간 주기) 및 홈 화면 인앱 열람 구현
+1. **Cloud Functions 자동 수집 워커 & 캐시 조회 API (`functions/index.js`)**:
+   - `syncPubgPatchNotesWorker` (`onSchedule("every 6 hours")`, 256MiB, 비용 $0.00): PUBG 한국 공식 홈페이지(`pubg.com/ko/news?category=patch_notes`)의 Nuxt SSR 페이로드에서 최신 한국어 패치노트(제목·요약·썸네일·날짜·원문 URL)를 자동 파싱해 Firestore `app_cache/pubg_patch_notes`에 저장.
+   - 공식 페이지 파싱 실패 시 Steam 공식 뉴스 API(`ISteamNews/GetNewsForApp/v2`, `appid=578080`)로 자동 폴백해 중단 없는 제공 보장.
+   - `getPubgPatchNotes` (`onCall`): 6시간 TTL 캐시 즉시 반환(미캐시/만료 시 즉시 동기화, `forceRefresh` 지원).
+2. **클라이언트 서비스·인앱 뷰어·홈 화면 섹션 (`lib/services/patch_notes_service.dart`, `lib/screens/patch_notes_screen.dart`, `lib/screens/home_screen.dart`)**:
+   - `PatchNotesService`: `SharedPreferences` 로컬 캐시(0ms 즉시 표시) + `getPubgPatchNotes` 백그라운드 갱신.
+   - 홈 화면 OX 퀴즈 바로 아래에 **`배그 최신 패치노트 · 전체보기`** 섹션(최신 2건 썸네일 카드 + `NEW` 배지) 배치.
+   - `PatchNotesListScreen`(당겨서 새로고침) 및 `PatchNoteWebViewScreen`(모바일 인앱 WebView 원문 열람 + 외부 브라우저 열기) 구현.
+3. **단위 테스트 추가 (`test/patch_notes_test.dart`)**: `PubgPatchNote` JSON 직렬화·KST 날짜 포맷·소스 라벨 검증.
