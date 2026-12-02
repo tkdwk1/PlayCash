@@ -1623,7 +1623,7 @@ class _MissionShortcutCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            '오늘 받은 미션 상자 ${s.todayMissionBoxesEarned}개 (시간 보상 한도와 별도 지급)',
+            '오늘 받은 미션 보급상자 ${s.todayMissionBoxesEarned}개 (플레이시간 보상과 별도 지급)',
             style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
           ),
           const SizedBox(height: 4),
@@ -1637,14 +1637,18 @@ class _MissionShortcutCard extends StatelessWidget {
             child: FilledButton.icon(
               style: FilledButton.styleFrom(
                 backgroundColor: hasReward ? AppColors.teal : AppColors.blue,
-                foregroundColor: hasReward ? Colors.black : Colors.white,
+                foregroundColor: hasReward
+                    ? (AppColors.isDark ? Colors.black : Colors.white)
+                    : Colors.white,
               ),
               onPressed: () => openMissions(context),
               icon: Icon(hasReward ? Icons.inventory_2 : Icons.assignment),
               label: Text(
                 hasReward
-                    ? '미션 보상 탭으로 이동 (상자 +${s.claimableMissionBoxes} 수령 가능)'
-                    : '미션 보상 탭으로 이동',
+                    ? '미션 보상 받기 (+${s.claimableMissionBoxes}개)'
+                    : '미션 보러 가기',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontWeight: FontWeight.w800),
               ),
             ),

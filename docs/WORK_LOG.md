@@ -537,3 +537,5 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
    - `missions_screen.dart`: `모두 받기` 및 개별 `받기/진행 중` 버튼의 활성(화이트 모드 흰 글씨 / 다크 모드 검정 글씨) · 비활성 대비 보강.
    - `matches_screen.dart`, `party_screen.dart`, `profile_screen.dart`: 화이트 모드에서 흐렸던 실버 티어색·카카오 노란색(`#FEE500` → `#9E7400`), 파티장/멤버 아바타 아이콘 및 모집 등록 버튼 글씨색, 회원 탈퇴 다이얼로그 하드코딩 흰 글씨를 모두 동적 `AppColors`로 교정.
 4. **검증 및 푸시**: `flutter analyze` 0건, `flutter test` 53/53 통과, `update` 브랜치 푸시 완료.
+
+- **홈 미션 바로가기 버튼 정리 (`lib/screens/home_screen.dart`)**: 2줄 줄바꿈 방지(`미션 보상 받기 (+N개)` / `미션 보러 가기`, `maxLines: 1`) 및 화이트 모드 에메랄드 배경 위 흰 글씨 적용으로 가시성 개선.
