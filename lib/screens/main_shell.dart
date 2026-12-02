@@ -35,9 +35,41 @@ class MainShell extends StatefulWidget {
 class _MainShellState extends State<MainShell> {
   int _index = 0;
 
+  late final List<ScrollController> _scrollControllers = List.generate(
+    _pages.length,
+    (_) => ScrollController(),
+  );
+
+  @override
+  void dispose() {
+    for (final c in _scrollControllers) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
   void _setTab(int i) {
-    if (_index == i) return;
+    if (_index == i) {
+      _scrollTabToTop(i);
+      return;
+    }
     setState(() => _index = i);
+  }
+
+  /// 현재 선택된 탭을 다시 눌렀을 때 해당 탭의 스크롤을 최상단으로 부드럽게 이동
+  void _scrollTabToTop(int i) {
+    if (i < 0 || i >= _scrollControllers.length) return;
+    final ctrl = _scrollControllers[i];
+    if (!ctrl.hasClients) return;
+    for (final pos in List<ScrollPosition>.from(ctrl.positions)) {
+      if (pos.pixels > 0) {
+        pos.animateTo(
+          0,
+          duration: const Duration(milliseconds: 350),
+          curve: Curves.easeOutCubic,
+        );
+      }
+    }
   }
 
   static const _pages = [
@@ -55,7 +87,16 @@ class _MainShellState extends State<MainShell> {
     final claimable = s.claimableMissionCount;
 
     return Scaffold(
-      body: IndexedStack(index: _index, children: _pages),
+      body: IndexedStack(
+        index: _index,
+        children: [
+          for (var i = 0; i < _pages.length; i++)
+            PrimaryScrollController(
+              controller: _scrollControllers[i],
+              child: _pages[i],
+            ),
+        ],
+      ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,

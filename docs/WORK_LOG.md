@@ -572,3 +572,5 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
 - **특별 룰렛 티켓 획득 축하 팝업 & 광고 플레이시간 확장 최대 3회(`roulette_screen.dart`, `economy.dart`, `app_state.dart`, `home_screen.dart`, `reward_dialogs.dart`, `profile_screen.dart`, `functions/index.js`)**:
   - 일일 출석 룰렛에서 특별 룰렛 티켓 드롭 시 즉시 전용 골드 축하 팝업(`특별 룰렛 티켓 1장 획득!` + `특별 룰렛 가기` 바로가기 버튼)을 띄워 획득 여부를 확실하게 인지하도록 개선.
   - 광고 보고 플레이시간 늘리기 한도를 기존 1회(+25분, 125분) → **최대 3회(+25분 × 3 = +75분, 최대 175분 / 35구간)**로 클라이언트·서버(`syncDemoState`) 모두 확장하고 횟수(`N/3`)를 버튼·다이얼로그에 표시.
+
+- **전체 하단 탭 재탭 시 최상단 부드러운 스크롤 복귀 (`lib/screens/main_shell.dart`)**: 6개 탭(홈·미션·매치·파티·스토어·내 정보) 각각에 전용 `PrimaryScrollController`를 연결해, 스크롤이 내려간 상태에서 현재 탭을 다시 누르면 `350ms easeOutCubic` 애니메이션으로 최상단으로 부드럽게 이동하도록 구현 (`TabBarView` 멀티 포지션 안전 처리 포함).
