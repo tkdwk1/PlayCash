@@ -30,6 +30,7 @@ class MockData {
     required int minutes,
     required String mode,
     required int timeBoxesAwarded,
+    int claimableBoxes = 0,
     required int minMinutes,
     bool partyVerified = false,
   }) {
@@ -72,6 +73,7 @@ class MockData {
       survived: Duration(minutes: min(minutes, 35)),
       playedAt: DateTime.now(),
       boxesAwarded: awarded,
+      claimableBoxes: tooShort ? 0 : claimableBoxes,
       partyVerified: partyVerified,
       rejectReason: tooShort ? '최소 생존 시간($minMinutes분) 미달' : null,
       assists: assists,
@@ -86,7 +88,9 @@ class MockData {
       isPreSignup: false,
       rewardStatus: tooShort
           ? 'UNDER_5MIN'
-          : (awarded > 0 ? 'REWARDED' : 'DAILY_CAP'),
+          : (claimableBoxes > 0
+              ? 'CLAIMABLE'
+              : (awarded > 0 ? 'REWARDED' : 'DAILY_CAP')),
     );
   }
 

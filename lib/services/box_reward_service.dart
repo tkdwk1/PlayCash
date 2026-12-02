@@ -219,6 +219,14 @@ class BoxRewardService {
     });
   }
 
+  /// 매치 기록 화면에서 수동으로 매치 상자(+n) 수령 요청 (5% 황금상자 광고 찬스 및 일일 한도 검증 포함)
+  Future<Map<String, dynamic>?> claimMatchRewardOnServer(String matchId) async {
+    if (isMock) return null;
+    return await _callFunction('claimMatchReward', {
+      'matchId': matchId,
+    });
+  }
+
   /// 가입 직후 또는 매치 기록 탭 [전적 갱신] 시 실제 PUBG 공식 API에서 최근 매치 전적을 즉시 조회·동기화
   Future<Map<String, dynamic>?> syncPlayerMatchesOnServer({
     String? pubgName,

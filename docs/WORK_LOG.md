@@ -425,8 +425,6 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
    - **오전 6시 KST 일일 초기화 & 서버 검증(`app_state.dart`, `functions/index.js`)**:
      - `dailyAdRouletteUsed` / `dailyAdRouletteCycleKey`를 도입해 매일 06:00 KST에 무료 1회 및 광고 추가 2회가 모두 초기화되도록 처리(SharedPreferences 및 Firestore 동기화 포함).
      - 서버 `syncDemoState(sync_roulette_reward)`에서 `isAdSpin` 일일 2회 한도 검증 및 `analytics_daily.rewardedAdsCompleted` 집계를 반영.
-
-
 ### 2026-12-02 (오후): `P2-08` Crashlytics + 오류 알림 구현 · 배포 및 세션 핸드오프
 1. **`P2-08` Firebase Crashlytics + 치명 오류 운영자 FCM 알림 구현 (`af8e7f7`, `update` 브랜치 푸시 완료)**:
    - `firebase_crashlytics` 패키지 추가 및 `lib/services/crash_reporting_service.dart` 신설 (`FlutterError.onError`, `PlatformDispatcher.instance.onError`, 60초 중복 전송 방지, `setUserIdentifier`).
@@ -453,3 +451,13 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
    - `flutter build ios --release` 성공(`Runner.app` 42.8MB) 및 아이폰(`00008130-000929D800EB8D3A`) 실기기 설치 완료.
 
 - **전역/프로젝트 에이전트 수칙 추가 (`~/.gemini/config/GEMINI.md`, `AGENTS.md`)**: 코드 수정 및 작업 착수 전 항상 `git pull` 우선 실행 규칙 반영.
+
+
+### 2026-12-02 (오후 3): 매치 기록 수동 상자 수령(`+n 받기`) · 5% 황금상자 광고 팝업 · 일일 상자 한도 +5개 광고 확장
+1. **매치 보상 수동 수령 전환(`CLAIMABLE` → `claimMatchReward`)**:
+   - `syncUserMatchesCore` 및 데모 `endGame()`에서 매치 감지 시 상자를 자동 지급하지 않고 `rewardStatus = "CLAIMABLE"`, `claimableBoxes = +n` 상태로 기록.
+   - 신규 Cloud Function `claimMatchReward`를 배포하여, 유저가 `[매치 기록]` 화면에서 **`+n 눌러서 받기`** 배지(또는 상세 시트 하단 버튼)를 클릭할 때 상자가 수령(수령 시점부터 24시간 유효기간)되고 원장(`MATCH_REWARD`) 및 `analytics_daily.boxesEarned`에 기록되도록 구현.
+2. **수령 시 5% 확률 황금상자 영상 광고 팝업(`matchClaimGoldenOfferChance = 0.05`)**:
+   - 매치 상자 수령 시 5% 확률로 `goldenAdOffered`가 발생하면 **`5% 행운! 황금상자 찬스`** 팝업(`showMatchGoldenBoxOfferDialog`)을 노출하고, 영상 광고 시청 완료 시 황금상자 `+1개`(24시간 유효기간, `MATCH_CLAIM_GOLDEN_AD` 원장 및 `rewardedAdsCompleted: 1` 집계)를 지급.
+3. **일일 매치 보상 상자 한도 +5개 광고 확장(`dailyExtraBoxCapBonus = 5`)**:
+   - 매치 기록 상단 바(`_DailyMatchCapBar`), 홈 포인트 카드, 그리고 기본 한도 도달 시 자동 안내 다이얼로그(`showExpandDailyBoxCapDialog`)에서 영상 광고를 시청하면 당일 매치 상자 한도가 **`기본 한도 → 기본 한도 + 5개`**로 즉시 확장되며 매일 오전 6시 KST에 초기화되도록 구현.

@@ -336,5 +336,65 @@ void main() {
       expect(nextRes.streak, 2);
       expect(s.dailyAdRouletteRemaining, 2);
     });
+
+    test('매치 보상은 자동 지급되지 않고 매치 기록에서 +n 수령 시 지급되며, 5% 황금상자 찬스와 일일 +5개 한도 확장이 동작한다', () async {
+      var clock = DateTime.utc(2026, 4, 5, 20, 30); // KST 05:30
+      final s = AppState(clock: () => clock);
+      s.completeCasualVerification();
+      expect(s.normalBoxes, 0);
+
+      // 15분 생존 매치 종료 → 자동 지급 없이 CLAIMABLE(+3)로 기록
+      s.sessionMinutes = 15;
+      s.queuedTimeBoxes = 3;
+      final st = s.endGame();
+      expect(st.match.canClaimBoxes, isTrue);
+      expect(st.match.claimableBoxes, 3);
+      expect(s.normalBoxes, 0);
+      expect(s.unclaimedMatchBoxesCount, 3);
+
+      // 매치 기록에서 +3 수령 + 5% 황금상자 찬스 발동 검증
+      final claimRes = await s.claimMatchBoxesAsync(
+        st.match,
+        debugForceGoldenOffer: true,
+      );
+      expect(claimRes.grantedBoxes, 3);
+      expect(claimRes.goldenAdOffered, isTrue);
+      expect(s.normalBoxes, 3);
+      expect(s.unclaimedMatchBoxesCount, 0);
+      expect(s.matches.first.canClaimBoxes, isFalse);
+      expect(s.matches.first.boxesAwarded, 3);
+
+      // 5% 황금상자 광고 시청 보상 수령
+      final beforeGolden = s.goldenBoxes;
+      await s.claimMatchGoldenAdOfferAsync();
+      expect(s.goldenBoxes, beforeGolden + 1);
+
+      // 기본 한도(20개) 도달 시 capReached=true 반환 후 광고로 +5개(25개) 확장
+      s.todayBoxesEarned = Economy.dailyBoxCap;
+      s.sessionMinutes = 25;
+      s.queuedTimeBoxes = 5;
+      final st2 = s.endGame();
+
+      final capRes = await s.claimMatchBoxesAsync(st2.match);
+      expect(capRes.capReached, isTrue);
+      expect(capRes.canExpandCap, isTrue);
+
+      final expanded = await s.expandDailyBoxCapWithAdAsync();
+      expect(expanded, isTrue);
+      expect(s.effectiveDailyBoxCap, Economy.dailyBoxCap + 5);
+      expect(s.canExpandDailyBoxCap, isFalse);
+
+      final afterExpandRes = await s.claimMatchBoxesAsync(st2.match);
+      expect(afterExpandRes.grantedBoxes, 5);
+      expect(s.todayBoxesEarned, Economy.dailyBoxCap + 5);
+
+      // 오전 06:00 KST 경과 시 확장 한도가 다시 기본 한도로 초기화
+      clock = DateTime.utc(2026, 4, 5, 21, 10);
+      s.sessionMinutes = 5;
+      s.queuedTimeBoxes = 1;
+      s.endGame();
+      expect(s.effectiveDailyBoxCap, Economy.dailyBoxCap);
+      expect(s.canExpandDailyBoxCap, isTrue);
+    });
   });
 }

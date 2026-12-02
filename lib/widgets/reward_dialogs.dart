@@ -4,10 +4,12 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import '../config/economy.dart';
+import '../models/models.dart';
 import '../services/analytics_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../utils/format.dart';
+import 'common.dart';
 
 // ════════════════════════════════════════
 // 상자 개봉 연출
@@ -589,6 +591,224 @@ Future<void> _showAdOffer(BuildContext context) async {
     barrierDismissible: false,
     builder: (_) => _AdBonusRewardDialog(bonusFuture: bonusFuture),
   );
+}
+
+/// 영상 광고를 시청하고 오늘 매치 보상 상자 한도를 +5개 확장 (예: 20→25 / 30→35, 오전 6시 초기화)
+Future<bool> showExpandDailyBoxCapDialog(
+  BuildContext context, {
+  bool fromCapReached = false,
+}) async {
+  final s = AppScope.read(context);
+  if (!s.canExpandDailyBoxCap) return false;
+  final baseCap = Economy.runtimeDailyBoxCap;
+  final nextCap = baseCap + Economy.dailyExtraBoxCapBonus;
+
+  final accept = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: AppColors.surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      title: Row(
+        children: [
+          const Icon(Icons.add_box_outlined, color: AppColors.gold),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              fromCapReached
+                  ? '일일 매치 상자 한도 도달!'
+                  : '일일 상자 한도 +${Economy.dailyExtraBoxCapBonus}개 확장',
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
+            ),
+          ),
+        ],
+      ),
+      content: Text(
+        fromCapReached
+            ? '오늘 기본 매치 상자 한도($baseCap개)를 모두 채웠어요.\n영상 광고를 시청하면 오늘 한도가 $baseCap개 → $nextCap개로 늘어나 바로 수령할 수 있어요! (매일 오전 ${Economy.dailyResetHour}시 초기화)'
+            : '영상 광고를 시청하면 오늘 받을 수 있는 매치 보상 상자 한도가 $baseCap개 → $nextCap개로 늘어납니다.\n(하루 1회 · 매일 오전 ${Economy.dailyResetHour}시 초기화)',
+        style: const TextStyle(
+          color: AppColors.textSecondary,
+          fontSize: 13,
+          height: 1.45,
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: const Text('닫기'),
+        ),
+        FilledButton.icon(
+          onPressed: () => Navigator.pop(ctx, true),
+          icon: const Icon(Icons.play_circle_outline, size: 18),
+          label: Text('광고 보고 +${Economy.dailyExtraBoxCapBonus}개 늘리기'),
+        ),
+      ],
+    ),
+  );
+  if (accept != true || !context.mounted) return false;
+
+  unawaited(
+    AnalyticsService.logRewardedAdShown(placement: 'expand_daily_box_cap'),
+  );
+  final watched = await showRewardedAd(
+    context,
+    seconds: Economy.bonusAdSeconds,
+    title: '일일 상자 한도 +${Economy.dailyExtraBoxCapBonus}개 확장',
+  );
+  if (!watched || !context.mounted) return false;
+
+  final ok = await s.expandDailyBoxCapWithAdAsync();
+  if (ok) {
+    unawaited(
+      AnalyticsService.logRewardedAdCompleted(
+        placement: 'expand_daily_box_cap',
+        rewardPoints: 0,
+      ),
+    );
+    if (context.mounted) {
+      showSnack(
+        context,
+        '오늘 매치 상자 한도가 ${s.effectiveDailyBoxCap}개로 확장되었어요!',
+      );
+    }
+  }
+  return ok;
+}
+
+/// 매치 상자 수령 시 5% 확률로 등장하는 '영상 광고 보고 황금상자 받기' 팝업
+Future<void> showMatchGoldenBoxOfferDialog(BuildContext context) async {
+  final accept = await showDialog<bool>(
+    context: context,
+    barrierDismissible: false,
+    builder: (ctx) => Dialog(
+      backgroundColor: AppColors.surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: AppColors.gold.withValues(alpha: 0.16),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.workspace_premium,
+                size: 42,
+                color: AppColors.gold,
+              ),
+            ),
+            const SizedBox(height: 14),
+            const Text(
+              '5% 행운! 황금상자 찬스',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 19,
+                fontWeight: FontWeight.w900,
+                color: AppColors.gold,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '매치 상자 수령 중 5% 확률의 행운 찬스가 떴어요!\n짧은 영상 광고를 시청하면 황금상자 1개(최대 ${Economy.goldenBoxMax}P)를 바로 드립니다.',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: AppColors.textSecondary,
+                fontSize: 13,
+                height: 1.45,
+              ),
+            ),
+            const SizedBox(height: 20),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.gold,
+                  foregroundColor: Colors.black,
+                ),
+                onPressed: () => Navigator.pop(ctx, true),
+                icon: const Icon(Icons.play_circle_fill, size: 18),
+                label: const Text(
+                  '영상 광고 보고 황금상자 받기',
+                  style: TextStyle(fontWeight: FontWeight.w900),
+                ),
+              ),
+            ),
+            const SizedBox(height: 4),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('다음에'),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  if (accept != true || !context.mounted) return;
+  final s = AppScope.read(context);
+  unawaited(
+    AnalyticsService.logRewardedAdShown(placement: 'match_claim_golden_box'),
+  );
+  final watched = await showRewardedAd(
+    context,
+    seconds: Economy.goldenAdSeconds,
+    title: '행운의 황금상자 받기',
+  );
+  if (!watched || !context.mounted) return;
+
+  await s.claimMatchGoldenAdOfferAsync();
+  unawaited(
+    AnalyticsService.logRewardedAdCompleted(
+      placement: 'match_claim_golden_box',
+      rewardPoints: 0,
+    ),
+  );
+  if (context.mounted) {
+    showSnack(context, '행운의 황금상자 +1개가 지급되었어요!');
+  }
+}
+
+/// 매치 기록에서 +n 버튼을 눌렀을 때 상자 수령 + 한도 확장 안내 + 5% 황금상자 팝업 처리
+Future<void> handleClaimMatchBoxes(
+  BuildContext context,
+  MatchRecord match,
+) async {
+  final s = AppScope.read(context);
+  final res = await s.claimMatchBoxesAsync(match);
+  if (!context.mounted) return;
+
+  if (res.expired) {
+    showSnack(context, '24시간 수령 기한이 만료된 매치입니다.');
+    return;
+  }
+
+  if (res.capReached) {
+    if (res.canExpandCap) {
+      final expanded = await showExpandDailyBoxCapDialog(
+        context,
+        fromCapReached: true,
+      );
+      if (expanded && context.mounted) {
+        await handleClaimMatchBoxes(context, match);
+      }
+    } else {
+      showSnack(
+        context,
+        '오늘 매치 상자 최대 한도(${s.effectiveDailyBoxCap}개)를 모두 수령했어요. (오전 ${Economy.dailyResetHour}시 초기화)',
+      );
+    }
+    return;
+  }
+
+  if (res.grantedBoxes > 0) {
+    showSnack(context, '매치 보상 상자 +${res.grantedBoxes}개를 수령했어요!');
+    if (res.goldenAdOffered && context.mounted) {
+      await showMatchGoldenBoxOfferDialog(context);
+    }
+  }
 }
 
 class _AdBonusRewardDialog extends StatefulWidget {

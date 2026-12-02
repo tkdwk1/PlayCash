@@ -97,6 +97,7 @@ class MatchRecord {
     required this.survived,
     required this.playedAt,
     required this.boxesAwarded,
+    this.claimableBoxes = 0,
     this.partyVerified = false,
     this.rejectReason,
     this.assists = 0,
@@ -127,6 +128,7 @@ class MatchRecord {
   final Duration survived;
   final DateTime playedAt;
   final int boxesAwarded;
+  final int claimableBoxes;
   final bool partyVerified;
   final String? rejectReason;
 
@@ -150,9 +152,48 @@ class MatchRecord {
   final String platform;
   final String? pubgName;
 
-  /// 보상이 실제 지급되었거나 본인인증 승격이 완료된 매치 여부
+  /// 수령 완료된 새로운 MatchRecord 반환
+  MatchRecord copyClaimed(int grantedBoxes) {
+    return MatchRecord(
+      id: id,
+      map: map,
+      mode: mode,
+      rank: rank,
+      totalTeams: totalTeams,
+      kills: kills,
+      damage: damage,
+      survived: survived,
+      playedAt: playedAt,
+      boxesAwarded: grantedBoxes,
+      claimableBoxes: 0,
+      partyVerified: partyVerified,
+      rejectReason: null,
+      assists: assists,
+      dbnos: dbnos,
+      headshotKills: headshotKills,
+      longestKill: longestKill,
+      totalDistanceM: totalDistanceM,
+      heals: heals,
+      boosts: boosts,
+      teammates: teammates,
+      hasTeammateMeta: hasTeammateMeta,
+      isPreSignup: isPreSignup,
+      rewardStatus: 'REWARDED',
+      isCasual: isCasual,
+      isArcadeOrEvent: isArcadeOrEvent,
+      verifiedPromoted: verifiedPromoted,
+      platform: platform,
+      pubgName: pubgName,
+    );
+  }
+
+  /// 매치 기록에서 아직 수령하지 않은 상자(+n)가 남아있는지 여부
+  bool get canClaimBoxes =>
+      !isPreSignup && rewardStatus == 'CLAIMABLE' && claimableBoxes > 0;
+
+  /// 보상이 실제 지급되었거나 수령 대기 중이거나 본인인증 승격이 완료된 매치 여부
   bool get isRewarded =>
-      !isPreSignup && (boxesAwarded > 0 || verifiedPromoted);
+      !isPreSignup && (boxesAwarded > 0 || verifiedPromoted || canClaimBoxes);
 
   static const Map<String, String> _mapNameKo = {
     'Baltic_Main': '에란겔',
@@ -232,6 +273,7 @@ class MatchRecord {
     final boxes = (d['boxesGranted'] as num?)?.toInt() ??
         (d['boxesAwarded'] as num?)?.toInt() ??
         0;
+    var claimable = (d['claimableBoxes'] as num?)?.toInt() ?? 0;
     final preSignup = d['isPreSignup'] == true || d['rewardStatus'] == 'PRE_SIGNUP';
     final casual = d['isCasual'] == true;
     final matchType = (d['matchType'] as String? ?? '').toLowerCase();
@@ -244,13 +286,25 @@ class MatchRecord {
             matchType == 'custom' ||
             matchType == 'training');
     final promoted = d['verifiedPromoted'] == true;
-    final status = d['rewardStatus'] as String? ??
+    var status = d['rewardStatus'] as String? ??
         (preSignup
             ? 'PRE_SIGNUP'
-            : (boxes > 0 || promoted ? 'REWARDED' : 'UNDER_5MIN'));
+            : (boxes > 0 || promoted
+                ? 'REWARDED'
+                : (claimable > 0 ? 'CLAIMABLE' : 'UNDER_5MIN')));
+
+    // 미수령 매치(CLAIMABLE)가 종료 시점으로부터 24시간을 초과한 경우 만료 처리
+    if (status == 'CLAIMABLE' && claimable > 0) {
+      final matchEnd = played.add(Duration(seconds: sec));
+      final expireAt = matchEnd.add(const Duration(hours: 24, minutes: 2));
+      if (DateTime.now().isAfter(expireAt)) {
+        status = 'EXPIRED';
+        claimable = 0;
+      }
+    }
 
     String? reject = d['rejectReason'] as String?;
-    if (reject == null && boxes == 0 && !promoted) {
+    if (reject == null && boxes == 0 && claimable == 0 && !promoted) {
       switch (status) {
         case 'PRE_SIGNUP':
           reject = '가입 전 매치';
@@ -299,6 +353,7 @@ class MatchRecord {
       survived: Duration(seconds: sec),
       playedAt: played,
       boxesAwarded: boxes,
+      claimableBoxes: status == 'CLAIMABLE' ? claimable : 0,
       partyVerified: d['partyVerified'] == true,
       rejectReason: reject,
       assists: (d['assists'] as num?)?.toInt() ?? 0,

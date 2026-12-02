@@ -929,6 +929,7 @@ async function syncUserMatchesCore({
 
       let verifiedPromoted = false;
       let boxesToGrant = 0;
+      let claimableBoxes = 0;
 
       // 1. 캐주얼 모드 5분 인증 확인
       if (!uData.ownershipVerified && uData.casualVerificationStartedAt) {
@@ -979,17 +980,11 @@ async function syncUserMatchesCore({
         rewardStatus = "EXPIRED";
         rejectReason = "24시간 유효기간 만료";
       } else {
-        const currentToday =
-          dailyKey === currentDailyKey ? uData.dailyStats?.boxesFromSurvival || 0 : 0;
-        const remainingCap = Math.max(0, 20 - currentToday);
-        boxesToGrant = Math.min(Math.floor(parsed.timeSurvivedMin / 5), remainingCap);
-        if (boxesToGrant > 0) {
-          rewardStatus = verifiedPromoted ? "VERIFIED_AND_REWARDED" : "REWARDED";
-          rejectReason = null;
-        } else {
-          rewardStatus = "DAILY_CAP";
-          rejectReason = "일일 한도 도달";
-        }
+        // 매치 감지 시 자동 지급하지 않고, [매치 기록] 화면에서 유저가 직접 +n을 눌러 수령하도록 CLAIMABLE로 기록
+        claimableBoxes = Math.max(1, Math.floor(parsed.timeSurvivedMin / 5));
+        boxesToGrant = 0;
+        rewardStatus = "CLAIMABLE";
+        rejectReason = null;
       }
 
       const userUpdates = {
@@ -1168,6 +1163,7 @@ async function syncUserMatchesCore({
         rewardStatus,
         rejectReason,
         boxesGranted: boxesToGrant,
+        claimableBoxes,
         verifiedPromoted,
         matchCreatedAt: parsed.createdAtIso,
         playedAt: admin.firestore.Timestamp.fromMillis(parsed.playedAtMs),
@@ -1178,6 +1174,7 @@ async function syncUserMatchesCore({
       return {
         verifiedPromoted,
         boxesToGrant,
+        claimableBoxes,
         fcmToken: uData.fcmToken || null,
         matchDocData: {
           ...matchDocData,
@@ -1187,23 +1184,15 @@ async function syncUserMatchesCore({
     });
 
     if (txResult) {
-      totalNewlyRewardedBoxes += txResult.boxesToGrant || 0;
+      totalNewlyRewardedBoxes += txResult.claimableBoxes || 0;
       if (txResult.verifiedPromoted) anyVerifiedPromoted = true;
       existingById.set(parsed.matchId, txResult.matchDocData);
 
-      if (txResult.boxesToGrant > 0 || txResult.verifiedPromoted) {
+      if (txResult.verifiedPromoted) {
         recordDailyEconomyMetric({
           uid,
-          boxesEarned: txResult.boxesToGrant || 0,
-          pointsAwarded: txResult.verifiedPromoted ? 30 : 0,
+          pointsAwarded: 30,
         }).catch(() => {});
-        if (txResult.boxesToGrant > 0) {
-          recordAnalyticsEvent(uid, "box_earned", {
-            count: txResult.boxesToGrant,
-            source: "match_survival",
-            matchId: parsed.matchId,
-          }).catch(() => {});
-        }
       }
 
       if (txResult.fcmToken) {
@@ -1214,14 +1203,14 @@ async function syncUserMatchesCore({
             data: { type: "VERIFIED_PROMOTED", matchId: parsed.matchId },
           });
         }
-        if (txResult.boxesToGrant > 0) {
+        if (txResult.claimableBoxes > 0) {
           await sendPushSafe(userRef, txResult.fcmToken, {
-            title: "생존 보상 상자 도착!",
-            body: `${parsed.timeSurvivedMin}분 생존 매치로 상자 +${txResult.boxesToGrant}개를 받았어요.`,
+            title: "매치 보상 상자 도착!",
+            body: `${parsed.timeSurvivedMin}분 생존! [매치 기록]에서 상자 +${txResult.claimableBoxes}개를 수령하세요.`,
             data: {
-              type: "MATCH_REWARD",
+              type: "MATCH_CLAIMABLE",
               matchId: parsed.matchId,
-              boxes: String(txResult.boxesToGrant),
+              boxes: String(txResult.claimableBoxes),
             },
           });
         }
@@ -2408,12 +2397,8 @@ exports.syncDemoState = onCall(
       }
 
       if (action === "sync_match_settlement") {
-        const addedBoxes = Math.max(0, Math.min(20, Number(count) || 0));
-        const newBoxes = (uData.currentBoxes || 0) + addedBoxes;
+        const claimable = Math.max(0, Math.min(20, Number(count) || 0));
         t.update(userRef, {
-          currentBoxes: newBoxes,
-          ...buildInventoryMetaUpdates(),
-          "dailyStats.boxesFromSurvival": admin.firestore.FieldValue.increment(addedBoxes),
           updatedAt: admin.firestore.FieldValue.serverTimestamp(),
         });
         applyMissionSyncWrites();
@@ -2430,13 +2415,72 @@ exports.syncDemoState = onCall(
             damage: Number(match.damage) || 0,
             timeSurvivedMin: Number(match.minutes) || 0,
             timeSurvivedSec: (Number(match.minutes) || 0) * 60,
-            boxesGranted: Number(match.boxesAwarded) || addedBoxes,
+            boxesGranted: 0,
+            claimableBoxes: claimable,
+            rewardStatus: claimable > 0 ? "CLAIMABLE" : "UNDER_5MIN",
             playedAt: admin.firestore.FieldValue.serverTimestamp(),
             processedAt: admin.firestore.FieldValue.serverTimestamp(),
           });
         }
-        logger.info(`🎮 [매치/미션 정산 동기화] UID ${uid} +${addedBoxes}상자`);
-        return { success: true, currentBoxes: newBoxes };
+        logger.info(`🎮 [데모 매치 기록 동기화] UID ${uid} 수령 대기 상자 +${claimable}개`);
+        return { success: true, claimableBoxes: claimable };
+      }
+
+      if (action === "expand_daily_box_cap") {
+        const todayKey = getDailyPeriodKey(new Date());
+        const currentExtra =
+          uData.dailyExtraBoxCapCycleKey === todayKey
+            ? Number(uData.dailyExtraBoxCap || 0)
+            : 0;
+        if (currentExtra >= 5) {
+          return {
+            success: true,
+            alreadyExpanded: true,
+            dailyExtraBoxCap: currentExtra,
+            cycleKey: todayKey,
+          };
+        }
+        t.update(userRef, {
+          dailyExtraBoxCap: 5,
+          dailyExtraBoxCapCycleKey: todayKey,
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+        logger.info(`📺 [일일 매치 상자 한도 확장] UID ${uid} → +5개 (주기: ${todayKey})`);
+        return {
+          success: true,
+          alreadyExpanded: false,
+          dailyExtraBoxCap: 5,
+          cycleKey: todayKey,
+        };
+      }
+
+      if (action === "claim_match_golden_ad") {
+        const nowMs = Date.now();
+        const newGolden = (uData.currentGoldenBoxes || 0) + 1;
+        const nextGoldenExpiries = appendBoxExpiries(
+          uData.goldenBoxExpiries,
+          1,
+          nowMs + BOX_LIFETIME_MS,
+          nowMs
+        );
+        const pendingOffers = Math.max(0, Number(uData.pendingMatchGoldenOffers || 0) - 1);
+        t.update(userRef, {
+          currentGoldenBoxes: newGolden,
+          goldenBoxExpiries: nextGoldenExpiries,
+          pendingMatchGoldenOffers: pendingOffers,
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+        const ledgerRef = userRef.collection("ledger").doc();
+        t.set(ledgerRef, {
+          id: ledgerRef.id,
+          uid,
+          type: "MATCH_CLAIM_GOLDEN_AD",
+          rewardGoldenBoxes: 1,
+          description: "매치 상자 수령 5% 행운 찬스 광고 시청 (황금상자 +1개)",
+          createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+        logger.info(`🌟 [매치 수령 5% 황금상자 광고 보상] UID ${uid} 황금상자 +1 (총: ${newGolden})`);
+        return { success: true, currentGoldenBoxes: newGolden };
       }
 
       if (action === "add_golden_boxes") {
@@ -2747,9 +2791,186 @@ exports.syncDemoState = onCall(
         pointsAwarded: txResult?.pointsAwarded || 0,
         rewardedAdsCompleted: txResult?.isAdSpin ? 1 : 0,
       }).catch(() => {});
+    } else if (action === "expand_daily_box_cap" && !txResult?.alreadyExpanded) {
+      recordDailyEconomyMetric({
+        uid,
+        rewardedAdsCompleted: 1,
+      }).catch(() => {});
+    } else if (action === "claim_match_golden_ad") {
+      recordDailyEconomyMetric({
+        uid,
+        rewardedAdsCompleted: 1,
+      }).catch(() => {});
     }
 
     return txResult;
+  }
+);
+
+/**
+ * [매치 기록 수동 상자 수령]
+ * - 매치 기록 화면에서 +n 배지를 클릭할 때 상자를 지급하고 24시간 유효기간을 부여
+ * - 일일 상자 한도(기본 20개 + 광고 확장 시 +5개 = 25개, 매일 06:00 KST 초기화) 검증
+ * - 수령 시 5% 확률로 '영상 광고 보고 황금상자 받기' 찬스(goldenAdOffered) 발생
+ */
+exports.claimMatchReward = onCall(
+  {
+    cors: true,
+    region: "us-central1",
+    memory: "256MiB",
+    timeoutSeconds: 30,
+  },
+  async (request) => {
+    const uid = request.auth?.uid;
+    if (!uid) {
+      throw new HttpsError("unauthenticated", "로그인이 필요합니다.");
+    }
+    const matchId = String(request.data?.matchId || "").trim();
+    if (!matchId) {
+      throw new HttpsError("invalid-argument", "matchId가 필요합니다.");
+    }
+
+    const userRef = db.collection("users").doc(uid);
+    const matchRef = userRef.collection("matches").doc(matchId);
+    const todayKey = getDailyPeriodKey(new Date());
+
+    const result = await db.runTransaction(async (t) => {
+      const [userSnap, matchSnap] = await Promise.all([
+        t.get(userRef),
+        t.get(matchRef),
+      ]);
+      if (!userSnap.exists) {
+        throw new HttpsError("not-found", "사용자 정보를 찾을 수 없습니다.");
+      }
+      if (!matchSnap.exists) {
+        throw new HttpsError("not-found", "매치 기록을 찾을 수 없습니다.");
+      }
+
+      const uData = userSnap.data() || {};
+      assertNotBanned(uData);
+      const mData = matchSnap.data() || {};
+
+      const status = String(mData.rewardStatus || "");
+      const claimable = Math.max(0, Number(mData.claimableBoxes || 0));
+      if (status !== "CLAIMABLE" || claimable <= 0) {
+        return {
+          success: false,
+          code: "ALREADY_CLAIMED_OR_INELIGIBLE",
+          rewardStatus: status,
+          boxesGranted: Number(mData.boxesGranted || 0),
+        };
+      }
+
+      const nowMs = Date.now();
+      const playedMs = toEpochMs(mData.playedAt) || nowMs;
+      const matchEndMs = playedMs + Number(mData.timeSurvivedSec || 0) * 1000;
+      if (matchEndMs + BOX_LIFETIME_MS <= nowMs - BOX_OPEN_GRACE_MS) {
+        t.update(matchRef, {
+          rewardStatus: "EXPIRED",
+          claimableBoxes: 0,
+          rejectReason: "24시간 유효기간 만료",
+        });
+        return {
+          success: false,
+          code: "EXPIRED",
+        };
+      }
+
+      const baseCap = 20;
+      const extraCap =
+        uData.dailyExtraBoxCapCycleKey === todayKey
+          ? Number(uData.dailyExtraBoxCap || 0)
+          : 0;
+      const maxCap = baseCap + extraCap;
+      const usedToday =
+        uData.dailyBoxClaimCycleKey === todayKey
+          ? Number(uData.dailyBoxesClaimed || 0)
+          : 0;
+      const remainingCap = Math.max(0, maxCap - usedToday);
+
+      if (remainingCap <= 0) {
+        return {
+          success: false,
+          code: "DAILY_CAP_REACHED",
+          canExpandCap: extraCap < 5,
+          usedToday,
+          maxCap,
+        };
+      }
+
+      const granted = Math.min(claimable, remainingCap);
+      const goldenAdOffered = Math.random() < 0.05;
+      const newBoxes = (uData.currentBoxes || 0) + granted;
+      const nextNormalExpiries = appendBoxExpiries(
+        uData.normalBoxExpiries,
+        granted,
+        nowMs + BOX_LIFETIME_MS,
+        nowMs
+      );
+      const newUsedToday = usedToday + granted;
+
+      const userUpdates = {
+        currentBoxes: newBoxes,
+        normalBoxExpiries: nextNormalExpiries,
+        dailyBoxClaimCycleKey: todayKey,
+        dailyBoxesClaimed: newUsedToday,
+        "dailyStats.boxesFromSurvival": newUsedToday,
+        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      };
+      if (goldenAdOffered) {
+        userUpdates.pendingMatchGoldenOffers = Math.min(
+          5,
+          Number(uData.pendingMatchGoldenOffers || 0) + 1
+        );
+      }
+      t.update(userRef, userUpdates);
+
+      t.update(matchRef, {
+        rewardStatus: "REWARDED",
+        boxesGranted: granted,
+        claimableBoxes: 0,
+        rejectReason: null,
+        claimedAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+
+      const boxLedgerRef = userRef.collection("ledger").doc();
+      t.set(boxLedgerRef, {
+        id: boxLedgerRef.id,
+        uid,
+        type: "MATCH_REWARD",
+        rewardBoxes: granted,
+        description: `[매치 보상 수령] ${mData.mapName || "매치"} ${mData.timeSurvivedMin || 5}분 생존 (+${granted}상자)`,
+        createdAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+
+      logger.info(
+        `📦 [매치 상자 수령] UID ${uid} match=${matchId} → +${granted}상자 (오늘 ${newUsedToday}/${maxCap}, 5%황금찬스=${goldenAdOffered})`
+      );
+
+      return {
+        success: true,
+        boxesGranted: granted,
+        goldenAdOffered,
+        newBoxes,
+        usedToday: newUsedToday,
+        maxCap,
+        canExpandCap: extraCap < 5,
+      };
+    });
+
+    if (result?.success && result.boxesGranted > 0) {
+      recordDailyEconomyMetric({
+        uid,
+        boxesEarned: result.boxesGranted,
+      }).catch(() => {});
+      recordAnalyticsEvent(uid, "box_earned", {
+        count: result.boxesGranted,
+        source: "match_claim",
+        matchId,
+      }).catch(() => {});
+    }
+
+    return result;
   }
 );
 

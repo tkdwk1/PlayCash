@@ -72,8 +72,14 @@ class Economy {
   }
 
   // ── 3.1 일일 획득 리워드 ──
-  /// 매치 생존 5분당 받는 시간 보상 상자의 일일 최대 한도
+  /// 매치 생존 5분당 받는 시간 보상 상자의 일일 기본 최대 한도
   static const int dailyBoxCap = 20;
+
+  /// 영상 광고 시청 시 일일 매치 보상 상자 한도 추가 확장 개수 (매일 오전 6시 KST 초기화, 예: 20→25 / 30→35)
+  static const int dailyExtraBoxCapBonus = 5;
+
+  /// 매치 기록에서 상자(+n) 수령 시 영상 광고 보고 황금상자 받기 팝업 등장 확률 (5%)
+  static const double matchClaimGoldenOfferChance = 0.05;
 
   /// 일일 미션함 8종 총 상자 수
   static const int dailyMissionTotalBoxes = 12;
