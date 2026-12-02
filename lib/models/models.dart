@@ -111,6 +111,7 @@ class MatchRecord {
     this.isPreSignup = false,
     this.rewardStatus = 'REWARDED',
     this.isCasual = false,
+    this.isArcadeOrEvent = false,
     this.verifiedPromoted = false,
     this.platform = 'steam',
     this.pubgName,
@@ -144,6 +145,7 @@ class MatchRecord {
   final bool isPreSignup;
   final String rewardStatus;
   final bool isCasual;
+  final bool isArcadeOrEvent;
   final bool verifiedPromoted;
   final String platform;
   final String? pubgName;
@@ -201,6 +203,9 @@ class MatchRecord {
     if (lower == 'squad' || lower == 'normal') return '스쿼드';
     if (lower == 'squad-fpp') return '스쿼드 FPP';
     if (lower == 'tdm') return '팀 데스매치';
+    if (lower == 'ibr') return '인텐스 배틀로얄';
+    if (lower == 'hotdrop') return '핫 드롭';
+    if (lower.contains('bluebomb')) return '블루밤 러시';
     return rawMode;
   }
 
@@ -229,6 +234,15 @@ class MatchRecord {
         0;
     final preSignup = d['isPreSignup'] == true || d['rewardStatus'] == 'PRE_SIGNUP';
     final casual = d['isCasual'] == true;
+    final matchType = (d['matchType'] as String? ?? '').toLowerCase();
+    final arcadeOrEvent = !casual &&
+        (d['isArcadeOrEvent'] == true ||
+            d['isCustomMatch'] == true ||
+            matchType == 'arcade' ||
+            matchType == 'event' ||
+            matchType == 'seasonal' ||
+            matchType == 'custom' ||
+            matchType == 'training');
     final promoted = d['verifiedPromoted'] == true;
     final status = d['rewardStatus'] as String? ??
         (preSignup
@@ -242,6 +256,12 @@ class MatchRecord {
           reject = '가입 전 매치';
         case 'UNVERIFIED':
           reject = '본인 인증 전';
+        case 'EXCLUDED_MODE':
+          reject = arcadeOrEvent ? '아케이드·이벤트 매치 보상 제외' : '캐주얼 모드 보상 제외';
+        case 'VERIFIED_ONLY':
+          reject = '본인 인증 완료 (캐주얼 보상 제외)';
+        case 'EXPIRED':
+          reject = '24시간 유효기간 만료';
         case 'UNDER_5MIN':
           reject = '5분 미만 생존';
         case 'DAILY_CAP':
@@ -293,6 +313,7 @@ class MatchRecord {
       isPreSignup: preSignup,
       rewardStatus: status,
       isCasual: casual,
+      isArcadeOrEvent: arcadeOrEvent,
       verifiedPromoted: promoted,
       platform: d['pubgPlatform'] as String? ?? 'steam',
       pubgName: d['pubgName'] as String?,

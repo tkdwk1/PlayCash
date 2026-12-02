@@ -286,11 +286,39 @@ async function migrateLegacyRootMatchesOnce() {
   }
 }
 
+function isExcludedArcadeOrEventMatch(rawMode, rawMatchType, isCustomMatch) {
+  if (isCustomMatch) return true;
+  const m = String(rawMode || "").toLowerCase();
+  const t = String(rawMatchType || "official").toLowerCase();
+  if (
+    t === "arcade" ||
+    t === "event" ||
+    t === "seasonal" ||
+    t === "custom" ||
+    t === "training"
+  ) {
+    return true;
+  }
+  const arcadeModes = ["tdm", "ibr", "hotdrop", "bluebomb", "conquest", "zombie", "war", "lab"];
+  return arcadeModes.some((k) => m === k || m.includes(k));
+}
+
 function formatPubgGameMode(rawMode, rawMatchType, isCasual) {
   const m = String(rawMode || "squad").toLowerCase();
   const t = String(rawMatchType || "official").toLowerCase();
   if (isCasual) return "캐주얼 스쿼드";
-  const prefix = t === "competitive" ? "경쟁전 " : "";
+  if (m === "tdm") return "팀 데스매치";
+  if (m === "ibr") return "인텐스 배틀로얄";
+  if (m === "hotdrop") return "핫 드롭";
+  if (m.includes("bluebomb")) return "블루밤 러시";
+  const prefix =
+    t === "competitive"
+      ? "경쟁전 "
+      : t === "arcade"
+        ? "아케이드 "
+        : t === "event" || t === "seasonal"
+          ? "이벤트 "
+          : "";
   if (m === "solo") return `${prefix}솔로`;
   if (m === "solo-fpp") return `${prefix}솔로 FPP`;
   if (m === "duo") return `${prefix}듀오`;
@@ -299,8 +327,6 @@ function formatPubgGameMode(rawMode, rawMatchType, isCasual) {
   if (m === "squad-fpp") return `${prefix}스쿼드 FPP`;
   if (m === "esports-squad") return "이스포츠 스쿼드";
   if (m === "esports-squad-fpp") return "이스포츠 스쿼드 FPP";
-  if (m === "tdm") return "팀 데스매치";
-  if (m === "ibr") return "인텐스 배틀로얄";
   return `${prefix}${rawMode}`;
 }
 
@@ -521,7 +547,10 @@ function parseMatchDetailForPlayer(matchDetail, playerId, pubgName, shard) {
   const mapName = formatPubgMapName(rawMapName);
   const gameMode = String(attrs.gameMode || "squad").toLowerCase();
   const matchType = String(attrs.matchType || "official").toLowerCase();
+  const isCustomMatch = Boolean(attrs.isCustomMatch);
   const isCasual = gameMode.includes("casual") || matchType.includes("airoyale");
+  const isArcadeOrEvent =
+    !isCasual && isExcludedArcadeOrEventMatch(gameMode, matchType, isCustomMatch);
   const modeLabel = formatPubgGameMode(gameMode, matchType, isCasual);
   const createdAtIso = attrs.createdAt || new Date().toISOString();
   const playedAtMs = new Date(createdAtIso).getTime() || Date.now();
@@ -603,7 +632,9 @@ function parseMatchDetailForPlayer(matchDetail, playerId, pubgName, shard) {
     gameMode,
     modeLabel,
     matchType,
+    isCustomMatch,
     isCasual,
+    isArcadeOrEvent,
     createdAtIso,
     playedAtMs,
     totalTeams: rostersCount,
@@ -763,7 +794,9 @@ async function syncUserMatchesCore({
             gameMode: enriched.gameMode,
             modeLabel: enriched.modeLabel,
             matchType: enriched.matchType,
+            isCustomMatch: enriched.isCustomMatch,
             isCasual: enriched.isCasual,
+            isArcadeOrEvent: enriched.isArcadeOrEvent,
             totalTeams: enriched.totalTeams,
             timeSurvivedSec: enriched.timeSurvivedSec,
             timeSurvivedMin: enriched.timeSurvivedMin,
@@ -841,7 +874,9 @@ async function syncUserMatchesCore({
         gameMode: parsed.gameMode,
         modeLabel: parsed.modeLabel,
         matchType: parsed.matchType,
+        isCustomMatch: parsed.isCustomMatch,
         isCasual: parsed.isCasual,
+        isArcadeOrEvent: parsed.isArcadeOrEvent,
         totalTeams: parsed.totalTeams,
         timeSurvivedSec: parsed.timeSurvivedSec,
         timeSurvivedMin: parsed.timeSurvivedMin,
@@ -925,6 +960,16 @@ async function syncUserMatchesCore({
         boxesToGrant = 0;
         rewardStatus = "UNVERIFIED";
         rejectReason = "본인 인증 전";
+      } else if (parsed.isArcadeOrEvent) {
+        boxesToGrant = 0;
+        rewardStatus = "EXCLUDED_MODE";
+        rejectReason = "아케이드·이벤트 매치 보상 제외";
+      } else if (parsed.isCasual) {
+        boxesToGrant = 0;
+        rewardStatus = verifiedPromoted ? "VERIFIED_ONLY" : "EXCLUDED_MODE";
+        rejectReason = verifiedPromoted
+          ? "본인 인증 완료 (캐주얼 보상 제외)"
+          : "캐주얼 모드 보상 제외";
       } else if (parsed.timeSurvivedMin < 5) {
         boxesToGrant = 0;
         rewardStatus = "UNDER_5MIN";
@@ -1002,8 +1047,14 @@ async function syncUserMatchesCore({
         });
       }
 
-      // 3. P1-08: 일일 / 주간 미션 진행도 계산 (가입 이후 5분 이상 생존 매치)
-      if (parsed.timeSurvivedMin >= 5) {
+      // 3. P1-08: 일일 / 주간 미션 진행도 계산 (가입 이후 5분 이상 생존 + 아케이드·이벤트·캐주얼 제외)
+      if (
+        !uData.isBanned &&
+        !abuse.blockReward &&
+        !parsed.isArcadeOrEvent &&
+        !parsed.isCasual &&
+        parsed.timeSurvivedMin >= 5
+      ) {
         let dailyData = dailySnap.exists
           ? dailySnap.data()
           : { cycleKey: dailyKey, missions: initDailyMissionsData(), allCleared: false };
@@ -1094,7 +1145,9 @@ async function syncUserMatchesCore({
         gameMode: parsed.gameMode,
         modeLabel: parsed.modeLabel,
         matchType: parsed.matchType,
+        isCustomMatch: parsed.isCustomMatch,
         isCasual: parsed.isCasual,
+        isArcadeOrEvent: parsed.isArcadeOrEvent,
         totalTeams: parsed.totalTeams,
         timeSurvivedSec: parsed.timeSurvivedSec,
         timeSurvivedMin: parsed.timeSurvivedMin,

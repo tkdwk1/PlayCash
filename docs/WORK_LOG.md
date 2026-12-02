@@ -410,3 +410,9 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
      - `dailyKey`, `weeklyKey`를 `new Date(matchEndMs)` 기준으로 산출하여 각 매치가 실제 완료된 주기의 미션 문서에만 반영되도록 수정.
      - `dailyStats.boxesFromSurvival`은 `dailyKey === currentDailyKey`인 당일 매치일 때만 증가시키도록 제한.
      - 이미 24시간 유효기간이 만료된 과거 매치(`matchEndMs + BOX_LIFETIME_MS <= Date.now() - BOX_OPEN_GRACE_MS`)는 신규 동기화 시 `EXPIRED`(`24시간 유효기간 만료`)로 처리해 만료 상자를 지급하지 않도록 방어.
+4. **아케이드·이벤트 매치 및 캐주얼 모드 보상·미션 제외 (`functions/index.js`, `lib/models/models.dart`, `lib/screens/matches_screen.dart`)**:
+   - **제외 대상 판별(`isExcludedArcadeOrEventMatch`, `isCasual`)**:
+     - `matchType`이 `arcade` / `event` / `seasonal` / `custom` / `training`이거나 `isCustomMatch === true`, 또는 아케이드 모드(`tdm`, `ibr`, `hotdrop`, `bluebomb`, `conquest`, `zombie`, `war`, `lab`)인 경우 `isArcadeOrEvent = true`로 분류.
+     - 캐주얼 모드(`isCasual`)는 미인증 유저의 **5분 본인인증 승격(`verifiedPromoted`) 용도로만 허용**하고, 일반 생존 상자 지급 및 일일/주간 미션 진행도 누적에서는 완전 제외(`EXCLUDED_MODE` / `VERIFIED_ONLY`).
+   - **전적 UI 및 모델 보강(`MatchRecord`, `matches_screen.dart`)**:
+     - `MatchRecord.fromMap`에 `isArcadeOrEvent`, `EXCLUDED_MODE`, `VERIFIED_ONLY`, `EXPIRED` 상태 및 사유 매핑을 추가하고, 매치 카드/상세 시트에 `아케이드/이벤트` 태그 칩과 `보상 제외` 사유가 명확히 노출되도록 개선.

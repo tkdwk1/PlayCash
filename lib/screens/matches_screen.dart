@@ -827,6 +827,8 @@ class _MatchTile extends StatelessWidget {
                             const TagChip('파티 부스터', color: AppColors.teal),
                           if (m.isCasual)
                             const TagChip('캐주얼', color: AppColors.purple),
+                          if (m.isArcadeOrEvent)
+                            const TagChip('아케이드/이벤트', color: AppColors.purple),
                         ],
                       ),
                     ],
@@ -1259,6 +1261,8 @@ void _showMatchDetailSheet(
                                     ),
                                     if (m.isCasual)
                                       const TagChip('캐주얼', color: AppColors.purple),
+                                    if (m.isArcadeOrEvent)
+                                      const TagChip('아케이드/이벤트', color: AppColors.purple),
                                     if (m.partyVerified)
                                       const TagChip('파티 부스터', color: AppColors.teal),
                                   ],
