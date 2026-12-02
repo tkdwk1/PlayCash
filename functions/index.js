@@ -304,6 +304,48 @@ function formatPubgGameMode(rawMode, rawMatchType, isCasual) {
   return `${prefix}${rawMode}`;
 }
 
+const BOX_LIFETIME_MS = 24 * 60 * 60 * 1000;
+const BOX_OPEN_GRACE_MS = 2 * 60 * 1000;
+
+function pruneBoxExpiries(rawList, nowMs = Date.now()) {
+  if (!Array.isArray(rawList)) return [];
+  const cutoff = nowMs - BOX_OPEN_GRACE_MS;
+  return rawList
+    .map((item) => {
+      const ms = new Date(item).getTime();
+      return Number.isNaN(ms) ? null : ms;
+    })
+    .filter((ms) => ms !== null && ms > cutoff)
+    .sort((a, b) => a - b)
+    .map((ms) => new Date(ms).toISOString());
+}
+
+function appendBoxExpiries(rawList, count, expMs, nowMs = Date.now()) {
+  const pruned = pruneBoxExpiries(rawList, nowMs);
+  if (count > 0 && expMs > nowMs - BOX_OPEN_GRACE_MS) {
+    const expIso = new Date(expMs).toISOString();
+    for (let i = 0; i < count; i++) {
+      pruned.push(expIso);
+    }
+    pruned.sort((a, b) => new Date(a).getTime() - new Date(b).getTime());
+  }
+  return pruned.slice(0, 100);
+}
+
+function consumeOldestBoxExpiry(rawList, targetRemainingCount, nowMs = Date.now()) {
+  const pruned = pruneBoxExpiries(rawList, nowMs);
+  if (pruned.length > 0) {
+    pruned.shift();
+  }
+  if (targetRemainingCount > pruned.length) {
+    const fallbackIso = new Date(nowMs + BOX_LIFETIME_MS).toISOString();
+    while (pruned.length < targetRemainingCount && pruned.length < 100) {
+      pruned.push(fallbackIso);
+    }
+  }
+  return pruned.slice(0, Math.max(0, targetRemainingCount));
+}
+
 const PUBG_TIER_KO = {
   Bronze: "브론즈",
   Silver: "실버",
@@ -913,17 +955,18 @@ async function syncUserMatchesCore({
         userUpdates.currentPoints = admin.firestore.FieldValue.increment(30);
       }
       if (boxesToGrant > 0) {
+        const nowMs = Date.now();
+        const matchEndMs = parsed.playedAtMs + parsed.timeSurvivedSec * 1000;
+        const expMs = matchEndMs + BOX_LIFETIME_MS;
         userUpdates.currentBoxes = admin.firestore.FieldValue.increment(boxesToGrant);
         userUpdates["dailyStats.boxesFromSurvival"] =
           admin.firestore.FieldValue.increment(boxesToGrant);
-        const curExpiries = Array.isArray(uData.normalBoxExpiries)
-          ? [...uData.normalBoxExpiries]
-          : [];
-        const expIso = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
-        for (let i = 0; i < boxesToGrant; i++) {
-          curExpiries.push(expIso);
-        }
-        userUpdates.normalBoxExpiries = curExpiries;
+        userUpdates.normalBoxExpiries = appendBoxExpiries(
+          uData.normalBoxExpiries,
+          boxesToGrant,
+          expMs,
+          nowMs
+        );
       }
       t.set(userRef, userUpdates, { merge: true });
 
@@ -1574,18 +1617,32 @@ exports.openBox = onCall(
       // 4. 선택형 보너스 광고 제안: 팝업 광고가 없는 회차에 한해 20/65 확률
       const adOffered = !popupAd && Math.random() < (0.20 / 0.65);
 
+      const nowMs = Date.now();
       const newBoxes = currentBoxes - 1;
       const newPoints = (data.currentPoints || 0) + points;
       const newGoldenBoxes = (data.currentGoldenBoxes || 0) + (goldenDropped ? 1 : 0);
+      const nextNormalExpiries = Array.isArray(data.normalBoxExpiries)
+        ? consumeOldestBoxExpiry(data.normalBoxExpiries, newBoxes, nowMs)
+        : null;
+      const nextGoldenExpiries = goldenDropped
+        ? appendBoxExpiries(data.goldenBoxExpiries, 1, nowMs + BOX_LIFETIME_MS, nowMs)
+        : null;
 
       // users 문서 업데이트
-      t.update(userRef, {
+      const boxUpdatePayload = {
         currentBoxes: newBoxes,
         currentPoints: newPoints,
         currentGoldenBoxes: newGoldenBoxes,
         openedCount: admin.firestore.FieldValue.increment(1),
         lastBoxOpenedAt: admin.firestore.FieldValue.serverTimestamp(),
-      });
+      };
+      if (nextNormalExpiries !== null) {
+        boxUpdatePayload.normalBoxExpiries = nextNormalExpiries;
+      }
+      if (nextGoldenExpiries !== null) {
+        boxUpdatePayload.goldenBoxExpiries = nextGoldenExpiries;
+      }
+      t.update(userRef, boxUpdatePayload);
 
       // 포인트 원장 (users/{uid}/ledger) 불변 기록 추가
       const ledgerRef = userRef.collection("ledger").doc();
@@ -1670,14 +1727,23 @@ exports.openGoldenBox = onCall(
       // 포인트 추첨: 8 ~ 22 P (균등 분포, 평균 15.0 P)
       const points = Math.floor(Math.random() * 15) + 8;
 
+      const nowMs = Date.now();
       const newGoldenBoxes = currentGoldenBoxes - 1;
       const newPoints = (data.currentPoints || 0) + points;
-
-      t.update(userRef, {
+      const goldenUpdatePayload = {
         currentGoldenBoxes: newGoldenBoxes,
         currentPoints: newPoints,
         lastGoldenOpenedAt: admin.firestore.FieldValue.serverTimestamp(),
-      });
+      };
+      if (Array.isArray(data.goldenBoxExpiries)) {
+        goldenUpdatePayload.goldenBoxExpiries = consumeOldestBoxExpiry(
+          data.goldenBoxExpiries,
+          newGoldenBoxes,
+          nowMs
+        );
+      }
+
+      t.update(userRef, goldenUpdatePayload);
 
       const ledgerRef = userRef.collection("ledger").doc();
       t.set(ledgerRef, {
@@ -1865,9 +1931,16 @@ exports.claimMissionReward = onCall(
       });
 
       // 유저 상자 추가
+      const nowMs = Date.now();
       t.update(userRef, {
         currentBoxes: admin.firestore.FieldValue.increment(rewardBoxes),
         "dailyStats.boxesFromMissions": admin.firestore.FieldValue.increment(rewardBoxes),
+        normalBoxExpiries: appendBoxExpiries(
+          uData.normalBoxExpiries,
+          rewardBoxes,
+          nowMs + BOX_LIFETIME_MS,
+          nowMs
+        ),
       });
 
       // 원장(users/{uid}/ledger) 기록
@@ -2006,9 +2079,16 @@ exports.claimAllMissions = onCall(
 
       const newBoxes = (uData.currentBoxes || 0) + totalBoxes;
 
+      const nowMs = Date.now();
       t.update(userRef, {
         currentBoxes: admin.firestore.FieldValue.increment(totalBoxes),
         "dailyStats.boxesFromMissions": admin.firestore.FieldValue.increment(totalBoxes),
+        normalBoxExpiries: appendBoxExpiries(
+          uData.normalBoxExpiries,
+          totalBoxes,
+          nowMs + BOX_LIFETIME_MS,
+          nowMs
+        ),
       });
 
       const ledgerRef = userRef.collection("ledger").doc();

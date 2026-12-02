@@ -52,6 +52,7 @@
 | **Step 40**<br>*(2026-11-30)* | **가입 즉시 실제 PUBG API 매치 전적 자동 조회 및 OP.GG / DAK.GG 스타일 전적·보상 판정 UI 구현** | • **서버 전적 조회 Callable `syncPlayerMatches` 신설 (`functions/index.js`)**: 가입/연동 시각(`pubgLinkedAt`/`createdAt`) 기준으로 이전 매치는 `PRE_SIGNUP`(전적 조회 전용, 보상 0)으로, 이후 매치는 생존 상자·본인인증·미션 자동 적립으로 분리 판정<br>• **OP.GG / DAK.GG 매치 기록 대시보드 및 상세 영수증 UI (`lib/screens/matches_screen.dart`)**: 6대 핵심 스탯 대시보드, 4종 필터 탭, 상세 전투 지표 및 보상 판정 영수증 바텀시트 구현 |
 | **Step 41**<br>*(2026-12-01)* | **`matches` 컬렉션을 `users/{uid}/matches` 유저별 서브컬렉션으로 구조 개편 및 '태이고' 맵 명칭 보정** | • **유저별 서브컬렉션 전환 (`functions/index.js`, `lib/state/app_state.dart`, `firestore.rules`, `docs/BACKEND_ARCHITECTURE.md`)**: 기존 루트 `/matches/{uid}_{matchId}` 평면 나열 구조를 `ledger`·`daily_missions`·`weekly_missions`와 동일하게 **`/users/{uid}/matches/{matchId}`** 서브컬렉션으로 이전. 기존 루트 `matches` 문서를 서브컬렉션으로 자동 이관 후 삭제하는 `migrateLegacyRootMatchesOnce()` 탑재 및 회원 탈퇴(`deleteAccount`) 시 서브컬렉션 일괄 파기 반영<br>• **태이고(`Tiger_Main`) 맵 이름 오표기 보정 (`functions/index.js`, `lib/models/models.dart`)**: 기존 `"태고"` / `"Tiger_Main"` / `"Tiger"` 표기를 한국 공식 명칭인 **`"태이고"`**로 일괄 교정하고, 구버전 매치 문서의 누락 메타데이터(`rawMapName`) 자동 보강 로직 추가 |
 | **Step 42**<br>*(2026-12-01)* | **매치별 스쿼드 팀원 목록 표시 & PUBG 공식 경쟁전 티어(`/seasons` → `/ranked`) 실시간 조회 연동** | • **PUBG 공식 경쟁전 티어 & RP 실시간 조회 (`functions/index.js`, `lib/state/app_state.dart`)**: 로컬 임의 추정 티어를 제거하고, PUBG 공식 `/seasons`(6시간 메모리 캐싱) 및 `/players/{accountId}/seasons/{seasonId}/ranked` 엔드포인트를 조회해 브론즈~마스터/서바이버(크리스탈 포함)·배치 중·언랭크 및 RP·최고 티어·모드를 `users/{uid}.pubgStats`에 저장 및 반영<br>• **매치별 로스터 팀원 목록 추출 (`functions/index.js`, `lib/models/models.dart`)**: `/matches/{id}`의 `roster` 관계 데이터를 파싱해 같은 팀으로 플레이한 팀원들의 닉네임·킬·어시·기절·딜량·생존시간(`teammates`)을 추출하고, 기존 저장된 매치 문서도 자동 보강<br>• **매치 기록 UI 개편 (`lib/screens/matches_screen.dart`)**: 상단 대시보드에 공식 경쟁전 티어·RP 전용 배너(`_OfficialTierBanner`) 배치, 매치 카드에 함께 플레이한 팀원 칩(`팀원 (N): 닉네임 · N킬`) 노출, 매치 상세 바텀시트에 본인(`ME`) + 팀원 전원의 스쿼드 전투 성적표(`_SquadMemberRow`) 추가 |
+| **Step 43**<br>*(2026-12-02)* | **운영자 어드민(`P1-13`), 이코노미 애널리틱스(`P2-07`), 어뷰징 1차 탐지(`P2-09`), 매치 상세 UI 개편 및 상자 24시간 소멸 시각 동기화 수정** | • **운영자 어드민·애널리틱스·어뷰징 탐지 연동 (`lib/screens/admin_screen.dart`, `lib/services/admin_service.dart`, `lib/services/analytics_service.dart`, `functions/index.js`, `firestore.rules`)**: `role=admin` 계정 전용 어드민 진입(`adminLookupUser`, `adminAdjustPoints`, `adminSetUserBan`, `adminGetEconomySummary`, `adminListFlaggedUsers`), `analytics_daily`/`analytics_events` 로깅(`logAnalyticsEvent`), 어뷰징 플래그(`ABUSE_FLAGGED`, `BANNED`) 판정·보류 구현 및 Cloud Functions/보안 규칙 일괄 배포<br>• **매치 상세 UI 및 iOS 설정 반영 (`lib/screens/matches_screen.dart`, `ios/Runner.xcodeproj/project.pbxproj`)**: 히어로 배너·2x2 전투 카드·스쿼드 딜 기여도 UI 개편 및 iOS Bundle ID/SwiftPM 설정 반영<br>• **재로그인 시 상자 소멸 시간 23시간 58분 초기화 버그 수정 (`functions/index.js`, `lib/state/app_state.dart`)**: ① 매치 보상 상자 만료 시각을 `처리 시각 + 24시간`이 아닌 `매치 종료 시각 + 24시간`으로 정확히 계산 ② `openBox`/`openGoldenBox`/`claimMissionReward`/`claimAllMissions` 트랜잭션에서도 `normalBoxExpiries`/`goldenBoxExpiries` 큐를 함께 추가·차감하도록 동기화 ③ 클라이언트 `_restoreExpiriesList` 및 `_listenToUserDoc`에서 이미 24시간이 지나 만료된 상자를 현재 시각 기준 24시간으로 부활시키지 않도록 방어 로직 적용 |
 
 ---
 
@@ -390,3 +391,16 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
    - Cloud Functions `syncPlayerMatches`, `syncPubgMatchesWorker` (`us-central1`) 업데이트 배포 완료.
    - `flutter analyze`: 경고/오류 0건 (`No issues found!`)
    - `flutter test`: 전체 단위/위젯 테스트 100% 통과
+
+### 2026-12-02: 운영자 어드민·애널리틱스·어뷰징 탐지 반영 배포 & 재로그인 시 상자 24시간 소멸 시각 초기화 버그 해결
+1. **원격 최신 기능 작업 로그 반영 및 Firebase 일괄 배포 (`P1-13`, `P2-07`, `P2-09`)**:
+   - `adminLookupUser`, `adminAdjustPoints`, `adminSetUserBan`, `logAnalyticsEvent`, `adminGetEconomySummary`, `adminListFlaggedUsers`를 포함한 전체 Cloud Functions 및 `firestore.rules` 클라우드 배포 완료.
+   - `role=admin` 계정 전용 어드민 노출, `analytics_daily`/`analytics_events` 중복 집계 방지 및 `NaN` 방어, 어뷰징 1차 탐지 및 의심 계정 대시보드 검증 완료 (`flutter test` 47/47 통과).
+2. **재로그인/데이터 복원 시 상자 소멸 시간이 모두 23시간 58분으로 초기화되는 버그 근본 해결 (`functions/index.js`, `lib/state/app_state.dart`)**:
+   - **원인 규명**:
+     1. 서버 `openBox` / `openGoldenBox` / `claimMissionReward` / `claimAllMissions`가 `currentBoxes` / `currentGoldenBoxes` 수치만 증감시키고 개별 만료 큐(`normalBoxExpiries`, `goldenBoxExpiries`)를 갱신하지 않아 서버 배열과 잔액이 불일치하거나 비어 있음.
+     2. `syncUserMatchesCore`가 매치 종료 시각(`playedAtMs + timeSurvivedSec * 1000`)이 아닌 서버 처리 시각(`Date.now()`)에 24시간을 더해 만료 시각이 새로 계산됨.
+     3. 클라이언트 `_restoreExpiriesList` 및 `_listenToUserDoc`가 만료된 상자를 제거한 뒤 `serverCount > target.length` 차이만큼을 전부 `now + 24시간`으로 다시 채워 넣어, 1~2일 전 만료된 상자까지 23시간 58분 남음으로 부활하는 현상 발생.
+   - **해결**:
+     - 서버에 `pruneBoxExpiries`, `appendBoxExpiries`, `consumeOldestBoxExpiry` 유틸을 추가해 매치 정산(`matchEndMs + 24h`), 미션 수령, 상자 개봉, 황금상자 드롭 전 경로에서 `normalBoxExpiries` / `goldenBoxExpiries`를 정확히 유지·차감.
+     - 클라이언트 `_restoreExpiriesList`에서 만료된 상자 수(`expiredCount`)를 `serverCount`에서 차감해 만료 상자가 새 24시간으로 부활하지 않도록 수정하고, `_listenToUserDoc`에서도 서버의 `normalBoxExpiries`/`goldenBoxExpiries` 배열을 직접 동기화하도록 교정.

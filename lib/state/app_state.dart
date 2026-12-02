@@ -445,6 +445,16 @@ class AppState extends ChangeNotifier {
     _didInitialInventorySync = false;
   }
 
+  bool _sameDateTimeList(List<DateTime> a, List<DateTime> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i].millisecondsSinceEpoch != b[i].millisecondsSinceEpoch) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   void _restoreExpiriesList(
     List<DateTime> target,
     dynamic serverRaw,
@@ -452,28 +462,46 @@ class AppState extends ChangeNotifier {
     int serverCount,
   ) {
     target.clear();
-    if (serverRaw is List && serverRaw.isNotEmpty) {
+    final now = _now();
+    final cutoff = now.subtract(_openGrace);
+    var expiredCount = 0;
+
+    if (serverRaw is List) {
       for (final item in serverRaw) {
         final dt = DateTime.tryParse(item.toString());
-        if (dt != null) target.add(dt);
+        if (dt != null) {
+          if (dt.isAfter(cutoff)) {
+            target.add(dt);
+          } else {
+            expiredCount++;
+          }
+        }
       }
     } else if (localRaw.isNotEmpty) {
       for (final s in localRaw) {
         final dt = DateTime.tryParse(s);
-        if (dt != null) target.add(dt);
+        if (dt != null) {
+          if (dt.isAfter(cutoff)) {
+            target.add(dt);
+          } else {
+            expiredCount++;
+          }
+        }
       }
     }
 
-    // 개수 보정 (서버 카운트와 동기화)
-    final now = _now();
-    target.removeWhere((e) => !e.isAfter(now.subtract(_openGrace)));
-    if (serverCount > target.length) {
-      final diff = serverCount - target.length;
+    // 이미 24시간이 지나 만료된 상자는 재로그인 시 새 24시간으로 부활시키지 않음
+    final expectedCount = max(0, serverCount - expiredCount);
+    if (expectedCount > target.length) {
+      final diff = expectedCount - target.length;
       for (var i = 0; i < diff; i++) {
         target.add(now.add(Economy.boxLifetime));
       }
-    } else if (serverCount >= 0 && serverRaw is! List && localRaw.isEmpty) {
-      // 이미 비어있음
+    } else if (target.length > expectedCount && serverRaw is List) {
+      target.sort();
+      while (target.length > expectedCount) {
+        target.removeAt(0);
+      }
     }
     target.sort();
   }
@@ -1517,13 +1545,33 @@ class AppState extends ChangeNotifier {
 
         // 2. 서버에서 시간 보상/미션/드롭 상자 지급 시 (개봉 트랜잭션 중 레이스 컨디션 방지)
         if (!_isOpeningBox) {
-          if (serverBoxes > normalBoxes) {
+          final serverNormalExpiries = data['normalBoxExpiries'];
+          if (serverNormalExpiries is List) {
+            final prevCount = normalBoxes;
+            final beforeList = List<DateTime>.from(_normalBoxExpiries);
+            _restoreExpiriesList(_normalBoxExpiries, serverNormalExpiries, const [], serverBoxes);
+            if (_normalBoxExpiries.length != prevCount ||
+                !_sameDateTimeList(beforeList, _normalBoxExpiries)) {
+              if (_normalBoxExpiries.length > prevCount) {
+                todayBoxesEarned += (_normalBoxExpiries.length - prevCount);
+              }
+              changed = true;
+            }
+          } else if (serverBoxes > normalBoxes) {
             final added = serverBoxes - normalBoxes;
             _addBoxes(_normalBoxExpiries, added);
             todayBoxesEarned += added;
             changed = true;
           }
-          if (serverGolden > goldenBoxes) {
+
+          final serverGoldenExpiries = data['goldenBoxExpiries'];
+          if (serverGoldenExpiries is List) {
+            final beforeGolden = List<DateTime>.from(_goldenBoxExpiries);
+            _restoreExpiriesList(_goldenBoxExpiries, serverGoldenExpiries, const [], serverGolden);
+            if (!_sameDateTimeList(beforeGolden, _goldenBoxExpiries)) {
+              changed = true;
+            }
+          } else if (serverGolden > goldenBoxes) {
             final addedGolden = serverGolden - goldenBoxes;
             _addBoxes(_goldenBoxExpiries, addedGolden);
             changed = true;
