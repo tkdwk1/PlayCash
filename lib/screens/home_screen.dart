@@ -48,147 +48,47 @@ class HomeScreen extends StatelessWidget {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+        padding: const EdgeInsets.only(bottom: 28),
         children: [
-          const _PointsCard(),
-          const SizedBox(height: 12),
-          const _PlaytimeGaugeCard(),
-          if (!s.ownershipVerified) ...[
-            const SizedBox(height: 12),
-            const _CasualVerificationCard(),
-          ],
-          const SizedBox(height: 12),
-          const _GameSessionCard(),
-          const SectionTitle('내 상자'),
-          const _BoxInventory(),
-          const SectionTitle('미션'),
-          const _MissionShortcutCard(),
-          const SectionTitle('일일 출석 룰렛 & 특별 룰렛'),
-          const _AttendanceCard(),
-          SectionTitle(
-            '최근 적립 내역',
-            trailing: Text(
-              '${s.logs.length}건',
-              style: TextStyle(
-                color: AppColors.textSecondary,
-                fontSize: 12,
-              ),
-            ),
-          ),
-          ...s.logs.take(6).map((l) => _LogTile(log: l)),
-          if (s.logs.isEmpty)
-            Padding(
-              padding: EdgeInsets.all(20),
-              child: Text(
-                '아직 내역이 없어요',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: AppColors.textSecondary),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _PointsCard extends StatelessWidget {
-  const _PointsCard();
-
-  @override
-  Widget build(BuildContext context) {
-    final s = AppScope.of(context);
-    final capMin = s.effectiveDailyPlayMinutesCap;
-    final progress =
-        capMin > 0 ? (s.cappedTodayPlayMinutes / capMin).clamp(0.0, 1.0) : 0.0;
-    final claimableCount = s.claimablePlayRewardCount;
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF3A4BA8), Color(0xFF6B47B8)],
-        ),
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('보유 포인트', style: TextStyle(color: Colors.white70)),
-          const SizedBox(height: 4),
-          TweenAnimationBuilder<int>(
-            tween: IntTween(begin: 0, end: s.points),
-            duration: const Duration(milliseconds: 700),
-            builder: (_, v, __) => Text(
-              '${fmtNum(v)} P',
-              style: const TextStyle(
-                fontSize: 34,
-                fontWeight: FontWeight.w900,
-                color: Colors.white,
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              const Text(
-                '오늘 총 플레이시간 (5분마다 포인트)',
-                style: TextStyle(color: Colors.white70, fontSize: 12),
-              ),
-              const Spacer(),
-              Text(
-                '${s.todayPlayMinutes}분 / $capMin분',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 12,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-              value: progress,
-              minHeight: 8,
-              color: AppColors.gold,
-              backgroundColor: Colors.white24,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  claimableCount > 0
-                      ? '게이지에서 바로 받을 수 있는 보상 $claimableCount개가 대기 중이에요!'
-                      : (s.todayPlayMinutes >= capMin
-                          ? '오늘 플레이시간 보상 한도($capMin분)를 모두 채웠어요!'
-                          : '매치할 때마다 플레이시간이 쌓이고 5분마다 바로 포인트를 받아요'),
-                  style: const TextStyle(color: Colors.white, fontSize: 11.5),
-                ),
-              ),
-              if (s.canExpandDailyPlayMinutes)
-                TextButton.icon(
-                  style: TextButton.styleFrom(
-                    foregroundColor: AppColors.gold,
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                    minimumSize: Size.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                  onPressed: () => showExpandDailyPlaytimeDialog(context),
-                  icon: const Icon(Icons.play_circle_outline, size: 15),
-                  label: Text(
-                    '+${Economy.dailyExtraPlayMinutesBonus}분 늘리기',
-                    style: const TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w800,
+          const _ChadeokPlaytimeHero(),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (!s.ownershipVerified) ...[
+                  const _CasualVerificationCard(),
+                  const SizedBox(height: 12),
+                ],
+                const _GameSessionCard(),
+                const SectionTitle('내 상자'),
+                const _BoxInventory(),
+                const SectionTitle('미션'),
+                const _MissionShortcutCard(),
+                const SectionTitle('일일 출석 룰렛 & 특별 룰렛'),
+                const _AttendanceCard(),
+                SectionTitle(
+                  '최근 적립 내역',
+                  trailing: Text(
+                    '${s.logs.length}건',
+                    style: TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 12,
                     ),
                   ),
                 ),
-            ],
+                ...s.logs.take(6).map((l) => _LogTile(log: l)),
+                if (s.logs.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Text(
+                      '아직 내역이 없어요',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: AppColors.textSecondary),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ],
       ),
@@ -196,19 +96,19 @@ class _PointsCard extends StatelessWidget {
   }
 }
 
-/// "차덕" 스타일 가로 드래그 누적 플레이시간 게이지 (5분당 보상 노드 즉시 포인트 수령)
-class _PlaytimeGaugeCard extends StatefulWidget {
-  const _PlaytimeGaugeCard();
+/// "차덕" 스타일 통합 히어로 + 3단 가로 드래그 플레이시간 게이지 (중복 제거)
+class _ChadeokPlaytimeHero extends StatefulWidget {
+  const _ChadeokPlaytimeHero();
 
   @override
-  State<_PlaytimeGaugeCard> createState() => _PlaytimeGaugeCardState();
+  State<_ChadeokPlaytimeHero> createState() => _ChadeokPlaytimeHeroState();
 }
 
-class _PlaytimeGaugeCardState extends State<_PlaytimeGaugeCard> {
+class _ChadeokPlaytimeHeroState extends State<_ChadeokPlaytimeHero> {
   final ScrollController _scrollCtrl = ScrollController();
   bool _didInitialScroll = false;
 
-  static const double _stepWidth = 68.0;
+  static const double _stepWidth = 96.0;
 
   @override
   void initState() {
@@ -228,8 +128,8 @@ class _PlaytimeGaugeCardState extends State<_PlaytimeGaugeCard> {
       }
     }
     if (targetStep == 1 && s.unlockedPlayRewardSteps > 0) {
-      targetStep = (s.unlockedPlayRewardSteps + 1)
-          .clamp(1, s.totalPlayRewardSteps);
+      targetStep =
+          (s.unlockedPlayRewardSteps + 1).clamp(1, s.totalPlayRewardSteps);
     }
     final offset = ((targetStep - 2) * _stepWidth)
         .clamp(0.0, _scrollCtrl.position.maxScrollExtent);
@@ -246,278 +146,546 @@ class _PlaytimeGaugeCardState extends State<_PlaytimeGaugeCard> {
 
   @override
   Widget build(BuildContext context) {
+    Theme.of(context);
     final s = AppScope.of(context);
+    final isDark = AppColors.isDark;
     final totalSteps = s.totalPlayRewardSteps;
     final stepMin = Economy.runtimeMinutesPerBox;
     final capMin = s.effectiveDailyPlayMinutesCap;
     final claimable = s.claimablePlayRewardCount;
     final canExpand = s.canExpandDailyPlayMinutes;
     final itemCount = totalSteps + (canExpand ? 1 : 0);
-    final trackWidth = max(300.0, itemCount * _stepWidth);
-    final gaugeRatio = capMin > 0
-        ? (s.cappedTodayPlayMinutes / (itemCount * stepMin)).clamp(0.0, 1.0)
-        : 0.0;
+    final trackWidth = max(320.0, itemCount * _stepWidth);
     final remainToNext = stepMin - (s.todayPlayMinutes % stepMin);
 
-    return AccentCard(
-      color: claimable > 0 ? AppColors.gold : AppColors.teal,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(
-                Icons.speed_rounded,
-                size: 18,
-                color: claimable > 0 ? AppColors.gold : AppColors.teal,
-              ),
-              const SizedBox(width: 6),
-              const Text(
-                '오늘 플레이 리워드',
-                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
-              ),
-              const SizedBox(width: 8),
-              TagChip(
-                '${s.todayPlayMinutes}분 누적',
-                color: s.todayPlayMinutes > 0
-                    ? AppColors.teal
-                    : AppColors.textSecondary,
-              ),
-              const Spacer(),
-              if (canExpand)
-                InkWell(
-                  borderRadius: BorderRadius.circular(8),
-                  onTap: () => showExpandDailyPlaytimeDialog(context),
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: AppColors.gold.withValues(alpha: 0.16),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: AppColors.gold.withValues(alpha: 0.45),
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.play_circle_outline,
-                          size: 13,
-                          color: AppColors.gold,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          '광고 +${Economy.dailyExtraPlayMinutesBonus}분',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                            color: AppColors.gold,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                )
-              else
-                TagChip('최대 $capMin분 확장됨', color: AppColors.teal),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            claimable > 0
-                ? '받을 수 있는 5분 보상이 $claimable개 있어요! 빛나는 아이콘을 탭해 포인트를 받으세요.'
-                : (s.todayPlayMinutes >= capMin
-                    ? '오늘 보상 구간($totalSteps회 · $capMin분)에 도달했어요. (오전 ${Economy.dailyResetHour}시 초기화)'
-                    : '매치할 때마다 누적! 다음 보상까지 $remainToNext분 남았어요 · 옆으로 드래그'),
-            style: TextStyle(
-              fontSize: 12,
-              color: claimable > 0 ? AppColors.gold : AppColors.textSecondary,
-              fontWeight: claimable > 0 ? FontWeight.w700 : FontWeight.normal,
+    // 채워진 게이지 폭 계산: 5분 달성 시 5분 마커 점을 지나도록 자연스럽게 보간
+    final double filledWidth;
+    if (s.cappedTodayPlayMinutes <= 0) {
+      filledWidth = 0;
+    } else {
+      final exactSteps = s.cappedTodayPlayMinutes / stepMin;
+      filledWidth = ((exactSteps - 0.5) * _stepWidth + 18.0)
+          .clamp(22.0, totalSteps * _stepWidth);
+    }
+
+    final skyTop = isDark ? const Color(0xFF1A2246) : const Color(0xFFD9EEF9);
+    final skyMid = isDark ? const Color(0xFF171B36) : const Color(0xFFEDF6FC);
+    final skyBottom = AppColors.surface;
+    final accentPurple =
+        isDark ? const Color(0xFF8C6DFF) : const Color(0xFF7B5CFA);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // 1. 상단 파스텔 하늘 히어로 영역 (포인트·상자 필 + 오늘 플레이시간 + 말풍선)
+        Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [skyTop, skyMid, skyBottom],
+              stops: const [0.0, 0.72, 1.0],
             ),
           ),
-          const SizedBox(height: 12),
-          SingleChildScrollView(
-            controller: _scrollCtrl,
-            scrollDirection: Axis.horizontal,
-            physics: const BouncingScrollPhysics(),
-            child: SizedBox(
-              width: trackWidth,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // 상단 요약 필 바 (포인트 · 보급상자 · 비밀의 방 열쇠)
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
                 children: [
-                  Stack(
-                    alignment: Alignment.centerLeft,
-                    children: [
-                      // 배경 트랙 바
-                      Positioned(
-                        left: _stepWidth / 2,
-                        right: _stepWidth / 2,
-                        top: 23,
-                        child: Container(
-                          height: 6,
-                          decoration: BoxDecoration(
-                            color: AppColors.surfaceHigh,
-                            borderRadius: BorderRadius.circular(3),
-                          ),
+                  _HeroTopPill(
+                    icon: Icons.monetization_on_rounded,
+                    iconColor: AppColors.gold,
+                    child: TweenAnimationBuilder<int>(
+                      tween: IntTween(begin: 0, end: s.points),
+                      duration: const Duration(milliseconds: 500),
+                      builder: (_, v, __) => Text(
+                        fmtNum(v),
+                        style: TextStyle(
+                          fontWeight: FontWeight.w900,
+                          fontSize: 14,
+                          color: AppColors.textPrimary,
                         ),
                       ),
-                      // 채워진 진행 게이지 바
-                      Positioned(
-                        left: _stepWidth / 2,
-                        top: 23,
-                        child: Container(
-                          width: max(
-                            0.0,
-                            (trackWidth - _stepWidth) * gaugeRatio,
-                          ),
-                          height: 6,
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              colors: [AppColors.teal, AppColors.gold],
+                    ),
+                  ),
+                  _HeroTopPill(
+                    icon: Icons.inventory_2_rounded,
+                    iconColor: accentPurple,
+                    onTap: s.normalBoxes > 0
+                        ? () => showBoxOpenPopup(context, golden: false)
+                        : null,
+                    child: Text(
+                      '${s.normalBoxes}',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 13.5,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                  ),
+                  _HeroTopPill(
+                    icon: Icons.vpn_key_rounded,
+                    iconColor: AppColors.gold,
+                    onTap: s.goldenBoxes > 0
+                        ? () => showBoxOpenPopup(context, golden: true)
+                        : null,
+                    child: Text(
+                      '${s.goldenBoxes}',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 13.5,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 18),
+
+              // 오늘 플레이시간(좌) + 도착 보상 말풍선/아이콘(우)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Expanded(
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () =>
+                          MainShell.switchTo(context, MainShell.matchesTab),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '오늘 플레이시간',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.textSecondary,
+                              ),
                             ),
-                            borderRadius: BorderRadius.circular(3),
+                            const SizedBox(height: 2),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                Text(
+                                  '${s.todayPlayMinutes}분',
+                                  style: TextStyle(
+                                    fontSize: 34,
+                                    fontWeight: FontWeight.w900,
+                                    letterSpacing: -0.8,
+                                    color: AppColors.textPrimary,
+                                  ),
+                                ),
+                                const SizedBox(width: 2),
+                                Icon(
+                                  Icons.chevron_right_rounded,
+                                  size: 28,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '일일 최대 $capMin분 · $stepMin분마다 즉시 포인트',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  // 우측 말풍선 + 보상 원형 배지
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 11,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.surface,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: AppColors.border),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black
+                                  .withValues(alpha: isDark ? 0.25 : 0.06),
+                              blurRadius: 8,
+                              offset: const Offset(0, 3),
+                            ),
+                          ],
+                        ),
+                        child: Text(
+                          claimable > 0
+                              ? '보상 $claimable개가\n도착했어요!'
+                              : (s.todayPlayMinutes >= capMin
+                                  ? '오늘 보상\n모두 달성!'
+                                  : '다음 보상까지\n$remainToNext분 남았어요!'),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 11,
+                            height: 1.3,
+                            fontWeight: FontWeight.w800,
+                            color: claimable > 0
+                                ? accentPurple
+                                : AppColors.textPrimary,
                           ),
                         ),
                       ),
-                      // 5분 간격 보상 노드 목록 + 끝단 광고 확장 노드
+                      const SizedBox(height: 6),
+                      Container(
+                        width: 52,
+                        height: 52,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: claimable > 0
+                                ? [accentPurple, AppColors.blue]
+                                : [
+                                    AppColors.surfaceHigh,
+                                    AppColors.surfaceHigh,
+                                  ],
+                          ),
+                          border: Border.all(
+                            color: AppColors.surface,
+                            width: 3,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: (claimable > 0
+                                      ? accentPurple
+                                      : Colors.black)
+                                  .withValues(alpha: claimable > 0 ? 0.35 : 0.08),
+                              blurRadius: 10,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: Icon(
+                          claimable > 0
+                              ? Icons.card_giftcard_rounded
+                              : Icons.sports_esports_rounded,
+                          color: claimable > 0
+                              ? Colors.white
+                              : AppColors.textSecondary,
+                          size: 26,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+
+        // 2. 차덕 스타일 3단 가로 스크롤 게이지 영역 (상단 라벨 / 중간 게이지 바 / 하단 받기 버튼)
+        Container(
+          color: AppColors.surface,
+          padding: const EdgeInsets.only(top: 14, bottom: 18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SingleChildScrollView(
+                controller: _scrollCtrl,
+                scrollDirection: Axis.horizontal,
+                physics: const BouncingScrollPhysics(),
+                child: SizedBox(
+                  width: trackWidth,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Tier 1: 상단 시간 라벨 (5분 · 10분 · 15분 ...)
                       Row(
                         children: [
                           for (var step = 1; step <= totalSteps; step++)
-                            _PlaytimeStepNode(
+                            SizedBox(
                               width: _stepWidth,
-                              minutes: step * stepMin,
+                              child: Center(
+                                child: Text(
+                                  '${step * stepMin}분',
+                                  style: TextStyle(
+                                    fontSize: 14.5,
+                                    fontWeight: s.isPlayStepUnlocked(step)
+                                        ? FontWeight.w800
+                                        : FontWeight.w600,
+                                    color: s.isPlayStepUnlocked(step)
+                                        ? AppColors.textPrimary
+                                        : AppColors.textSecondary
+                                            .withValues(alpha: 0.65),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          if (canExpand)
+                            SizedBox(
+                              width: _stepWidth,
+                              child: Center(
+                                child: Text(
+                                  '+${Economy.dailyExtraPlayMinutesBonus}분',
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w800,
+                                    color: accentPurple,
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+
+                      // Tier 2: 중간 연속 게이지 바 + 각 구간 중앙 흰색 점 마커
+                      SizedBox(
+                        height: 12,
+                        width: trackWidth,
+                        child: Stack(
+                          alignment: Alignment.centerLeft,
+                          children: [
+                            // 배경 풀폭 바
+                            Container(
+                              height: 10,
+                              width: trackWidth,
+                              decoration: BoxDecoration(
+                                color: AppColors.surfaceHigh,
+                              ),
+                            ),
+                            // 채워진 보라 게이지 바
+                            if (filledWidth > 0)
+                              Container(
+                                height: 10,
+                                width: filledWidth,
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    colors: [
+                                      accentPurple,
+                                      AppColors.blue,
+                                    ],
+                                  ),
+                                  borderRadius: const BorderRadius.horizontal(
+                                    right: Radius.circular(6),
+                                  ),
+                                ),
+                              ),
+                            // 마일스톤 중앙 흰색 점
+                            Row(
+                              children: [
+                                for (var i = 0; i < itemCount; i++)
+                                  SizedBox(
+                                    width: _stepWidth,
+                                    child: Center(
+                                      child: Container(
+                                        width: 5,
+                                        height: 5,
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          color: Colors.white
+                                              .withValues(alpha: 0.92),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+
+                      // Tier 3: 하단 액션 버튼 (완료 체크 원 / 활성 받기 / 비활성 받기)
+                      Row(
+                        children: [
+                          for (var step = 1; step <= totalSteps; step++)
+                            _ChadeokStepAction(
+                              width: _stepWidth,
                               unlocked: s.isPlayStepUnlocked(step),
                               claimed: s.isPlayStepClaimed(step),
+                              accentColor: accentPurple,
                               onTap: s.canClaimPlayStep(step)
                                   ? () => showPlaytimeRewardDialog(context, step)
                                   : null,
                             ),
                           if (canExpand)
-                            _PlaytimeExpandNode(
+                            SizedBox(
                               width: _stepWidth,
-                              bonusMinutes: Economy.dailyExtraPlayMinutesBonus,
-                              onTap: () => showExpandDailyPlaytimeDialog(
-                                context,
-                                fromCapReached: s.todayPlayMinutes >= capMin,
+                              child: Center(
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(10),
+                                  onTap: () => showExpandDailyPlaytimeDialog(
+                                    context,
+                                    fromCapReached:
+                                        s.todayPlayMinutes >= capMin,
+                                  ),
+                                  child: Container(
+                                    width: 78,
+                                    height: 36,
+                                    decoration: BoxDecoration(
+                                      color:
+                                          accentPurple.withValues(alpha: 0.14),
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(
+                                        color: accentPurple
+                                            .withValues(alpha: 0.4),
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        Icon(
+                                          Icons.play_circle_fill_rounded,
+                                          size: 15,
+                                          color: accentPurple,
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Text(
+                                          '늘리기',
+                                          style: TextStyle(
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w800,
+                                            color: accentPurple,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
                               ),
                             ),
                         ],
                       ),
                     ],
                   ),
-                ],
+                ),
               ),
-            ),
+
+              // 3. 차덕 하단 연보라 배너 스타일: 광고 보고 플레이시간 +25분 늘리기
+              if (canExpand) ...[
+                const SizedBox(height: 16),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: accentPurple.withValues(alpha: isDark ? 0.16 : 0.1),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          '오늘 기본 한도(${Economy.runtimeDailyPlayMinutesCap}분)보다 더 오래 플레이하시나요?\n짧은 광고를 보면 +${Economy.dailyExtraPlayMinutesBonus}분(총 ${Economy.runtimeDailyPlayMinutesCap + Economy.dailyExtraPlayMinutesBonus}분)까지 보상이 열려요!',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            height: 1.45,
+                            fontWeight: FontWeight.w600,
+                            color: isDark
+                                ? AppColors.textPrimary
+                                : const Color(0xFF4A35A8),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Material(
+                          color: AppColors.surface,
+                          borderRadius: BorderRadius.circular(10),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(10),
+                            onTap: () => showExpandDailyPlaytimeDialog(
+                              context,
+                              fromCapReached: s.todayPlayMinutes >= capMin,
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(
+                                    Icons.monetization_on_rounded,
+                                    size: 18,
+                                    color: AppColors.gold,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    '광고 보고 플레이시간 +${Economy.dailyExtraPlayMinutesBonus}분 늘리기',
+                                    style: TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: accentPurple,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ],
           ),
-        ],
-      ),
+        ),
+        Divider(height: 1, color: AppColors.border),
+      ],
     );
   }
 }
 
-class _PlaytimeStepNode extends StatelessWidget {
-  const _PlaytimeStepNode({
-    required this.width,
-    required this.minutes,
-    required this.unlocked,
-    required this.claimed,
+class _HeroTopPill extends StatelessWidget {
+  const _HeroTopPill({
+    required this.icon,
+    required this.iconColor,
+    required this.child,
     this.onTap,
   });
 
-  final double width;
-  final int minutes;
-  final bool unlocked;
-  final bool claimed;
+  final IconData icon;
+  final Color iconColor;
+  final Widget child;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final canClaim = unlocked && !claimed;
-    final bgColor = claimed
-        ? AppColors.teal.withValues(alpha: 0.18)
-        : (canClaim ? AppColors.gold : AppColors.surfaceHigh);
-    final borderColor = claimed
-        ? AppColors.teal
-        : (canClaim ? Colors.white : AppColors.border);
-    final iconColor = claimed
-        ? AppColors.teal
-        : (canClaim ? Colors.black : AppColors.textSecondary);
-
-    return SizedBox(
-      width: width,
+    final isDark = AppColors.isDark;
+    return Material(
+      color: isDark
+          ? AppColors.surface.withValues(alpha: 0.88)
+          : Colors.white.withValues(alpha: 0.92),
+      borderRadius: BorderRadius.circular(999),
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(999),
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 2),
-          child: Column(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: isDark
+                  ? AppColors.border
+                  : Colors.white.withValues(alpha: 0.8),
+            ),
+          ),
+          child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: 46,
-                height: 46,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: bgColor,
-                  border: Border.all(
-                    color: borderColor,
-                    width: canClaim ? 2.2 : 1.3,
-                  ),
-                  boxShadow: canClaim
-                      ? [
-                          BoxShadow(
-                            color: AppColors.gold.withValues(alpha: 0.45),
-                            blurRadius: 10,
-                            spreadRadius: 1,
-                          ),
-                        ]
-                      : null,
-                ),
-                child: Icon(
-                  claimed
-                      ? Icons.check_rounded
-                      : (canClaim
-                          ? Icons.monetization_on_rounded
-                          : Icons.lock_clock_outlined),
-                  size: 22,
-                  color: iconColor,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                '$minutes분',
-                style: TextStyle(
-                  fontSize: 11.5,
-                  fontWeight:
-                      canClaim || claimed ? FontWeight.w800 : FontWeight.w600,
-                  color: canClaim
-                      ? AppColors.gold
-                      : (claimed ? AppColors.teal : AppColors.textSecondary),
-                ),
-              ),
-              const SizedBox(height: 2),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                decoration: BoxDecoration(
-                  color: canClaim
-                      ? AppColors.gold.withValues(alpha: 0.2)
-                      : (claimed
-                          ? AppColors.teal.withValues(alpha: 0.14)
-                          : Colors.transparent),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  claimed ? '완료' : (canClaim ? '받기' : '대기'),
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w800,
-                    color: canClaim
-                        ? AppColors.gold
-                        : (claimed ? AppColors.teal : AppColors.textSecondary),
-                  ),
-                ),
-              ),
+              Icon(icon, size: 17, color: iconColor),
+              const SizedBox(width: 6),
+              child,
             ],
           ),
         ),
@@ -526,72 +694,101 @@ class _PlaytimeStepNode extends StatelessWidget {
   }
 }
 
-class _PlaytimeExpandNode extends StatelessWidget {
-  const _PlaytimeExpandNode({
+class _ChadeokStepAction extends StatelessWidget {
+  const _ChadeokStepAction({
     required this.width,
-    required this.bonusMinutes,
-    required this.onTap,
+    required this.unlocked,
+    required this.claimed,
+    required this.accentColor,
+    this.onTap,
   });
 
   final double width;
-  final int bonusMinutes;
-  final VoidCallback onTap;
+  final bool unlocked;
+  final bool claimed;
+  final Color accentColor;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
+    final canClaim = unlocked && !claimed;
+
+    if (claimed) {
+      return SizedBox(
+        width: width,
+        height: 38,
+        child: Center(
+          child: Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: accentColor.withValues(alpha: 0.14),
+              border: Border.all(
+                color: accentColor.withValues(alpha: 0.35),
+                width: 1.2,
+              ),
+            ),
+            child: Icon(
+              Icons.check_rounded,
+              size: 18,
+              color: accentColor,
+            ),
+          ),
+        ),
+      );
+    }
+
     return SizedBox(
       width: width,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 2),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 46,
-                height: 46,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: AppColors.purple.withValues(alpha: 0.22),
-                  border: Border.all(
-                    color: AppColors.purple,
-                    width: 1.8,
+      height: 38,
+      child: Center(
+        child: Material(
+          color: canClaim ? accentColor : AppColors.surfaceHigh,
+          borderRadius: BorderRadius.circular(10),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: onTap,
+            child: SizedBox(
+              width: 76,
+              height: 36,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Container(
+                    width: 16,
+                    height: 16,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: canClaim
+                          ? AppColors.gold
+                          : AppColors.textSecondary.withValues(alpha: 0.35),
+                    ),
+                    child: Text(
+                      'P',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w900,
+                        color: canClaim ? Colors.black : AppColors.surface,
+                        height: 1.0,
+                      ),
+                    ),
                   ),
-                ),
-                child: Icon(
-                  Icons.play_circle_fill_rounded,
-                  size: 24,
-                  color: AppColors.purple,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                '+$bonusMinutes분',
-                style: TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.purple,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                decoration: BoxDecoration(
-                  color: AppColors.purple.withValues(alpha: 0.18),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  '광고확장',
-                  style: TextStyle(
-                    fontSize: 9.5,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.purple,
+                  const SizedBox(width: 5),
+                  Text(
+                    '받기',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                      color: canClaim
+                          ? Colors.white
+                          : AppColors.textSecondary.withValues(alpha: 0.7),
+                    ),
                   ),
-                ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),

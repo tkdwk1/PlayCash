@@ -114,7 +114,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(s.onboarded, isTrue);
     expect(s.ownershipVerified, isTrue);
-    expect(find.text('보유 포인트'), findsOneWidget);
+    expect(find.text('오늘 플레이시간'), findsOneWidget);
   });
 
   test('Steam OpenID URL 생성 및 리다이렉트 URL에서 SteamID64 추출 검증', () {
