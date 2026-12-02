@@ -462,7 +462,6 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
 3. **일일 매치 보상 상자 한도 +5개 광고 확장(`dailyExtraBoxCapBonus = 5`)**:
    - 매치 기록 상단 바(`_DailyMatchCapBar`), 홈 포인트 카드, 그리고 기본 한도 도달 시 자동 안내 다이얼로그(`showExpandDailyBoxCapDialog`)에서 영상 광고를 시청하면 당일 매치 상자 한도가 **`기본 한도 → 기본 한도 + 5개`**로 즉시 확장되며 매일 오전 6시 KST에 초기화되도록 구현.
 
-
 ### 2026-12-02 (오후 3): 배그 테마 명칭 개편 (보급상자 · 비밀의 방 · 비밀의 방 열쇠)
 1. **클라이언트 UI·다이얼로그·원장 명칭 통일 (`home_screen.dart`, `reward_dialogs.dart`, `matches_screen.dart`, `profile_screen.dart`, `admin_screen.dart`, `app_state.dart`, `economy_repository.dart`)**:
    - **리워드 상자 / 일반 상자** → **보급상자**
@@ -471,3 +470,9 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
    - 기존 Firestore 필드명(`currentBoxes`, `currentGoldenBoxes` 등)은 그대로 유지하여 데이터 호환성 100% 보존.
 2. **서버 원장·오류 메시지 동기화 (`functions/index.js`)**:
    - `openBox`, `openGoldenBox`, `syncDemoState`의 원장 설명(`보급상자 개봉`, `비밀의 방 열쇠 획득!`, `비밀의 방 오픈`) 및 오류 메시지(`보유한 비밀의 방 열쇠가 없습니다.`) 갱신 후 `playcash-app` 배포 완료.
+
+### 2026-12-02 (오후 4): Android 릴리즈 앱 스플래시 멈춤(블로킹 초기화) 해결
+- **원인**: `lib/main.dart`에서 `runApp()` 호출 전에 `FcmService.init()`(Android 13+ 권한 다이얼로그 대기), `AppCheckService.init()`, `RemoteConfigService.init()`, `initSession()`을 모두 `await`하여 릴리즈 기기에서 스플래시 화면에 멈춰 보이는 현상 발생.
+- **해결(`lib/main.dart`)**:
+  - `Firebase.initializeApp()`, `CrashReportingService.init()`, `state.initSession()`에 짧은 안전 타임아웃(2~4초)을 적용.
+  - `AppCheckService.init()`, `RemoteConfigService.init()`, `FcmService.init()`은 `runApp()` 호출 직후 백그라운드 비동기로 실행되도록 분리하여 첫 화면이 즉시 렌더링되도록 개선.
