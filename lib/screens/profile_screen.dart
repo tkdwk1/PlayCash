@@ -123,7 +123,7 @@ class ProfileScreen extends StatelessWidget {
                   _param('특별 룰렛 티켓 드롭', '연속 ${Economy.minStreakForSpecialTicket}일+ 시 ${(Economy.specialTicketDropRate * 100).round()}% 확률'),
                   _param('특별 룰렛 포인트', '${Economy.specialRouletteRewards.first}~${fmtNum(Economy.specialRouletteRewards.last)}P (평균 19.64P)'),
                   _param('파티 부스터', 'x${Economy.partyBoosterMultiplier}'),
-                  _param('최소 생존 시간', '${Economy.minMatchMinutes}분'),
+                  _param('최소 생존 시간', '${Economy.minMatchMinutes}분 (캐주얼 본인인증 5분)'),
                   _param('보상율', '${(Economy.rewardRate * 100).round()}%'),
                 ],
               ),

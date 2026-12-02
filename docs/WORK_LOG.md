@@ -539,3 +539,5 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
 4. **검증 및 푸시**: `flutter analyze` 0건, `flutter test` 53/53 통과, `update` 브랜치 푸시 완료.
 
 - **홈 미션 바로가기 버튼 정리 (`lib/screens/home_screen.dart`)**: 2줄 줄바꿈 방지(`미션 보상 받기 (+N개)` / `미션 보러 가기`, `maxLines: 1`) 및 화이트 모드 에메랄드 배경 위 흰 글씨 적용으로 가시성 개선.
+
+- **최소 매치 생존 시간 5분 → 1분 완화 (`economy.dart`, `models.dart`, `mock_data.dart`, `matches_screen.dart`, `profile_screen.dart`, `functions/index.js`)**: 누적 플레이시간 방식에 맞춰 1분 이상 생존한 짧은 핫드랍 매치(예: 2분+3분=5분)도 플레이시간·미션에 모두 누적되도록 개편 (1분 미만 즉시 탈주만 제외, 캐주얼 본인인증 5분은 유지). Cloud Functions(`syncPubgMatchesWorker`, `syncPlayerMatches`, `syncDemoState`) 배포 완료.

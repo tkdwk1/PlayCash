@@ -160,7 +160,7 @@ class MatchRecord {
           rewardStatus == 'CLAIMABLE' ||
           playMinutesGranted > 0 ||
           boxesAwarded > 0) &&
-      survived.inMinutes >= 5;
+      survived.inMinutes >= 1;
 
   /// 보상이 반영되었거나 본인인증 승격이 완료된 매치 여부
   bool get isRewarded =>
@@ -263,7 +263,7 @@ class MatchRecord {
             ? 'PRE_SIGNUP'
             : (playMinutesGranted > 0 || boxes > 0 || promoted
                 ? 'TIME_RECORDED'
-                : 'UNDER_5MIN'));
+                : 'UNDER_1MIN'));
 
     String? reject = d['rejectReason'] as String?;
     if (reject == null &&
@@ -284,6 +284,8 @@ class MatchRecord {
           reject = '본인 인증 완료 (캐주얼 보상 제외)';
         case 'EXPIRED':
           reject = '24시간 유효기간 만료';
+        case 'UNDER_1MIN':
+          reject = '1분 미만 생존';
         case 'UNDER_5MIN':
           reject = '5분 미만 생존';
         case 'DAILY_CAP':

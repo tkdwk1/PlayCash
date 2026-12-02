@@ -344,10 +344,29 @@ void main() {
       expect(s.todayPlayMinutes, 0);
       expect(s.normalBoxes, 0);
 
-      // 1. 여러 매치(9분 + 6분 = 15분) 플레이 시 자투리 시간 손실 없이 누적되어 5·10·15분 총 3구간 해금
-      s.sessionMinutes = 9;
+      // 0. 1분 미만(0분)은 미반영되고, 2분 + 3분 짧은 매치도 누적되어 5분(1구간) 해금된다
+      s.sessionMinutes = 0;
+      final stZero = s.endGame();
+      expect(stZero.addedPlayMinutes, 0);
+      expect(s.todayPlayMinutes, 0);
+
+      s.sessionMinutes = 2;
+      final stShort1 = s.endGame();
+      expect(stShort1.addedPlayMinutes, 2);
+      expect(stShort1.match.isTimeRecorded, isTrue);
+      expect(s.todayPlayMinutes, 2);
+      expect(s.unlockedPlayRewardSteps, 0);
+
+      s.sessionMinutes = 3;
+      final stShort2 = s.endGame();
+      expect(stShort2.addedPlayMinutes, 3);
+      expect(s.todayPlayMinutes, 5);
+      expect(s.unlockedPlayRewardSteps, 1);
+
+      // 1. 추가 매치(4분 + 6분 = +10분 → 총 15분) 플레이 시 자투리 시간 손실 없이 총 3구간 해금
+      s.sessionMinutes = 4;
       final st1 = s.endGame();
-      expect(st1.addedPlayMinutes, 9);
+      expect(st1.addedPlayMinutes, 4);
       expect(st1.match.isTimeRecorded, isTrue);
       expect(s.todayPlayMinutes, 9);
       expect(s.unlockedPlayRewardSteps, 1);

@@ -169,8 +169,8 @@ class Economy {
   static const int partyBoosterMultiplier = 2;
 
   // ── 7. 어뷰징 방지 ──
-  /// 최소 생존 시간(분) 미달 매치는 완주 미션 및 정상 매치 집계에서 제외
-  static const int minMatchMinutes = 5;
+  /// 최소 생존 시간(분) — 1분 미만 초단기 즉시 탈주만 제외하고 모두 누적 플레이시간·미션에 반영 (본인인증 캐주얼은 5분 유지)
+  static const int minMatchMinutes = 1;
 
   /// 보상율. 1단계 폐쇄 알파에서는 0.1~0.5로 운영 가능 (기획서 8장)
   static const double rewardRate = 1.0;

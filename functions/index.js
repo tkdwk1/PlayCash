@@ -970,10 +970,10 @@ async function syncUserMatchesCore({
         rejectReason = verifiedPromoted
           ? "본인 인증 완료 (캐주얼 보상 제외)"
           : "캐주얼 모드 보상 제외";
-      } else if (parsed.timeSurvivedMin < 5) {
+      } else if (parsed.timeSurvivedMin < 1) {
         playMinutesToAdd = 0;
-        rewardStatus = "UNDER_5MIN";
-        rejectReason = "5분 미만 생존";
+        rewardStatus = "UNDER_1MIN";
+        rejectReason = "1분 미만 생존";
       } else {
         playMinutesToAdd = parsed.timeSurvivedMin;
         rewardStatus = "TIME_RECORDED";
@@ -1020,13 +1020,13 @@ async function syncUserMatchesCore({
         });
       }
 
-      // 3. P1-08: 일일 / 주간 미션 진행도 계산 (가입 이후 5분 이상 생존 + 아케이드·이벤트·캐주얼 제외)
+      // 3. P1-08: 일일 / 주간 미션 진행도 계산 (가입 이후 1분 이상 생존 + 아케이드·이벤트·캐주얼 제외)
       if (
         !uData.isBanned &&
         !abuse.blockReward &&
         !parsed.isArcadeOrEvent &&
         !parsed.isCasual &&
-        parsed.timeSurvivedMin >= 5
+        parsed.timeSurvivedMin >= 1
       ) {
         let dailyData = dailySnap.exists
           ? dailySnap.data()
@@ -2413,7 +2413,7 @@ exports.syncDemoState = onCall(
             boxesGranted: 0,
             claimableBoxes: 0,
             playMinutesGranted: addedPlayMin,
-            rewardStatus: addedPlayMin > 0 ? "TIME_RECORDED" : "UNDER_5MIN",
+            rewardStatus: addedPlayMin > 0 ? "TIME_RECORDED" : "UNDER_1MIN",
             playedAt: admin.firestore.FieldValue.serverTimestamp(),
             processedAt: admin.firestore.FieldValue.serverTimestamp(),
           });

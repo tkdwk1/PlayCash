@@ -88,7 +88,7 @@ class MockData {
       teammates: mates,
       hasTeammateMeta: true,
       isPreSignup: false,
-      rewardStatus: tooShort ? 'UNDER_5MIN' : 'TIME_RECORDED',
+      rewardStatus: tooShort ? 'UNDER_1MIN' : 'TIME_RECORDED',
     );
   }
 
@@ -97,7 +97,7 @@ class MockData {
         Mission(
           id: 'first_match',
           title: '오늘 첫 매치 완주',
-          subtitle: '생존 5분 이상 매치 1판 플레이',
+          subtitle: '1분 이상 생존 매치 1판 플레이',
           target: 1,
           rewardBoxes: 1,
           icon: Icons.flag,

@@ -1392,7 +1392,7 @@ void _showMatchDetailSheet(
                             value: '$min분 $sec초',
                             subLabel: '상위 $topPercent%',
                             accentColor:
-                                min >= 5 ? AppColors.teal : AppColors.textSecondary,
+                                min >= 1 ? AppColors.teal : AppColors.textSecondary,
                           ),
                         ),
                       ],
@@ -1563,7 +1563,7 @@ void _showMatchDetailSheet(
                           _ReceiptRow(
                             label: '매치 생존 시간',
                             value: '$min분 $sec초 생존',
-                            valueColor: min >= 5 ? AppColors.textPrimary : AppColors.coral,
+                            valueColor: min >= 1 ? AppColors.textPrimary : AppColors.coral,
                           ),
                           Padding(
                             padding: EdgeInsets.symmetric(vertical: 8),
