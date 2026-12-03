@@ -9,6 +9,7 @@ import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../utils/format.dart';
 import 'common.dart';
+import 'supply_crate_icon.dart';
 
 // ════════════════════════════════════════
 // 상자 개봉 연출
@@ -383,7 +384,9 @@ class _BoxRevealDialogState extends State<_BoxRevealDialog>
                         angle: shake,
                         child: !opened && widget.isPlaytimeReward
                             ? const PointCoinIcon(size: 76)
-                            : Icon(
+                            : !opened && !widget.golden
+                                ? const SupplyCrateIcon(size: 110, parachute: true)
+                                : Icon(
                                 opened
                                     ? Icons.auto_awesome
                                     : Icons.inventory_2,
@@ -492,7 +495,7 @@ class _BoxRevealDialogState extends State<_BoxRevealDialog>
                                     ),
                                   )
                               : null,
-                          icon: const Icon(Icons.inventory_2, size: 18),
+                          icon: SupplyCrateIcon(size: 18, enabled: canOpenMore),
                           label: Text(
                             canOpenMore
                                 ? '하나 더 개봉 (${widget.remainingBoxes})'

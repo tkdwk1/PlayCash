@@ -11,6 +11,7 @@ import '../utils/format.dart';
 import '../utils/reset_cycle.dart';
 import '../widgets/common.dart';
 import '../widgets/reward_dialogs.dart';
+import '../widgets/supply_crate_icon.dart';
 import 'main_shell.dart';
 import 'missions_screen.dart';
 import 'patch_notes_screen.dart';
@@ -206,11 +207,7 @@ class _ChadeokPlaytimeHeroState extends State<_ChadeokPlaytimeHero> {
                     ),
                   ),
                   _HeroTopPill(
-                    leading: Icon(
-                      Icons.inventory_2_rounded,
-                      size: 17,
-                      color: accentPurple,
-                    ),
+                    leading: const SupplyCrateIcon(size: 19),
                     onTap: s.normalBoxes > 0
                         ? () => showBoxOpenPopup(context, golden: false)
                         : null,
@@ -1079,6 +1076,7 @@ class _BoxInventoryState extends State<_BoxInventory> {
                 count: s.normalBoxes,
                 color: AppColors.blue,
                 icon: Icons.inventory_2,
+                customIcon: SupplyCrateIcon(size: 48, enabled: s.normalBoxes > 0),
                 hint: '${Economy.normalBoxMin}~${Economy.normalBoxMax}P · 탭해서 보기',
                 onOpen: s.normalBoxes > 0
                     ? () => showBoxOpenPopup(context, golden: false)
@@ -1228,7 +1226,9 @@ class _BoxOpenPopupState extends State<_BoxOpenPopup> {
                                   width: 1.5,
                                 ),
                               ),
-                              child: Icon(icon, size: 46, color: color),
+                              child: golden
+                                  ? Icon(icon, size: 46, color: color)
+                                  : const SupplyCrateIcon(size: 64),
                             ),
                             if (expiries.isNotEmpty)
                               Positioned(
@@ -1416,7 +1416,9 @@ class _BoxOpenPopupState extends State<_BoxOpenPopup> {
                                 color: accent.withValues(alpha: 0.15),
                                 borderRadius: BorderRadius.circular(10),
                               ),
-                              child: Icon(icon, color: accent, size: 20),
+                              child: golden
+                                  ? Icon(icon, color: accent, size: 20)
+                                  : const SupplyCrateIcon(size: 28),
                             ),
                             const SizedBox(width: 12),
                             Expanded(
@@ -1516,6 +1518,7 @@ class _BoxTile extends StatelessWidget {
     required this.icon,
     required this.hint,
     required this.onOpen,
+    this.customIcon,
   });
 
   final String label;
@@ -1524,6 +1527,7 @@ class _BoxTile extends StatelessWidget {
   final IconData icon;
   final String hint;
   final VoidCallback? onOpen;
+  final Widget? customIcon;
 
   @override
   Widget build(BuildContext context) {
@@ -1541,11 +1545,12 @@ class _BoxTile extends StatelessWidget {
                 label: Text('$count'),
                 backgroundColor: color,
                 textColor: Colors.black,
-                child: Icon(
-                  icon,
-                  size: 44,
-                  color: enabled ? color : AppColors.border,
-                ),
+                child: customIcon ??
+                    Icon(
+                      icon,
+                      size: 44,
+                      color: enabled ? color : AppColors.border,
+                    ),
               ),
               const SizedBox(height: 10),
               Text(label, style: const TextStyle(fontWeight: FontWeight.w800)),
@@ -1636,7 +1641,9 @@ class _MissionShortcutCard extends StatelessWidget {
                     : Colors.white,
               ),
               onPressed: () => openMissions(context),
-              icon: Icon(hasReward ? Icons.inventory_2 : Icons.assignment),
+              icon: hasReward
+                  ? const SupplyCrateIcon(size: 20)
+                  : const Icon(Icons.assignment),
               label: Text(
                 hasReward
                     ? '미션 보상 받기 (+${s.claimableMissionBoxes}개)'

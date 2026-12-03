@@ -5,6 +5,7 @@ import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../utils/format.dart';
 import '../widgets/common.dart';
+import '../widgets/supply_crate_icon.dart';
 
 enum _HistoryFilter { all, earn, spend }
 
@@ -223,7 +224,9 @@ class _PointLogTile extends StatelessWidget {
       contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
       leading: CircleAvatar(
         backgroundColor: color.withValues(alpha: 0.15),
-        child: Icon(icon, color: color, size: 20),
+        child: log.source == RewardSource.box
+            ? const SupplyCrateIcon(size: 24)
+            : Icon(icon, color: color, size: 20),
       ),
       title: Text(
         log.title,

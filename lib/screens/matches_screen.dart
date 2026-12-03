@@ -1181,7 +1181,11 @@ void _showMatchDetailSheet(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
     builder: (ctx) {
-      final maxHeight = MediaQuery.of(ctx).size.height * 0.88;
+      final mq = MediaQuery.of(ctx);
+      final maxHeight = mq.size.height * 0.88;
+      final bottomInset = mq.viewPadding.bottom > mq.padding.bottom
+          ? mq.viewPadding.bottom
+          : mq.padding.bottom;
       return ConstrainedBox(
         constraints: BoxConstraints(maxHeight: maxHeight),
         child: Column(
@@ -1290,11 +1294,14 @@ void _showMatchDetailSheet(
                                       color: AppColors.textSecondary,
                                     ),
                                     const SizedBox(width: 4),
-                                    Text(
-                                      '플레이 시각: ${fmtTime(m.playedAt)}',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: AppColors.textSecondary,
+                                    Flexible(
+                                      child: Text(
+                                        '플레이 시각: ${fmtTime(m.playedAt)}',
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: AppColors.textSecondary,
+                                        ),
                                       ),
                                     ),
                                   ],
@@ -1331,12 +1338,15 @@ void _showMatchDetailSheet(
                       children: [
                         Icon(Icons.analytics_outlined, size: 15, color: AppColors.blue),
                         SizedBox(width: 6),
-                        Text(
-                          '전투 상세 기록 (DAK.GG / PUBG 공식 API)',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w800,
-                            color: AppColors.textSecondary,
+                        Expanded(
+                          child: Text(
+                            '전투 상세 기록 (DAK.GG / PUBG 공식 API)',
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.textSecondary,
+                            ),
                           ),
                         ),
                       ],
@@ -1587,9 +1597,9 @@ void _showMatchDetailSheet(
                 ),
               ),
             ),
-            // 하단 고정 확인 버튼
+            // 하단 고정 확인 버튼 (모바일 시스템 네비게이션 바 가림 방지 여백 반영)
             Container(
-              padding: const EdgeInsets.fromLTRB(18, 10, 18, 16),
+              padding: EdgeInsets.fromLTRB(18, 10, 18, 16 + bottomInset),
               decoration: BoxDecoration(
                 color: AppColors.surface,
                 border: Border(top: BorderSide(color: AppColors.border)),
@@ -1978,12 +1988,16 @@ class _ReceiptRow extends StatelessWidget {
           label,
           style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
         ),
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: 12.5,
-            fontWeight: FontWeight.w800,
-            color: valueColor,
+        const SizedBox(width: 8),
+        Flexible(
+          child: Text(
+            value,
+            textAlign: TextAlign.right,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w800,
+              color: valueColor,
+            ),
           ),
         ),
       ],

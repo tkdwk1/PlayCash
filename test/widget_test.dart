@@ -11,6 +11,7 @@ import 'package:playcash/screens/profile_screen.dart';
 import 'package:playcash/services/steam_service.dart';
 import 'package:playcash/state/app_state.dart';
 import 'package:playcash/theme/app_theme.dart';
+import 'package:playcash/widgets/supply_crate_icon.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -496,5 +497,83 @@ void main() {
     await tester.pumpAndSettle();
     expect(state.isDarkMode, isFalse);
     expect(AppColors.isDark, isFalse);
+  });
+
+  testWidgets('배그 보급상자 커스텀 아이콘(SupplyCrateIcon)이 홈 화면 및 낙하산·비활성 상태에서 정상 렌더링된다', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final state = AppState(authRepository: MockAuthRepository());
+    state.debugSkipOnboarding();
+    state.debugAddBoxes(2);
+
+    await tester.pumpWidget(PlayCashApp(state: state));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SupplyCrateIcon), findsWidgets);
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: Column(
+            children: [
+              SupplyCrateIcon(size: 64),
+              SupplyCrateIcon(size: 110, parachute: true),
+              SupplyCrateIcon(size: 48, enabled: false),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(SupplyCrateIcon), findsNWidgets(3));
+  });
+
+  testWidgets('매치 상세 바텀시트 하단 확인 버튼이 모바일 시스템 네비게이션 바(48px) 위에 배치된다', (tester) async {
+    tester.view.physicalSize = const Size(800, 1600);
+    tester.view.devicePixelRatio = 2.0; // 논리 크기 400 x 800
+    tester.view.viewPadding = const FakeViewPadding(bottom: 96); // 논리 하단 바 48px
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      tester.view.resetViewPadding();
+    });
+
+    final state = AppState();
+    state.matches.clear();
+    state.matches.add(
+      MatchRecord.fromMap({
+        'matchId': 'm_nav_safe',
+        'mapName': 'Baltic_Main',
+        'gameMode': 'squad',
+        'winPlace': 3,
+        'kills': 4,
+        'damage': 420,
+        'timeSurvivedSec': 1200,
+        'isPreSignup': true,
+        'playedAt': DateTime(2026, 12, 1, 18, 0).toIso8601String(),
+      }),
+    );
+
+    await tester.pumpWidget(
+      AppScope(
+        state: state,
+        child: const MaterialApp(home: MatchesScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.text('가입 전 매치'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('가입 전 매치'));
+    await tester.pumpAndSettle();
+
+    final confirmBtn = find.widgetWithText(FilledButton, '확인');
+    expect(confirmBtn, findsOneWidget);
+
+    final rect = tester.getRect(confirmBtn);
+    // 화면 논리 높이 800px - 하단 네비게이션 바 48px = 752px 위쪽에 버튼 하단이 위치해야 함
+    expect(rect.bottom, lessThanOrEqualTo(800 - 48));
   });
 }

@@ -599,3 +599,11 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
 - **인앱 APK 업데이트 팝업 및 원클릭 직접 다운로드 구현 (`v0.1.4`, `app_update_service.dart`, `main.dart`, Firebase Hosting)**:
   - `AppUpdateService` 신설: 앱 실행 시(`_Root`) Firebase Hosting `https://playcash-app.web.app/downloads/latest.json`의 `buildNumber`를 현재 빌드와 비교해, 새 버전이 올라와 있으면 **업데이트 안내 팝업(`새 버전 vX.Y.Z 출시!`)**을 띄우고 `업데이트 받기` 클릭 시 즉시 APK 파일을 다운로드(`LaunchMode.externalApplication`)하도록 구현.
   - `.gitignore`에 `public/downloads/*.apk`를 추가해 Git 저장소 용량을 유지하면서 Firebase Hosting으로 무제한 직접 다운로드 제공.
+- **배틀그라운드 보급상자(Care Package) 커스텀 벡터 아이콘 구현 (`lib/widgets/supply_crate_icon.dart`)**:
+  - 기존 단색 `Icons.inventory_2` 아이콘을 배그 인게임 보급상자 시그니처 디자인(**하단 빨간 철제 컨테이너 + 상단 파란 방수포 덮개 + 검은 격자 결속 스트랩 & 은색 버클**)의 아이소메트릭 `CustomPaint` 위젯(`SupplyCrateIcon`)으로 전면 교체.
+  - 상자 개봉 흔들림 다이얼로그(`reward_dialogs.dart`)에는 **군용 카키 낙하산 + 붉은 시그널 연막(`parachute: true`)** 연출 적용, 보유 상자 0개일 때는 회색조(`enabled: false`) 처리하여 홈·개봉 팝업·미션·포인트 내역 전 화면에 일괄 반영.
+- **모바일 매치 상세 바텀시트 하단 `확인` 버튼 네비게이션 바 가림 수정 (`lib/screens/matches_screen.dart`, `lib/widgets/legal_sheet.dart`)**:
+  - Android 3버튼(뒤로가기·홈·최근앱) 및 제스처 시스템 네비게이션 바 환경에서 바텀시트 하단 고정 `확인` 버튼이 시스템 바에 가려지던 문제를 `max(viewPadding.bottom, padding.bottom)` 하단 안전 여백 적용으로 해결.
+- **Firebase Auth 잔여 익명(Anonymous) 계정 4건 삭제 및 익명 생성 원천 차단 (`lib/repositories/auth_repository.dart`, Firebase Auth Config)**:
+  - `playcash-app` Firebase Auth에 남아 있던 이메일 없는 익명 테스트 계정 4건 삭제 완료 (실제 가입 계정 `kht456123`, `ldh0830` 2건만 유지).
+  - Firebase Identity Platform 프로젝트 설정에서 `signIn.anonymous.enabled = false`로 익명 로그인 제공자를 서버 단에서 비활성화하고, `verifyPhoneCode`의 마지막 `signInAnonymously()` 폴백까지 제거해 앞으로 익명 유령 계정이 절대 생성되지 않도록 원천 차단.

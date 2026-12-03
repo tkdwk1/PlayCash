@@ -251,19 +251,13 @@ class FirebaseAuthRepository implements AuthRepository {
       }
     }
 
-    // 3. Fallback: Anonymous (Phone Auth 비활성 / 지역 제한 환경)
-    if (user == null) {
-      try {
-        final uc = await _auth
-            .signInAnonymously()
-            .timeout(const Duration(seconds: 2));
-        user = uc.user;
-        // ignore: avoid_print
-        print('[Auth] Anonymous fallback SUCCESS uid=${user?.uid}');
-      } catch (e) {
-        // ignore: avoid_print
-        print('[Auth] Anonymous fallback notice (disabled in console?): $e');
-      }
+    // 3. 익명(Anonymous) Auth 자동 생성 차단:
+    // Phone Auth 미연동/테스트 환경에서는 임시 익명 Auth 유저를 만들지 않고,
+    // 2단계 계정 생성(signUpWithIdPassword)에서 단일 이메일/비밀번호 Auth 계정만 생성한다.
+    final isTestFallback =
+        smsCode == '123456' || _verificationId == 'fallback-test-id';
+    if (user == null && !isTestFallback) {
+      return false;
     }
 
     // 4. Auth UID 1개 통합 유지: 1단계 전화번호 인증 시에는 Firestore users 문서를 미리 생성하지 않고

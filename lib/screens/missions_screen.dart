@@ -8,6 +8,7 @@ import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../utils/reset_cycle.dart';
 import '../widgets/common.dart';
+import '../widgets/supply_crate_icon.dart';
 import 'home_screen.dart';
 import 'main_shell.dart';
 
@@ -69,7 +70,7 @@ class _MissionsScreenState extends State<MissionsScreen> {
                       unawaited(s.claimAllMissionsAsync());
                     }
                   : null,
-              icon: const Icon(Icons.inventory_2),
+              icon: SupplyCrateIcon(size: 20, enabled: claimableBoxes > 0),
               label: Text(
                 claimableBoxes > 0 ? '모두 받기 (보급상자 +$claimableBoxes)' : '받을 수 있는 보상이 없어요',
                 style: const TextStyle(fontWeight: FontWeight.w800),
@@ -375,7 +376,7 @@ class _RewardGuideCard extends StatelessWidget {
                   Navigator.of(context).maybePop();
                 }
               },
-              icon: const Icon(Icons.inventory_2, size: 18),
+              icon: const SupplyCrateIcon(size: 18),
               label: const Text('홈에서 상자 열기'),
             ),
           ),

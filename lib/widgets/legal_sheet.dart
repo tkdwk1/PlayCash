@@ -53,6 +53,10 @@ class _LegalSheetBodyState extends State<_LegalSheetBody> {
       maxChildSize: 0.95,
       expand: false,
       builder: (context, scrollController) {
+        final mq = MediaQuery.of(context);
+        final bottomInset = mq.viewPadding.bottom > mq.padding.bottom
+            ? mq.viewPadding.bottom
+            : mq.padding.bottom;
         return Column(
           children: [
             // 드래그 핸들
@@ -152,9 +156,9 @@ class _LegalSheetBodyState extends State<_LegalSheetBody> {
                 ),
               ),
             ),
-            // 하단 닫기 버튼
+            // 하단 닫기 버튼 (모바일 시스템 네비게이션 바 가림 방지)
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              padding: EdgeInsets.fromLTRB(16, 8, 16, 12 + bottomInset),
               child: SizedBox(
                 width: double.infinity,
                 child: FilledButton(

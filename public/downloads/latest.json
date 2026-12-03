@@ -1,6 +1,6 @@
 {
-  "version": "0.1.4",
-  "buildNumber": 11,
-  "downloadUrl": "https://playcash-app.web.app/downloads/playcash-latest.apk?v=11",
-  "releaseNotes": "v0.1.4: 새 버전 자동 업데이트 팝업 및 원클릭 APK 다운로드 추가"
+  "version": "0.1.5",
+  "buildNumber": 12,
+  "downloadUrl": "https://playcash-app.web.app/downloads/playcash-latest.apk?v=12",
+  "releaseNotes": "v0.1.5: 배그 보급상자 커스텀 아이콘 적용 및 매치 상세 확인 버튼 하단 네비게이션 바 가림 수정"
 }
