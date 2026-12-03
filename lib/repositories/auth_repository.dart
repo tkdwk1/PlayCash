@@ -641,13 +641,7 @@ class FirebaseAuthRepository implements AuthRepository {
     String? kakaoId,
     String? kakaoName,
   }) async {
-    User? u = _auth.currentUser;
-    if (u == null) {
-      try {
-        final uc = await _auth.signInAnonymously().timeout(const Duration(seconds: 3));
-        u = uc.user;
-      } catch (_) {}
-    }
+    final User? u = _auth.currentUser;
     if (u == null) return;
 
     try {
@@ -675,13 +669,7 @@ class FirebaseAuthRepository implements AuthRepository {
   @override
   Future<String> linkSteamAccount({SteamProfile? profile}) async {
     final targetSteamId = profile?.steamId ?? '76561198000000001';
-    User? u = _auth.currentUser;
-    if (u == null) {
-      try {
-        final uc = await _auth.signInAnonymously().timeout(const Duration(seconds: 3));
-        u = uc.user;
-      } catch (_) {}
-    }
+    final User? u = _auth.currentUser;
     if (u != null) {
       unawaited(_firestore.collection('users').doc(u.uid).set({
         'uid': u.uid,
@@ -706,13 +694,7 @@ class FirebaseAuthRepository implements AuthRepository {
     String? kakaoNickname,
   }) async {
     final targetKakaoId = kakaoId ?? 'kakao_${DateTime.now().millisecondsSinceEpoch}';
-    User? u = _auth.currentUser;
-    if (u == null) {
-      try {
-        final uc = await _auth.signInAnonymously().timeout(const Duration(seconds: 3));
-        u = uc.user;
-      } catch (_) {}
-    }
+    final User? u = _auth.currentUser;
     if (u != null) {
       unawaited(_firestore.collection('users').doc(u.uid).set({
         'uid': u.uid,
@@ -736,13 +718,7 @@ class FirebaseAuthRepository implements AuthRepository {
     String? kakaoId,
   }) async {
     await Future<void>.delayed(const Duration(milliseconds: 300));
-    User? u = _auth.currentUser;
-    if (u == null) {
-      try {
-        final uc = await _auth.signInAnonymously().timeout(const Duration(seconds: 3));
-        u = uc.user;
-      } catch (_) {}
-    }
+    final User? u = _auth.currentUser;
     if (u != null) {
       try {
         await _firestore.collection('users').doc(u.uid).set({

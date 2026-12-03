@@ -588,3 +588,6 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
 - **이코노미 `analytics_daily` 누락 보완 및 보급상자 포인트 하향(1~4P → 1~3P)**:
   - `functions/index.js` `syncDemoState` 후처리에서 `sync_quiz_reward`(`pointsAwarded`), `unlock_extra_quiz`(`rewardedAdsCompleted: 1`), `sync_ad_bonus`(`pointsAwarded`, `rewardedAdsCompleted: 1`)가 `analytics_daily`에 누적되지 않던 누락 수정.
   - 선택형 광고 미시청·강제 전면 팝업(35% × 8원 = 2.8원)만 노출되는 상황에서의 단기 적자 위험을 방어하기 위해 보급상자/5분 보상 포인트를 `1~4P(평균 2.5P)` → **`1~3P(평균 2.0P)`**로 조정 (`economy.dart`, `profile_screen.dart`, `functions/index.js` `openBox`).
+- **중복 익명 계정 병합 및 재발 방지 (`lib/repositories/auth_repository.dart`, Firestore)**:
+  - `ensureUserDocExists`, `linkSteamAccount`, `linkKakaoAccount`, `linkPubgAccount`에서 미로그인 시 자동으로 `signInAnonymously()`를 호출해 빈 익명 계정을 생성하던 로직을 제거해 중복 유저 문서 생성 원천 차단.
+  - 기존 중복 익명 문서(`uCSAnT4pYnWkzkCc3xuouYoLn913`, `40P`)를 본 계정(`WBTipZidngcxE7EA5pnt5JWs4fb2` / `kht456123`, `183P` → `223P`)으로 병합 및 삭제 완료.
