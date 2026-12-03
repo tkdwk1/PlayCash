@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
@@ -232,6 +234,34 @@ class ProfileScreen extends StatelessWidget {
             ),
           ),
           const SectionTitle('데모 도구'),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.coral,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 16),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                onPressed: () {
+                  unawaited(s.debugResetAllProgress());
+                  showSnack(
+                    context,
+                    '🔄 [데모] 미션·플레이시간 구간·룰렛·퀴즈 진행도가 모두 초기화되었어요! (포인트·상자 유지)',
+                  );
+                },
+                icon: const Icon(Icons.restart_alt_rounded, size: 19),
+                label: const Text(
+                  '전체 진행도 한번에 초기화 (미션·시간·룰렛·퀴즈)',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+                ),
+              ),
+            ),
+          ),
           Wrap(
             spacing: 8,
             runSpacing: 8,

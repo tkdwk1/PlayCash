@@ -433,5 +433,88 @@ void main() {
       expect(s.effectiveDailyPlayMinutesCap, Economy.dailyPlayMinutesCap);
       expect(s.canExpandDailyPlayMinutes, isTrue);
     });
+
+    test('데모 전체 진행도 초기화(debugResetAllProgress) 호출 시 포인트·상자는 유지하고 미션·시간구간·룰렛·퀴즈가 모두 초기화된다', () async {
+      final clock = kst(2026, 12, 4, 14, 0);
+      final s = AppState(clock: () => clock);
+      s.debugSkipOnboarding(verified: true);
+
+      // 1) 일일·주간 미션 완료 후 일부 수령
+      s.debugCompleteAllMissions();
+      s.debugCompleteWeeklyMissions();
+      final claimedBoxes = s.claimAllMissions();
+      expect(claimedBoxes, greaterThan(0));
+      expect(s.dailyMissions.every((m) => m.claimed), isTrue);
+      expect(s.weeklyMissions.every((m) => m.claimed), isTrue);
+
+      // 2) 플레이시간 누적, 구간 수령, 광고 확장 사용
+      s.debugAddPlayMinutes(30);
+      expect(await s.claimPlaytimeStepAsync(1), isNotNull);
+      expect(await s.claimPlaytimeStepAsync(2), isNotNull);
+      expect(await s.expandDailyPlayMinutesWithAdAsync(), isTrue);
+      expect(s.claimedPlaySteps, containsAll(<int>[1, 2]));
+      expect(s.dailyExtraPlayExpandUsed, 1);
+
+      // 3) 출석 무료 룰렛 + 광고 추가 룰렛 2회 모두 소진
+      final freeSpin = s.spinDailyAttendanceRoulette();
+      s.applyDailyAttendanceResult(freeSpin);
+      final adSpin1 = s.spinAdDailyRoulette();
+      s.applyAdDailyRouletteResult(adSpin1);
+      final adSpin2 = s.spinAdDailyRoulette();
+      s.applyAdDailyRouletteResult(adSpin2);
+      expect(s.attendedToday, isTrue);
+      expect(s.canSpinFreeDailyRoulette, isFalse);
+      expect(s.canSpinAdDailyRoulette, isFalse);
+
+      // 4) 배그 OX 퀴즈 기본 1회 + 광고 추가 1회 모두 소진
+      final q1 = s.getActiveQuiz();
+      expect(await s.submitDailyQuizAsync(q1.answer), isNotNull);
+      expect(await s.unlockExtraQuizWithAdAsync(), isTrue);
+      final q2 = s.getActiveQuiz();
+      expect(await s.submitDailyQuizAsync(q2.answer), isNotNull);
+      expect(s.isDailyQuizAllDone, isTrue);
+
+      // 보유 포인트/상자/열쇠 기준점 기록
+      s.debugAddPoints(1000);
+      s.debugAddGoldenBoxes(1);
+      final savedPoints = s.points;
+      final savedBoxes = s.normalBoxes;
+      final savedGolden = s.goldenBoxes;
+
+      // 실행: 데모 전체 진행도 한번에 초기화
+      await s.debugResetAllProgress();
+
+      // 검증 A: 보유 포인트·보급상자·비밀의 방 열쇠·온보딩 상태는 그대로 보존
+      expect(s.points, savedPoints);
+      expect(s.normalBoxes, savedBoxes);
+      expect(s.goldenBoxes, savedGolden);
+      expect(s.onboarded, isTrue);
+      expect(s.ownershipVerified, isTrue);
+
+      // 검증 B: 일일·주간 미션 진행도 및 수령 여부 모두 초기화
+      expect(s.dailyMissions.every((m) => m.progress == 0 && !m.claimed), isTrue);
+      expect(s.weeklyMissions.every((m) => m.progress == 0 && !m.claimed), isTrue);
+      expect(s.todayMissionBoxesEarned, 0);
+      expect(s.weekMissionBoxesEarned, 0);
+
+      // 검증 C: 플레이시간 구간 및 광고 확장 한도 모두 초기화 (재수령 가능)
+      expect(s.todayPlayMinutes, 0);
+      expect(s.claimedPlaySteps, isEmpty);
+      expect(s.dailyExtraPlayExpandUsed, 0);
+      expect(s.canExpandDailyPlayMinutes, isTrue);
+      s.debugAddPlayMinutes(5);
+      expect(await s.claimPlaytimeStepAsync(1), isNotNull);
+
+      // 검증 D: 출석·광고 룰렛 모두 초기화 (무료 회전 즉시 가능)
+      expect(s.attendedToday, isFalse);
+      expect(s.canSpinFreeDailyRoulette, isTrue);
+      expect(s.dailyAdRouletteRemaining, Economy.dailyAdRouletteCap);
+
+      // 검증 E: 배그 OX 퀴즈 모두 초기화 (기본 풀이 + 광고 해금 즉시 가능)
+      expect(s.effectiveDailyQuizPlayed, 0);
+      expect(s.effectiveDailyQuizAdUnlocked, 0);
+      expect(s.canAnswerDailyQuiz, isTrue);
+      expect(s.lastQuizResult, isNull);
+    });
   });
 }

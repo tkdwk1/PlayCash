@@ -3010,6 +3010,69 @@ exports.syncDemoState = onCall(
         };
       }
 
+      if (action === "reset_all_progress") {
+        const todayKey = getDailyPeriodKey(now);
+        const resetUserFields = {
+          todayPlayCycleKey: todayKey,
+          todayPlayMinutes: 0,
+          claimedPlaySteps: [],
+          dailyExtraPlayMinutes: 0,
+          dailyExtraPlayMinutesCycleKey: todayKey,
+          dailyExtraBoxCap: 0,
+          dailyExtraBoxCapCycleKey: todayKey,
+          todayBoxesEarned: 0,
+          dailyAdRouletteUsed: 0,
+          dailyAdRouletteCycleKey: todayKey,
+          dailyQuizPlayed: 0,
+          dailyQuizAdUnlocked: 0,
+          dailyQuizCycleKey: todayKey,
+          attendanceStreak: 0,
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        };
+        if (uSnap.exists) {
+          t.update(userRef, {
+            ...resetUserFields,
+            "dailyStats.boxesFromSurvival": 0,
+            "dailyStats.boxesFromMissions": 0,
+            lastAttendanceIso: admin.firestore.FieldValue.delete(),
+          });
+        } else {
+          t.set(
+            userRef,
+            {
+              ...uData,
+              ...resetUserFields,
+              dailyStats: { boxesFromSurvival: 0, boxesFromMissions: 0 },
+            },
+            { merge: true }
+          );
+        }
+        t.set(dailyRef, {
+          cycleKey: dailyKey,
+          missions: initDailyMissionsData(),
+          allCleared: false,
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+        t.set(weeklyRef, {
+          cycleKey: weeklyKey,
+          missions: initWeeklyMissionsData(),
+          playedDates: [],
+          dailyClearDates: [],
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+        logger.info(
+          `🔄 [데모 전체 진행도 초기화] UID ${uid} (미션·시간구간·룰렛·퀴즈 리셋, 포인트·상자 유지)`
+        );
+        return {
+          success: true,
+          dailyKey,
+          weeklyKey,
+          currentPoints: uData.currentPoints || 0,
+          currentBoxes: uData.currentBoxes || 0,
+          currentGoldenBoxes: uData.currentGoldenBoxes || 0,
+        };
+      }
+
       throw new HttpsError("invalid-argument", `알 수 없는 action: ${action}`);
     });
 

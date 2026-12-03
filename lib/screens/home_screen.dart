@@ -97,6 +97,7 @@ class _ChadeokPlaytimeHero extends StatefulWidget {
 class _ChadeokPlaytimeHeroState extends State<_ChadeokPlaytimeHero> {
   final ScrollController _scrollCtrl = ScrollController();
   bool _didInitialScroll = false;
+  int _lastPlayMinutes = 0;
 
   static const double _stepWidth = 96.0;
 
@@ -138,6 +139,16 @@ class _ChadeokPlaytimeHeroState extends State<_ChadeokPlaytimeHero> {
   Widget build(BuildContext context) {
     Theme.of(context);
     final s = AppScope.of(context);
+    if (_lastPlayMinutes > 0 &&
+        s.todayPlayMinutes == 0 &&
+        s.claimedPlaySteps.isEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _scrollCtrl.hasClients && _scrollCtrl.offset > 0) {
+          _scrollCtrl.jumpTo(0);
+        }
+      });
+    }
+    _lastPlayMinutes = s.todayPlayMinutes;
     final isDark = AppColors.isDark;
     final totalSteps = s.totalPlayRewardSteps;
     final stepMin = Economy.runtimeMinutesPerBox;

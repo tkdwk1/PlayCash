@@ -612,3 +612,13 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
   - `lib/services/admob_service.dart`(`AdMobService`) 신설: 앱 기동 후 백그라운드 비동기 초기화(`0ms` 스플래시 영향 없음), `InterstitialAd`·`RewardedAd` 사전 로드 및 자동 재로드, 보상형 광고 SSV(`ServerSideVerificationOptions`에 Firebase UID + `placement` 주입) 적용.
   - `P2-03` 정책 준수: 전면 광고 최소 간격 쿨다운(`Economy.popupAdCooldownSeconds = 45초`)으로 연속 개봉 시 전면 광고 도배·오클릭 유도 방지, 보상형 광고 중도 종료 시 보상 미지급(`onUserEarnedReward` 수신 시에만 지급), 미지원 플랫폼/재고 부족 시 데모 화면 안전 폴백 유지.
   - **Android Release R8 강제종료 핫픽스 (`v0.1.7+14`, `android/gradle.properties`, `android/app/proguard-rules.pro`)**: `google_mobile_ads` 내부 `androidx.work`/`Room`(`WorkDatabase_Impl`) 기본 생성자가 AGP R8 Full Mode에서 제거되어 앱 시작 직후 크래시되던 문제를 `android.enableR8.fullMode=false` 및 `RoomDatabase`·`Initializer`·`WorkManager` keep 규칙으로 해결하고 Android 에뮬레이터에서 Release APK 정상 기동 및 `[AdMob] initialized` 검증 완료.
+
+### 2026-12-04: 데모 도구 원클릭 전체 진행도 초기화(미션·시간 구간·룰렛·퀴즈) 추가 및 `v0.1.8+15` 배포
+- **클라이언트 상태 초기화 & 레이스 방지 (`lib/state/app_state.dart`, `lib/screens/home_screen.dart`)**:
+  - `debugResetAllProgress()` 신설: 보유 포인트·보급상자·비밀의 방 열쇠·특별 티켓·온보딩/인증 상태는 그대로 보존하면서 ① 일일·주간 미션 진행도 및 수령 여부, ② 플레이시간 게이지(`todayPlayMinutes`)·구간 수령(`claimedPlaySteps`)·광고 시간 확장(`dailyExtraPlayMinutes`), ③ 출석·영상 광고 추가 룰렛(`lastAttendance`, `attendanceStreak`, `dailyAdRouletteUsed`), ④ 배그 OX 퀴즈(`dailyQuizPlayed`, `dailyQuizAdUnlocked`, `lastQuizResult`, `recentQuizIds`)를 0ms 즉시 리셋하고 `SharedPreferences`(`_persistSession`, `lastAttendance == null` 시 키 삭제 보완) 및 서버 동기화 수행.
+  - **엣지케이스 방어**: 함수 첫 줄 동기 가드(`_isResettingProgress = true` + `_resetGeneration` 카운터) 및 `_fetchServerMissions` 세대 검증으로 비동기 스냅샷 역전·연속 탭 레이스 원천 차단; 초기화 직후 홈 가로 플레이시간 게이지 스크롤을 자동으로 `0px(5분 구간)`로 복귀.
+- **서버 Firestore 초기화 동기화 (`functions/index.js`)**:
+  - `syncDemoState`에 `reset_all_progress` 액션 추가: `users/{uid}` 미생성 문서(`!uSnap.exists`) 안전 분기 처리 포함, 플레이시간·구간 수령·광고 확장·출석/광고 룰렛·퀴즈 필드와 당일 `daily_missions/{dailyKey}`, 주간 `weekly_missions/{weeklyKey}`(`playedDates`, `dailyClearDates`) 문서를 트랜잭션으로 일괄 초기화 (`playcash-app` 배포 완료).
+- **데모 도구 UI & 단위 테스트 & APK 배포 (`v0.1.8+15`, `lib/screens/profile_screen.dart`, `test/reset_cycle_test.dart`)**:
+  - 내 정보 > `데모 도구` 최상단에 풀폭 강조 버튼 **「전체 진행도 한번에 초기화 (미션·시간·룰렛·퀴즈)」** 배치 및 스낵바 안내 연결.
+  - `test/reset_cycle_test.dart` 단위 테스트 추가(전체 65/65 통과), `v0.1.8+15` Release APK(`--dart-define-from-file=.env.json`) 빌드·Firebase Hosting 배포 및 `update` 브랜치 푸시.

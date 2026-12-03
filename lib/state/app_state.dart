@@ -716,6 +716,8 @@ class AppState extends ChangeNotifier {
 
   /// Firestore `daily_missions` / `weekly_missions` 서브컬렉션에서 미션 진행도·수령 여부 복원
   Future<void> _fetchServerMissions(String uid) async {
+    if (_isResettingProgress) return;
+    final startGen = _resetGeneration;
     try {
       final dailyKey = _cycleKey(_dailyStart);
       final weeklyKey = _cycleKey(_weeklyStart);
@@ -725,6 +727,8 @@ class AppState extends ChangeNotifier {
         userRef.collection('daily_missions').doc(dailyKey).get(),
         userRef.collection('weekly_missions').doc(weeklyKey).get(),
       ]).timeout(const Duration(seconds: 4));
+
+      if (_isResettingProgress || startGen != _resetGeneration) return;
 
       final dSnap = results[0];
       final wSnap = results[1];
@@ -1458,6 +1462,8 @@ class AppState extends ChangeNotifier {
       if (lastAttendance != null) {
         await prefs.setInt(
             _prefLastAttendance, lastAttendance!.millisecondsSinceEpoch);
+      } else {
+        await prefs.remove(_prefLastAttendance);
       }
 
       await prefs.setStringList(
@@ -1886,6 +1892,8 @@ class AppState extends ChangeNotifier {
   bool _didInitialInventorySync = false;
   bool _isOpeningBox = false;
   bool _isClaimingPlaytime = false;
+  bool _isResettingProgress = false;
+  int _resetGeneration = 0;
 
   /// 데모 동기화 및 서버 개봉/미션 수령 요청 순서를 보장하기 위한 직렬 큐
   Future<T> _runSerializedServerCall<T>(Future<T> Function() fn) {
@@ -1994,7 +2002,7 @@ class AppState extends ChangeNotifier {
         }
 
         // 2-b. 서버에서 오늘 누적 플레이시간 · 수령 스텝 · 광고 시간 한도 확장(+25분) 동기화
-        if (!_isClaimingPlaytime) {
+        if (!_isClaimingPlaytime && !_isResettingProgress) {
           final curDailyKey = _cycleKey(_dailyStart);
           if (data['todayPlayCycleKey'] == curDailyKey) {
             if (todayPlayCycleKey != curDailyKey) {
@@ -3325,6 +3333,77 @@ class AppState extends ChangeNotifier {
     _debugTimeOffset += timeUntilWeeklyReset + const Duration(seconds: 1);
     _applyResetsIfNeeded();
     notifyListeners();
+  }
+
+  /// 데모: 보유 포인트·상자·티켓·계정은 그대로 유지한 채
+  /// 일일·주간 미션 진행도, 플레이시간 구간·광고 확장, 출석·광고 룰렛, 배그 OX 퀴즈를 한 번에 모두 초기화 (로컬 + 서버 동기화)
+  Future<void> debugResetAllProgress() async {
+    final gen = ++_resetGeneration;
+    _isResettingProgress = true;
+
+    _sessionTimer?.cancel();
+    _sessionTimer = null;
+    isPlaying = false;
+    sessionMinutes = 0;
+    queuedTimeBoxes = 0;
+    _minuteCounter = 0;
+
+    // 가상 시간 오프셋을 실제 KST 시각으로 복귀해 서버 주기와 일치시킴
+    _debugTimeOffset = Duration.zero;
+    final now = _now();
+    _dailyStart = ResetCycle.dailyPeriodStart(now);
+    _weeklyStart = ResetCycle.weeklyPeriodStart(now);
+    final curDailyKey = _cycleKey(_dailyStart);
+
+    // 1) 일일·주간 미션 진행도 및 수령 상태 전체 초기화
+    dailyMissions = MockData.dailyMissions();
+    weeklyMissions = MockData.weeklyMissions();
+    todayMissionBoxesEarned = 0;
+    weekMissionBoxesEarned = 0;
+    _dailyClearCounted = false;
+    _lastPlayedDayStart = null;
+
+    // 2) 시간 구간 진행도 (플레이시간 게이지·구간 수령·광고 한도 확장) 초기화
+    todayPlayMinutes = 0;
+    claimedPlaySteps.clear();
+    todayPlayCycleKey = curDailyKey;
+    dailyExtraPlayMinutes = 0;
+    dailyExtraPlayMinutesCycleKey = curDailyKey;
+    todayBoxesEarned = 0;
+
+    // 3) 출석 룰렛 & 영상 광고 추가 룰렛 횟수 초기화
+    lastAttendance = null;
+    attendanceStreak = 0;
+    dailyAdRouletteUsed = 0;
+    dailyAdRouletteCycleKey = curDailyKey;
+
+    // 4) 배그 OX 퀴즈 풀이 횟수·광고 해금·문항 상태 초기화
+    dailyQuizPlayed = 0;
+    dailyQuizAdUnlocked = 0;
+    dailyQuizCycleKey = curDailyKey;
+    recentQuizIds.clear();
+    lastQuizResult = null;
+    currentQuiz = _pickNextRandomQuiz();
+
+    _purgeExpiredBoxes();
+    notifyListeners();
+
+    try {
+      await _persistSession();
+      if (!boxRewardService.isMock) {
+        await _runSerializedServerCall(
+          () => boxRewardService.syncDemoActionOnServer('reset_all_progress'),
+        );
+        // 직전 스냅샷 지연 도착으로 인한 역전 방지 여유 구간
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+      }
+    } catch (e) {
+      debugPrint('[AppState] debugResetAllProgress server sync notice: $e');
+    } finally {
+      if (_resetGeneration == gen) {
+        _isResettingProgress = false;
+      }
+    }
   }
 
   void debugCompleteAllMissions() {

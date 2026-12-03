@@ -1,6 +1,6 @@
 {
-  "version": "0.1.7",
-  "buildNumber": 14,
-  "downloadUrl": "https://playcash-app.web.app/downloads/playcash-latest.apk?v=14",
-  "releaseNotes": "v0.1.7: Android 릴리즈 실행 강제종료(R8 WorkManager/AdMob) 핫픽스 및 AdMob 테스트 광고 적용"
+  "version": "0.1.8",
+  "buildNumber": 15,
+  "downloadUrl": "https://playcash-app.web.app/downloads/playcash-latest.apk?v=15",
+  "releaseNotes": "v0.1.8: 데모 도구 원클릭 전체 진행도 초기화(미션·시간 구간·룰렛·퀴즈) 추가 및 동기화 안정성 강화"
 }
