@@ -4,6 +4,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 
 import 'firebase_options.dart';
+import 'repositories/repositories.dart';
 import 'screens/main_shell.dart';
 import 'screens/onboarding_screen.dart';
 import 'services/analytics_service.dart';
@@ -30,67 +31,75 @@ class _BootstrapApp extends StatefulWidget {
 
 class _BootstrapAppState extends State<_BootstrapApp> {
   AppState? _state;
-  Timer? _fallbackTimer;
+  String? _initError;
 
   @override
   void initState() {
     super.initState();
-    _fallbackTimer = Timer(const Duration(seconds: 4), () {
-      if (mounted && _state == null) {
-        final fallback = AppState();
-        fallback.startResetWatcher();
-        setState(() => _state = fallback);
-      }
-    });
     unawaited(_bootstrap());
   }
 
-  @override
-  void dispose() {
-    _fallbackTimer?.cancel();
-    super.dispose();
+  Future<void> _ensureFirebaseInitialized() async {
+    if (Firebase.apps.isNotEmpty) return;
+    try {
+      await Firebase.initializeApp(
+        options: DefaultFirebaseOptions.currentPlatform,
+      ).timeout(const Duration(seconds: 10));
+    } on FirebaseException catch (e) {
+      if (e.code == 'duplicate-app') return;
+      rethrow;
+    } catch (e) {
+      if (Firebase.apps.isNotEmpty || e.toString().contains('duplicate-app')) {
+        return;
+      }
+      rethrow;
+    }
   }
 
   Future<void> _bootstrap() async {
-    AppState? state;
-    try {
-      try {
-        await Firebase.initializeApp(
-          options: DefaultFirebaseOptions.currentPlatform,
-        ).timeout(const Duration(seconds: 3));
-        await CrashReportingService.init().timeout(const Duration(seconds: 2));
-      } catch (e) {
-        debugPrint('Firebase initialization: $e');
-      }
+    if (mounted) {
+      setState(() => _initError = null);
+    }
 
-      state = AppState();
-      try {
-        await state.initSession().timeout(const Duration(seconds: 3));
-      } catch (e) {
-        debugPrint('initSession timeout/notice: $e');
-      }
-      state.startResetWatcher(); // 상자 24시간 개별 소멸 · 매일 06:00 일일 미션 · 매주 수 06:00 주간 미션 자동 초기화
-      if (state.onboarded) {
-        try {
-          final uid = state.authRepository.firebaseUid;
-          if (uid != null && uid.isNotEmpty) {
-            unawaited(CrashReportingService.setUserIdentifier(uid));
-          }
-          unawaited(
-            AnalyticsService.logSessionStart(platform: state.pubgPlatform.shard),
-          );
-        } catch (e) {
-          debugPrint('post-init notice: $e');
-        }
-      }
+    try {
+      await _ensureFirebaseInitialized();
     } catch (e) {
-      debugPrint('Bootstrap fatal fallback: $e');
-      state ??= AppState()..startResetWatcher();
-    } finally {
-      _fallbackTimer?.cancel();
-      if (mounted && _state == null) {
-        setState(() => _state = state ?? (AppState()..startResetWatcher()));
+      debugPrint('Firebase initialization error: $e');
+      if (mounted) {
+        setState(() => _initError = '서버 연결 초기화 실패: $e');
       }
+      return;
+    }
+
+    try {
+      await CrashReportingService.init().timeout(const Duration(seconds: 3));
+    } catch (e) {
+      debugPrint('CrashReporting init notice: $e');
+    }
+
+    final state = AppState(authRepository: FirebaseAuthRepository());
+    try {
+      await state.initSession().timeout(const Duration(seconds: 4));
+    } catch (e) {
+      debugPrint('initSession timeout/notice: $e');
+    }
+    state.startResetWatcher(); // 상자 24시간 개별 소멸 · 매일 06:00 일일 미션 · 매주 수 06:00 주간 미션 자동 초기화
+    if (state.onboarded) {
+      try {
+        final uid = state.authRepository.firebaseUid;
+        if (uid != null && uid.isNotEmpty) {
+          unawaited(CrashReportingService.setUserIdentifier(uid));
+        }
+        unawaited(
+          AnalyticsService.logSessionStart(platform: state.pubgPlatform.shard),
+        );
+      } catch (e) {
+        debugPrint('post-init notice: $e');
+      }
+    }
+
+    if (mounted) {
+      setState(() => _state = state);
     }
 
     // Android 13+ 알림 권한 팝업(FCM)·AppCheck·RemoteConfig는 첫 화면 진입 이후 백그라운드 초기화
@@ -107,28 +116,49 @@ class _BootstrapAppState extends State<_BootstrapApp> {
     if (s != null) {
       return PlayCashApp(state: s);
     }
+    final err = _initError;
     return MaterialApp(
       title: 'PlayCash',
       debugShowCheckedModeBanner: false,
       theme: buildTheme(dark: false),
       home: Scaffold(
         body: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.sports_esports, size: 48, color: AppColors.gold),
-              const SizedBox(height: 16),
-              CircularProgressIndicator(color: AppColors.gold),
-              const SizedBox(height: 12),
-              Text(
-                'PlayCash 준비 중...',
-                style: TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.sports_esports, size: 48, color: AppColors.gold),
+                const SizedBox(height: 16),
+                if (err == null) ...[
+                  CircularProgressIndicator(color: AppColors.gold),
+                  const SizedBox(height: 12),
+                  Text(
+                    'PlayCash 준비 중...',
+                    style: TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ] else ...[
+                  Text(
+                    err,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: AppColors.coral,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  FilledButton(
+                    onPressed: _bootstrap,
+                    child: const Text('다시 시도'),
+                  ),
+                ],
+              ],
+            ),
           ),
         ),
       ),

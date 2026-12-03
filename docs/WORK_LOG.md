@@ -577,3 +577,6 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
 
 ### 2026-12-03: Android 런치 로고 멈춤 방지(`_BootstrapApp`) 병합 및 새 APK 배포
 - `origin/update` 최신 커밋(`19dd81f`) 위에 `lib/main.dart`의 0ms 동기 부팅(`_BootstrapApp`)을 병합하여, Android 런치 스플래시에서 멈추는 현상을 원천 차단하고 화이트/다크 테마 전환(`PlayCashApp`)과 호환되도록 통합.
+- **Firebase 초기화 및 MockAuthRepository 오작동 수정(`0.1.0 (5)`)**:
+  - `Firebase.apps.isNotEmpty` 및 `duplicate-app` 예외 처리 보강, 3초 타임아웃으로 인한 조기 `MockAuthRepository` 폴백(`MockUser`/`Inonix` 가짜 로그인) 원천 차단.
+  - `AndroidManifest.xml`에 `INTERNET` 권한 명시 및 `Firebase.initializeApp()` 10초 타임아웃/실패 시 재시도 UI 추가.
