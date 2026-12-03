@@ -21,10 +21,15 @@ class MainShell extends StatefulWidget {
   static const int profileTab = 5;
 
   /// 하위 화면(홈 등)에서 특정 탭으로 즉시 전환. MainShell 하위면 true 반환
-  static bool switchTo(BuildContext context, int tabIndex) {
+  /// [scrollToKey]가 지정되면 전환 후 해당 위젯 위치로 부드럽게 스크롤한다.
+  static bool switchTo(
+    BuildContext context,
+    int tabIndex, {
+    GlobalKey? scrollToKey,
+  }) {
     final state = context.findAncestorStateOfType<_MainShellState>();
     if (state == null) return false;
-    state._setTab(tabIndex);
+    state._setTab(tabIndex, scrollToKey: scrollToKey);
     return true;
   }
 
@@ -48,12 +53,32 @@ class _MainShellState extends State<MainShell> {
     super.dispose();
   }
 
-  void _setTab(int i) {
+  void _setTab(int i, {GlobalKey? scrollToKey}) {
     if (_index == i) {
-      _scrollTabToTop(i);
+      if (scrollToKey != null) {
+        _scrollToKey(scrollToKey);
+      } else {
+        _scrollTabToTop(i);
+      }
       return;
     }
     setState(() => _index = i);
+    if (scrollToKey != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _scrollToKey(scrollToKey);
+      });
+    }
+  }
+
+  void _scrollToKey(GlobalKey key) {
+    final ctx = key.currentContext;
+    if (ctx == null) return;
+    Scrollable.ensureVisible(
+      ctx,
+      duration: const Duration(milliseconds: 350),
+      curve: Curves.easeOutCubic,
+      alignment: 0.06,
+    );
   }
 
   /// 현재 선택된 탭을 다시 눌렀을 때 해당 탭의 스크롤을 최상단으로 부드럽게 이동

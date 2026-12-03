@@ -20,6 +20,9 @@ import 'roulette_screen.dart';
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
 
+  /// 미션 탭 [홈에서 상자 열기] 등에서 홈의 '내 상자' 섹션으로 정확히 스크롤하기 위한 키
+  static final GlobalKey boxSectionKey = GlobalKey();
+
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
@@ -67,7 +70,7 @@ class HomeScreen extends StatelessWidget {
                 const _PubgPatchNotesSection(),
                 const SizedBox(height: 14),
                 const _GameSessionCard(),
-                const SectionTitle('내 상자'),
+                SectionTitle('내 상자', key: boxSectionKey),
                 const _BoxInventory(),
                 const SectionTitle('미션'),
                 const _MissionShortcutCard(),

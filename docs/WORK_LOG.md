@@ -594,3 +594,5 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
 - **특별 룰렛 영상 광고 & 무료 출석 룰렛 50% 팝업 광고 도입 (`roulette_screen.dart`, `reward_dialogs.dart`, `economy.dart`, `app_state.dart`, `functions/index.js`)**:
   - **특별 룰렛**: `광고 보고 특별 룰렛 돌리기` 시 보상형 영상 광고(`showRewardedAd`) 시청 완료 후 티켓 소모 및 회전하도록 변경하고, `syncDemoState(sync_roulette_reward)`에 `watchedAd: true`를 전달해 `analytics_daily.rewardedAdsCompleted` 집계 반영.
   - **일반 무료 출석 룰렛**: 회전 시작 전 `50%` 확률(`dailyRoulettePopupAdChance = 0.50`)로 `showPopupAdDialog` 전면 팝업 광고를 노출하며, X(닫기) 버튼을 눌러야 룰렛이 돌아가도록 구현.
+- **미션 탭 `홈에서 상자 열기` 스크롤 위치 개선 (`missions_screen.dart`, `main_shell.dart`, `home_screen.dart`)**:
+  - `HomeScreen.boxSectionKey` 및 `MainShell.switchTo(..., scrollToKey: ...)`를 추가해, 미션 탭 보상 안내의 `홈에서 상자 열기` 클릭 시 홈 화면의 **'내 상자'(보급상자 · 비밀의 방 열기)** 섹션으로 정확히 스크롤되도록 수정.

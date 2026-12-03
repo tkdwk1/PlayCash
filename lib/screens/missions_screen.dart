@@ -8,6 +8,7 @@ import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../utils/reset_cycle.dart';
 import '../widgets/common.dart';
+import 'home_screen.dart';
 import 'main_shell.dart';
 
 /// 미션 & 보상 전용 화면 (홈의 미션 버튼에서 진입)
@@ -366,7 +367,11 @@ class _RewardGuideCard extends StatelessWidget {
             alignment: Alignment.centerRight,
             child: TextButton.icon(
               onPressed: () {
-                if (!MainShell.switchTo(context, MainShell.homeTab)) {
+                if (!MainShell.switchTo(
+                  context,
+                  MainShell.homeTab,
+                  scrollToKey: HomeScreen.boxSectionKey,
+                )) {
                   Navigator.of(context).maybePop();
                 }
               },
