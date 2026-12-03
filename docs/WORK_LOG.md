@@ -580,3 +580,6 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
 - **Firebase 초기화 및 MockAuthRepository 오작동 수정(`0.1.0 (5)`)**:
   - `Firebase.apps.isNotEmpty` 및 `duplicate-app` 예외 처리 보강, 3초 타임아웃으로 인한 조기 `MockAuthRepository` 폴백(`MockUser`/`Inonix` 가짜 로그인) 원천 차단.
   - `AndroidManifest.xml`에 `INTERNET` 권한 명시 및 `Firebase.initializeApp()` 10초 타임아웃/실패 시 재시도 UI 추가.
+- **Android R8 Crashlytics 컴포넌트 제거 오류 해결(`0.1.0 (6)`)**:
+  - 실기기 에러(`FirebaseCrashlytics component is not present`) 원인: Android 릴리즈 빌드 R8 최적화 과정에서 리플렉션으로 등록되는 `CrashlyticsRegistrar`(`ComponentRegistrar`)가 제거됨.
+  - `android/app/proguard-rules.pro` 신설(`ComponentRegistrar` 및 `com.google.firebase.crashlytics.**` keep 규칙 추가) 및 `android/app/build.gradle.kts` `release`에 적용.
