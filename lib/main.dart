@@ -9,6 +9,7 @@ import 'screens/main_shell.dart';
 import 'screens/onboarding_screen.dart';
 import 'services/analytics_service.dart';
 import 'services/app_check_service.dart';
+import 'services/app_update_service.dart';
 import 'services/crash_reporting_service.dart';
 import 'services/fcm_service.dart';
 import 'services/remote_config_service.dart';
@@ -191,8 +192,28 @@ class PlayCashApp extends StatelessWidget {
   }
 }
 
-class _Root extends StatelessWidget {
+class _Root extends StatefulWidget {
   const _Root();
+
+  @override
+  State<_Root> createState() => _RootState();
+}
+
+class _RootState extends State<_Root> {
+  bool _updateChecked = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_updateChecked) {
+      _updateChecked = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          unawaited(AppUpdateService.checkAndPromptUpdate(context));
+        }
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {

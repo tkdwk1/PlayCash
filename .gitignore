@@ -70,3 +70,6 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Direct APK hosting binary (served via Firebase Hosting, excluded from Git)
+public/downloads/*.apk
