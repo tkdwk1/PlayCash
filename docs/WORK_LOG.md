@@ -583,3 +583,5 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
 - **Android R8 Crashlytics 컴포넌트 제거 오류 해결(`0.1.0 (6)`)**:
   - 실기기 에러(`FirebaseCrashlytics component is not present`) 원인: Android 릴리즈 빌드 R8 최적화 과정에서 리플렉션으로 등록되는 `CrashlyticsRegistrar`(`ComponentRegistrar`)가 제거됨.
   - `android/app/proguard-rules.pro` 신설(`ComponentRegistrar` 및 `com.google.firebase.crashlytics.**` keep 규칙 추가) 및 `android/app/build.gradle.kts` `release`에 적용.
+- **Crashlytics Gradle 플러그인 누락 수정(`0.1.0 (7)`)**:
+  - `0.1.0 (6)`에서 `CrashlyticsRegistrar`가 유지된 상태에서 `com.google.firebase.crashlytics` Gradle 플러그인이 없어 `mapping_file_id` / build ID 리소스 누락으로 즉시 종료되던 문제 해결(`android/settings.gradle.kts`, `android/app/build.gradle.kts`).
