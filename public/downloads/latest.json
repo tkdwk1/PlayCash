@@ -1,6 +1,6 @@
 {
-  "version": "0.1.6",
-  "buildNumber": 13,
-  "downloadUrl": "https://playcash-app.web.app/downloads/playcash-latest.apk?v=13",
-  "releaseNotes": "v0.1.6: Google AdMob 실제 광고 SDK 연동(테스트 광고 적용) 및 전면 광고 45초 쿨다운 보호"
+  "version": "0.1.7",
+  "buildNumber": 14,
+  "downloadUrl": "https://playcash-app.web.app/downloads/playcash-latest.apk?v=14",
+  "releaseNotes": "v0.1.7: Android 릴리즈 실행 강제종료(R8 WorkManager/AdMob) 핫픽스 및 AdMob 테스트 광고 적용"
 }
