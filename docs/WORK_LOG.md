@@ -591,3 +591,6 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
 - **중복 익명 계정 병합 및 재발 방지 (`lib/repositories/auth_repository.dart`, Firestore)**:
   - `ensureUserDocExists`, `linkSteamAccount`, `linkKakaoAccount`, `linkPubgAccount`에서 미로그인 시 자동으로 `signInAnonymously()`를 호출해 빈 익명 계정을 생성하던 로직을 제거해 중복 유저 문서 생성 원천 차단.
   - 기존 중복 익명 문서(`uCSAnT4pYnWkzkCc3xuouYoLn913`, `40P`)를 본 계정(`WBTipZidngcxE7EA5pnt5JWs4fb2` / `kht456123`, `183P` → `223P`)으로 병합 및 삭제 완료.
+- **특별 룰렛 영상 광고 & 무료 출석 룰렛 50% 팝업 광고 도입 (`roulette_screen.dart`, `reward_dialogs.dart`, `economy.dart`, `app_state.dart`, `functions/index.js`)**:
+  - **특별 룰렛**: `광고 보고 특별 룰렛 돌리기` 시 보상형 영상 광고(`showRewardedAd`) 시청 완료 후 티켓 소모 및 회전하도록 변경하고, `syncDemoState(sync_roulette_reward)`에 `watchedAd: true`를 전달해 `analytics_daily.rewardedAdsCompleted` 집계 반영.
+  - **일반 무료 출석 룰렛**: 회전 시작 전 `50%` 확률(`dailyRoulettePopupAdChance = 0.50`)로 `showPopupAdDialog` 전면 팝업 광고를 노출하며, X(닫기) 버튼을 눌러야 룰렛이 돌아가도록 구현.

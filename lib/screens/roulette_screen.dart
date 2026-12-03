@@ -32,6 +32,7 @@ class _RouletteScreenState extends State<RouletteScreen>
   Animation<double>? _angle;
   late bool _isSpecial = widget.initialSpecial;
   bool _spinning = false;
+  bool _showingAd = false;
   int? _resultIndex;
   bool _lastSpinWasAd = false;
   DailyAttendanceSpinResult? _attendanceResult;
@@ -81,9 +82,21 @@ class _RouletteScreenState extends State<RouletteScreen>
     });
   }
 
-  void _spinFreeDaily() {
+  Future<void> _spinFreeDaily() async {
     final s = AppScope.read(context);
-    if (_spinning || !s.canSpinFreeDailyRoulette) return;
+    if (_spinning || _showingAd || !s.canSpinFreeDailyRoulette) return;
+
+    // 무료 출석 룰렛도 50% 확률로 전면 팝업 광고 노출 (X 버튼을 눌러 닫아야 룰렛 회전)
+    if (Random().nextDouble() < Economy.dailyRoulettePopupAdChance) {
+      setState(() => _showingAd = true);
+      try {
+        await showPopupAdDialog(context);
+      } finally {
+        if (mounted) setState(() => _showingAd = false);
+      }
+      if (!mounted || !s.canSpinFreeDailyRoulette) return;
+    }
+
     final attRes = s.spinDailyAttendanceRoulette();
     _lastSpinWasAd = false;
     _runWheelAnimation(
@@ -252,10 +265,33 @@ class _RouletteScreenState extends State<RouletteScreen>
     );
   }
 
-  void _spinSpecial() {
+  Future<void> _spinSpecial() async {
     final s = AppScope.read(context);
-    if (_spinning || s.rouletteTickets <= 0) return;
+    if (_spinning || _showingAd || s.rouletteTickets <= 0) return;
+
+    setState(() => _showingAd = true);
+    bool watched = false;
+    try {
+      unawaited(
+        AnalyticsService.logRewardedAdShown(placement: 'special_roulette'),
+      );
+      watched = await showRewardedAd(
+        context,
+        seconds: Economy.bonusAdSeconds,
+        title: '특별 룰렛 돌리기',
+      );
+    } finally {
+      if (mounted) setState(() => _showingAd = false);
+    }
+    if (!watched || !mounted || s.rouletteTickets <= 0) return;
+
     final idx = s.spinSpecialRoulette();
+    unawaited(
+      AnalyticsService.logRewardedAdCompleted(
+        placement: 'special_roulette',
+        rewardPoints: Economy.specialRouletteRewards[idx],
+      ),
+    );
     _lastSpinWasAd = false;
     _runWheelAnimation(
       idx: idx,
@@ -514,14 +550,17 @@ class _RouletteScreenState extends State<RouletteScreen>
           // 5. 액션 버튼 영역
           if (_isSpecial)
             FilledButton.icon(
-              onPressed:
-                  (_spinning || s.rouletteTickets <= 0) ? null : _spinSpecial,
-              icon: const Icon(Icons.stars),
+              onPressed: (_spinning || _showingAd || s.rouletteTickets <= 0)
+                  ? null
+                  : _spinSpecial,
+              icon: Icon(
+                s.rouletteTickets > 0 ? Icons.play_circle_outline : Icons.stars,
+              ),
               label: Text(
                 _spinning
                     ? '돌아가는 중...'
                     : (s.rouletteTickets > 0
-                        ? '특별 룰렛 돌리기 (티켓 1장 · 보유 ${s.rouletteTickets}장)'
+                        ? '광고 보고 특별 룰렛 돌리기 (티켓 1장 · 보유 ${s.rouletteTickets}장)'
                         : '보유한 특별 티켓이 없습니다'),
               ),
             )

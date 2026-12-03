@@ -2750,6 +2750,7 @@ class AppState extends ChangeNotifier {
           'points': pts,
           'rouletteTickets': rouletteTickets,
           'isSpecial': true,
+          'watchedAd': true,
           'description': '특별 룰렛 당첨 (+${pts}P)',
         });
       }

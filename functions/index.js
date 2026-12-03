@@ -2810,6 +2810,7 @@ exports.syncDemoState = onCall(
       if (action === "sync_roulette_reward") {
         const pts = Math.max(0, Math.min(1000, Number(points) || 0));
         const isAdSpinFlag = Boolean(request.data?.isAdSpin);
+        const watchedAdFlag = Boolean(request.data?.watchedAd);
         const todayKey = getDailyPeriodKey(new Date());
         const currentAdUsed =
           uData.dailyAdRouletteCycleKey === todayKey
@@ -2864,6 +2865,7 @@ exports.syncDemoState = onCall(
           success: true,
           currentPoints: newPoints,
           isAdSpin: isAdSpinFlag,
+          watchedAd: watchedAdFlag,
           pointsAwarded: pts,
         };
       }
@@ -3034,7 +3036,8 @@ exports.syncDemoState = onCall(
       recordDailyEconomyMetric({
         uid,
         pointsAwarded: txResult?.pointsAwarded || 0,
-        rewardedAdsCompleted: txResult?.isAdSpin ? 1 : 0,
+        rewardedAdsCompleted:
+            txResult?.isAdSpin || txResult?.watchedAd ? 1 : 0,
       }).catch(() => {});
     } else if (
       (action === "expand_daily_playtime_cap" ||

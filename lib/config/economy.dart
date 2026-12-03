@@ -160,6 +160,9 @@ class Economy {
   /// 일일 출석 룰렛 영상 광고 시청 추가 회전 가능 횟수 (매일 오전 6시 KST 초기화)
   static const int dailyAdRouletteCap = 2;
 
+  /// 일일 무료 출석 룰렛 회전 전 전면 팝업 광고 노출 확률 (50%)
+  static const double dailyRoulettePopupAdChance = 0.50;
+
   // ── 일일 배그 OX 퀴즈 ──
   /// 하루 기본 퀴즈 횟수 (매일 오전 6시 KST 초기화)
   static const int dailyQuizFreeCap = 1;

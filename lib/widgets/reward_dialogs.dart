@@ -84,7 +84,7 @@ Future<void> showBoxOpenDialog(
     if (!context.mounted) return;
 
     if (res?.popupAd == true) {
-      await _showPopupAdDialog(context);
+      await showPopupAdDialog(context);
       if (!context.mounted) return;
     }
 
@@ -118,7 +118,7 @@ Future<void> showPlaytimeRewardDialog(BuildContext context, int step) async {
 
   if (!context.mounted) return;
   if (res?.popupAd == true) {
-    await _showPopupAdDialog(context);
+    await showPopupAdDialog(context);
     if (!context.mounted) return;
   }
   if (res?.adOffered == true) {
@@ -147,7 +147,7 @@ Future<void> showQuizRewardDialog(
     );
     if (!context.mounted) return;
     if (res?.popupAd == true) {
-      await _showPopupAdDialog(context);
+      await showPopupAdDialog(context);
       if (!context.mounted) return;
     }
     if (res?.adOffered == true) {
@@ -512,7 +512,7 @@ class _BoxRevealDialogState extends State<_BoxRevealDialog>
 }
 
 /// 일반 상자 개봉 시 확률적으로 노출되는 팝업(전면) 광고
-Future<void> _showPopupAdDialog(BuildContext context) {
+Future<void> showPopupAdDialog(BuildContext context) {
   unawaited(AnalyticsService.logPopupAdShown());
   return showDialog<void>(
     context: context,
