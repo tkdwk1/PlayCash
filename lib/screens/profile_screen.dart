@@ -138,7 +138,7 @@ class ProfileScreen extends StatelessWidget {
                   _param('상자 유효기간', '받은 후 ${Economy.boxLifetime.inHours}시간 (개별 소멸)'),
                   _param('일일 미션 초기화', ResetCycle.dailyLabel),
                   _param('주간 미션 초기화', ResetCycle.weeklyLabel),
-                  _param('보급상자 포인트', '${Economy.normalBoxMin}~${Economy.normalBoxMax}P (평균 2.5P)'),
+                  _param('보급상자 포인트', '${Economy.normalBoxMin}~${Economy.normalBoxMax}P (평균 2.0P)'),
                   _param('보급상자 팝업 광고 확률', '${(Economy.popupAdChance * 100).round()}%'),
                   _param('선택형 보너스 광고 제안', '매 개봉 시 ${(Economy.adOfferChance * 100).round()}% (+${Economy.adOfferReward}P)'),
                   _param('비밀의 방 열쇠 드롭률 · 보상', '${(Economy.goldenDropRate * 100).round()}% · ${Economy.goldenBoxMin}~${Economy.goldenBoxMax}P'),

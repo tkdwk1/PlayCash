@@ -585,3 +585,6 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
   - `android/app/proguard-rules.pro` 신설(`ComponentRegistrar` 및 `com.google.firebase.crashlytics.**` keep 규칙 추가) 및 `android/app/build.gradle.kts` `release`에 적용.
 - **Crashlytics Gradle 플러그인 누락 수정(`0.1.0 (7)`)**:
   - `0.1.0 (6)`에서 `CrashlyticsRegistrar`가 유지된 상태에서 `com.google.firebase.crashlytics` Gradle 플러그인이 없어 `mapping_file_id` / build ID 리소스 누락으로 즉시 종료되던 문제 해결(`android/settings.gradle.kts`, `android/app/build.gradle.kts`).
+- **이코노미 `analytics_daily` 누락 보완 및 보급상자 포인트 하향(1~4P → 1~3P)**:
+  - `functions/index.js` `syncDemoState` 후처리에서 `sync_quiz_reward`(`pointsAwarded`), `unlock_extra_quiz`(`rewardedAdsCompleted: 1`), `sync_ad_bonus`(`pointsAwarded`, `rewardedAdsCompleted: 1`)가 `analytics_daily`에 누적되지 않던 누락 수정.
+  - 선택형 광고 미시청·강제 전면 팝업(35% × 8원 = 2.8원)만 노출되는 상황에서의 단기 적자 위험을 방어하기 위해 보급상자/5분 보상 포인트를 `1~4P(평균 2.5P)` → **`1~3P(평균 2.0P)`**로 조정 (`economy.dart`, `profile_screen.dart`, `functions/index.js` `openBox`).

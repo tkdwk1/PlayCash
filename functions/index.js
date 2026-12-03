@@ -1638,8 +1638,8 @@ exports.openBox = onCall(
       }
 
       // 서버 측 이코노미 확률 추첨
-      // 1. 포인트: 1 ~ 4 P (균등 분포, 평균 2.5 P)
-      const points = Math.floor(Math.random() * 4) + 1;
+      // 1. 포인트: 1 ~ 3 P (균등 분포, 평균 2.0 P)
+      const points = Math.floor(Math.random() * 3) + 1;
 
       // 2. 황금상자 추가 드롭: 10% 확률
       const goldenDropped = Math.random() < 0.10;
@@ -2885,7 +2885,7 @@ exports.syncDemoState = onCall(
           description: description || `선택형 보너스 광고 (+${pts}P)`,
           createdAt: admin.firestore.FieldValue.serverTimestamp(),
         });
-        return { success: true, currentPoints: newPoints };
+        return { success: true, currentPoints: newPoints, pointsAdded: pts };
       }
 
       if (action === "sync_exchange") {
@@ -2905,7 +2905,7 @@ exports.syncDemoState = onCall(
           description: description || `상품권 교환 (-${cost}P)`,
           createdAt: admin.firestore.FieldValue.serverTimestamp(),
         });
-        return { success: true, currentPoints: newPoints };
+        return { success: true, currentPoints: newPoints, pointsAdded: pts };
       }
 
       if (action === "add_points") {
@@ -2925,7 +2925,7 @@ exports.syncDemoState = onCall(
           description: `[데모] 포인트 지급 (+${pts}P)`,
           createdAt: admin.firestore.FieldValue.serverTimestamp(),
         });
-        return { success: true, currentPoints: newPoints };
+        return { success: true, currentPoints: newPoints, pointsAdded: pts };
       }
 
       if (action === "complete_missions") {
@@ -2982,7 +2982,7 @@ exports.syncDemoState = onCall(
           description: "본인 계정 인증 완료 (가입 축하 +30P)",
           createdAt: admin.firestore.FieldValue.serverTimestamp(),
         });
-        return { success: true, currentPoints: newPoints };
+        return { success: true, currentPoints: newPoints, pointsAdded: pts };
       }
 
       if (action === "ensure_min_inventory") {
@@ -3048,6 +3048,22 @@ exports.syncDemoState = onCall(
     } else if (action === "claim_match_golden_ad") {
       recordDailyEconomyMetric({
         uid,
+        rewardedAdsCompleted: 1,
+      }).catch(() => {});
+    } else if (action === "sync_quiz_reward" && !txResult?.alreadyClaimed) {
+      recordDailyEconomyMetric({
+        uid,
+        pointsAwarded: txResult?.points || 0,
+      }).catch(() => {});
+    } else if (action === "unlock_extra_quiz" && !txResult?.alreadyUnlocked) {
+      recordDailyEconomyMetric({
+        uid,
+        rewardedAdsCompleted: 1,
+      }).catch(() => {});
+    } else if (action === "sync_ad_bonus") {
+      recordDailyEconomyMetric({
+        uid,
+        pointsAwarded: txResult?.pointsAdded || 8,
         rewardedAdsCompleted: 1,
       }).catch(() => {});
     }

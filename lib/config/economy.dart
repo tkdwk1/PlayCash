@@ -121,9 +121,9 @@ class Economy {
   /// 시간 보상: 생존 5분당 기본 상자 1개 지급
   static const int minutesPerBox = 5;
 
-  /// 일반 상자 포인트 범위 (1~4P, 평균 2.5P)
+  /// 일반 상자 포인트 범위 (1~3P, 평균 2.0P)
   static const int normalBoxMin = 1;
-  static const int normalBoxMax = 4;
+  static const int normalBoxMax = 3;
 
   // ── 3.2 희귀 황금상자 ──
   /// 일반 상자 개봉 시 황금상자 추가 드롭 확률 (10%)
