@@ -1,7 +1,7 @@
 name: playcash
 description: "PlayCash - 배틀그라운드 게이머를 위한 실시간 보상형 컴패니언 앱"
 publish_to: 'none'
-version: 0.1.5+12
+version: 0.1.6+13
 
 environment:
   sdk: ^3.6.0   # Flutter 3.27 이상 (Color.withValues 사용)
@@ -21,6 +21,7 @@ dependencies:
   firebase_remote_config: ^5.5.0
   firebase_app_check: ^0.3.2+10
   firebase_crashlytics: ^4.3.10
+  google_mobile_ads: ^9.2.0
 
 dev_dependencies:
   flutter_test:

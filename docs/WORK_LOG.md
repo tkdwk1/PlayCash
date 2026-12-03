@@ -607,3 +607,7 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
 - **Firebase Auth 잔여 익명(Anonymous) 계정 4건 삭제 및 익명 생성 원천 차단 (`lib/repositories/auth_repository.dart`, Firebase Auth Config)**:
   - `playcash-app` Firebase Auth에 남아 있던 이메일 없는 익명 테스트 계정 4건 삭제 완료 (실제 가입 계정 `kht456123`, `ldh0830` 2건만 유지).
   - Firebase Identity Platform 프로젝트 설정에서 `signIn.anonymous.enabled = false`로 익명 로그인 제공자를 서버 단에서 비활성화하고, `verifyPhoneCode`의 마지막 `signInAnonymously()` 폴백까지 제거해 앞으로 익명 유령 계정이 절대 생성되지 않도록 원천 차단.
+- **Google AdMob 실제 광고 SDK(`google_mobile_ads`) 연동 및 광고 정책 보호 구현 (`P2-02`, `P2-03`)**:
+  - `pubspec.yaml`(`google_mobile_ads: ^9.2.0`), `AndroidManifest.xml`/`build.gradle.kts`(`ADMOB_ANDROID_APP_ID` 매니페스트 플레이스홀더 + `minSdk 23`), `proguard-rules.pro`(R8 keep 규칙), `ios/Runner/Info.plist`(`GADApplicationIdentifier`) 네이티브 설정 완료 (기본값: Google 공식 테스트 App/Unit ID, `.env.json`으로 상용 ID 무코드 교체 지원).
+  - `lib/services/admob_service.dart`(`AdMobService`) 신설: 앱 기동 후 백그라운드 비동기 초기화(`0ms` 스플래시 영향 없음), `InterstitialAd`·`RewardedAd` 사전 로드 및 자동 재로드, 보상형 광고 SSV(`ServerSideVerificationOptions`에 Firebase UID + `placement` 주입) 적용.
+  - `P2-03` 정책 준수: 전면 광고 최소 간격 쿨다운(`Economy.popupAdCooldownSeconds = 45초`)으로 연속 개봉 시 전면 광고 도배·오클릭 유도 방지, 보상형 광고 중도 종료 시 보상 미지급(`onUserEarnedReward` 수신 시에만 지급), 미지원 플랫폼/재고 부족 시 데모 화면 안전 폴백 유지.

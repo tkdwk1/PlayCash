@@ -23,8 +23,21 @@ android {
         applicationId = "com.example.playcash"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
+        minSdk = maxOf(flutter.minSdkVersion, 23)
         targetSdk = flutter.targetSdkVersion
+        val envJsonFile = rootProject.file("../.env.json")
+        val envAdmobAppId: String? = if (envJsonFile.exists()) {
+            Regex(""""ADMOB_ANDROID_APP_ID"\s*:\s*"([^"]+)"""")
+                .find(envJsonFile.readText())
+                ?.groupValues
+                ?.getOrNull(1)
+                ?.takeIf { it.isNotBlank() }
+        } else null
+        manifestPlaceholders["admobAppId"] =
+            (project.findProperty("ADMOB_ANDROID_APP_ID") as String?)
+                ?: System.getenv("ADMOB_ANDROID_APP_ID")
+                ?: envAdmobAppId
+                ?: "ca-app-pub-3940256099942544~3347511713"
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
         // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
         // You can force using the value of versionCode by specifying the `-P force-version-code-ignoring-abi=true`

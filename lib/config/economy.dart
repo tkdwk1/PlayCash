@@ -143,6 +143,10 @@ class Economy {
   /// 팝업 광고 닫기(X) 버튼이 활성화되기까지의 시간(초)
   static const int popupAdCloseDelaySeconds = 3;
 
+  /// P2-03 AdMob 정책 보호: 전면(팝업) 광고 연속 노출 최소 간격(초)
+  /// - 상자 연속 개봉 등에서 전면 광고가 연달아 뜨며 오클릭을 유도하는 현상을 원천 방지
+  static const int popupAdCooldownSeconds = 45;
+
   // ── 3.4 추가 보너스: 매회 개봉마다 확률 제안되는 선택형 광고 ──
   /// 일반 상자 매 개봉 시 선택형 보너스 광고가 제안될 확률 (20%)
   static const double adOfferChance = 0.20;

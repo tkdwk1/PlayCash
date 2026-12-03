@@ -1832,6 +1832,7 @@ class _PubgOxQuizCardState extends State<_PubgOxQuizCard> {
       context,
       seconds: Economy.quizExtraAdSeconds,
       title: '배그 OX 퀴즈 추가 도전',
+      placement: 'quiz_extra',
     );
     if (!watched || !mounted) return;
     await s.unlockExtraQuizWithAdAsync();

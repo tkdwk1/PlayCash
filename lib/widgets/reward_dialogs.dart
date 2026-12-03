@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import '../config/economy.dart';
+import '../services/admob_service.dart';
 import '../services/analytics_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
@@ -41,6 +42,7 @@ Future<void> showBoxOpenDialog(
       context,
       seconds: Economy.goldenAdSeconds,
       title: '비밀의 방 입장 광고',
+      placement: 'golden_box',
     );
     if (!watched || !context.mounted) return;
 
@@ -85,7 +87,7 @@ Future<void> showBoxOpenDialog(
     if (!context.mounted) return;
 
     if (res?.popupAd == true) {
-      await showPopupAdDialog(context);
+      await showPopupAdDialog(context, placement: 'box_open');
       if (!context.mounted) return;
     }
 
@@ -119,7 +121,7 @@ Future<void> showPlaytimeRewardDialog(BuildContext context, int step) async {
 
   if (!context.mounted) return;
   if (res?.popupAd == true) {
-    await showPopupAdDialog(context);
+    await showPopupAdDialog(context, placement: 'playtime_reward');
     if (!context.mounted) return;
   }
   if (res?.adOffered == true) {
@@ -148,7 +150,7 @@ Future<void> showQuizRewardDialog(
     );
     if (!context.mounted) return;
     if (res?.popupAd == true) {
-      await showPopupAdDialog(context);
+      await showPopupAdDialog(context, placement: 'quiz_reward');
       if (!context.mounted) return;
     }
     if (res?.adOffered == true) {
@@ -514,9 +516,26 @@ class _BoxRevealDialogState extends State<_BoxRevealDialog>
   }
 }
 
-/// 일반 상자 개봉 시 확률적으로 노출되는 팝업(전면) 광고
-Future<void> showPopupAdDialog(BuildContext context) {
-  unawaited(AnalyticsService.logPopupAdShown());
+/// 일반 상자 개봉·무료 룰렛 시 확률적으로 노출되는 팝업(전면) 광고
+/// - Android/iOS 실기기에서는 AdMob `InterstitialAd`를 우선 노출하며, 최소 간격 쿨다운(P2-03) 준수
+/// - Web/테스트 환경 또는 광고 미로드 시 데모 팝업 다이얼로그로 안전 폴백
+Future<void> showPopupAdDialog(
+  BuildContext context, {
+  String placement = 'box_open',
+}) async {
+  final status = await AdMobService.showInterstitial();
+  if (status == InterstitialShowStatus.skippedCooldown) {
+    return;
+  }
+  if (status == InterstitialShowStatus.shown) {
+    unawaited(AnalyticsService.logPopupAdShown(placement: placement));
+    return;
+  }
+  if (!AdMobService.fallbackToDemoOnNoFill || !context.mounted) {
+    return;
+  }
+  AdMobService.markInterstitialShown();
+  unawaited(AnalyticsService.logPopupAdShown(placement: placement));
   return showDialog<void>(
     context: context,
     barrierDismissible: false,
@@ -744,6 +763,7 @@ Future<void> _showAdOffer(BuildContext context) async {
     context,
     seconds: Economy.bonusAdSeconds,
     title: '보너스 광고',
+    placement: 'ad_offer_bonus',
   );
   if (!ok || !context.mounted) return;
 
@@ -820,6 +840,7 @@ Future<bool> showExpandDailyPlaytimeDialog(
     context,
     seconds: Economy.bonusAdSeconds,
     title: '플레이시간 +${Economy.dailyExtraPlayMinutesBonus}분 늘리기',
+    placement: 'expand_daily_playtime_cap',
   );
   if (!watched || !context.mounted) return false;
 
@@ -934,14 +955,32 @@ class _AdBonusRewardDialogState extends State<_AdBonusRewardDialog> {
 }
 
 // ════════════════════════════════════════
-// 보상형 광고 (목업) - 실제: google_mobile_ads RewardedAd
+// 보상형 광고 (AdMob RewardedAd + 데모/웹 안전 폴백)
 // ════════════════════════════════════════
 
 Future<bool> showRewardedAd(
   BuildContext context, {
   required int seconds,
   required String title,
+  String placement = 'rewarded',
 }) async {
+  final status = await AdMobService.showRewarded(placement: placement);
+  if (status == RewardedShowStatus.rewarded) {
+    return true;
+  }
+  if (status == RewardedShowStatus.dismissedWithoutReward) {
+    if (context.mounted) {
+      showSnack(context, '광고를 끝까지 시청해야 보상을 받을 수 있어요.');
+    }
+    return false;
+  }
+  if (!AdMobService.fallbackToDemoOnNoFill) {
+    if (context.mounted) {
+      showSnack(context, '현재 준비된 광고가 없습니다. 잠시 후 다시 시도해주세요.');
+    }
+    return false;
+  }
+  if (!context.mounted) return false;
   final r = await Navigator.of(context).push<bool>(
     MaterialPageRoute(
       fullscreenDialog: true,

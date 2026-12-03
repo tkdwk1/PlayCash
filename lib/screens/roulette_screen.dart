@@ -90,7 +90,7 @@ class _RouletteScreenState extends State<RouletteScreen>
     if (Random().nextDouble() < Economy.dailyRoulettePopupAdChance) {
       setState(() => _showingAd = true);
       try {
-        await showPopupAdDialog(context);
+        await showPopupAdDialog(context, placement: 'daily_roulette');
       } finally {
         if (mounted) setState(() => _showingAd = false);
       }
@@ -248,6 +248,7 @@ class _RouletteScreenState extends State<RouletteScreen>
       context,
       seconds: Economy.bonusAdSeconds,
       title: '출석 룰렛 추가 기회',
+      placement: 'roulette_extra',
     );
     if (!watched || !mounted) return;
 
@@ -279,6 +280,7 @@ class _RouletteScreenState extends State<RouletteScreen>
         context,
         seconds: Economy.bonusAdSeconds,
         title: '특별 룰렛 돌리기',
+        placement: 'special_roulette',
       );
     } finally {
       if (mounted) setState(() => _showingAd = false);

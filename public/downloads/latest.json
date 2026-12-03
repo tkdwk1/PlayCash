@@ -1,6 +1,6 @@
 {
-  "version": "0.1.5",
-  "buildNumber": 12,
-  "downloadUrl": "https://playcash-app.web.app/downloads/playcash-latest.apk?v=12",
-  "releaseNotes": "v0.1.5: 배그 보급상자 커스텀 아이콘 적용 및 매치 상세 확인 버튼 하단 네비게이션 바 가림 수정"
+  "version": "0.1.6",
+  "buildNumber": 13,
+  "downloadUrl": "https://playcash-app.web.app/downloads/playcash-latest.apk?v=13",
+  "releaseNotes": "v0.1.6: Google AdMob 실제 광고 SDK 연동(테스트 광고 적용) 및 전면 광고 45초 쿨다운 보호"
 }

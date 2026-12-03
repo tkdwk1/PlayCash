@@ -7,6 +7,7 @@ import 'firebase_options.dart';
 import 'repositories/repositories.dart';
 import 'screens/main_shell.dart';
 import 'screens/onboarding_screen.dart';
+import 'services/admob_service.dart';
 import 'services/analytics_service.dart';
 import 'services/app_check_service.dart';
 import 'services/app_update_service.dart';
@@ -103,11 +104,12 @@ class _BootstrapAppState extends State<_BootstrapApp> {
       setState(() => _state = state);
     }
 
-    // Android 13+ 알림 권한 팝업(FCM)·AppCheck·RemoteConfig는 첫 화면 진입 이후 백그라운드 초기화
+    // Android 13+ 알림 권한 팝업(FCM)·AppCheck·RemoteConfig·AdMob은 첫 화면 진입 이후 백그라운드 초기화
     unawaited(Future.wait([
       AppCheckService.init(),
       RemoteConfigService.init(),
       FcmService.init(),
+      AdMobService.init(),
     ]));
   }
 
