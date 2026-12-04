@@ -4,23 +4,27 @@ import 'package:google_mobile_ads/google_mobile_ads.dart';
 import '../services/admob_service.dart';
 import '../theme/app_theme.dart';
 
-/// 화면 하단에 고정 노출되는 Google AdMob 표준 배너 광고 바 (높이 52px 고정).
+/// Google AdMob 표준 배너 광고 위젯 (높이 고정).
 /// - Android/iOS 실기기에서는 AdMob `BannerAd(AdSize.banner)`를 로드·노출합니다.
 /// - Web/테스트 환경 또는 광고 미로드 시에는 컴팩트한 데모 배너(또는 빈 공간)로 안전 폴백합니다.
 class AdBannerBar extends StatefulWidget {
   const AdBannerBar({
     super.key,
     required this.placement,
+    this.inline = false,
   });
 
   final String placement;
+
+  /// 본문 스크롤 카드 흐름 안에 넣을 때는 `true`로 둥근 카드 스타일 적용
+  final bool inline;
 
   @override
   State<AdBannerBar> createState() => _AdBannerBarState();
 }
 
 class _AdBannerBarState extends State<AdBannerBar> {
-  static const double _barHeight = 52.0;
+  static const double _barHeight = 56.0;
 
   BannerAd? _bannerAd;
   bool _isLoaded = false;
@@ -81,6 +85,22 @@ class _AdBannerBarState extends State<AdBannerBar> {
     super.dispose();
   }
 
+  BoxDecoration _boxDecoration() {
+    if (widget.inline) {
+      return BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.border),
+      );
+    }
+    return BoxDecoration(
+      color: AppColors.surface,
+      border: Border(
+        top: BorderSide(color: AppColors.border, width: 0.8),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (AdMobService.isNativeSupported) {
@@ -88,14 +108,10 @@ class _AdBannerBarState extends State<AdBannerBar> {
         return Container(
           height: _barHeight,
           width: double.infinity,
-          decoration: BoxDecoration(
-            color: AppColors.surface,
-            border: Border(
-              top: BorderSide(color: AppColors.border, width: 0.8),
-            ),
-          ),
+          decoration: _boxDecoration(),
           alignment: Alignment.center,
-          child: ClipRect(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(widget.inline ? 12 : 0),
             child: SizedBox(
               width: AdSize.banner.width.toDouble(),
               height: AdSize.banner.height.toDouble(),
@@ -117,12 +133,7 @@ class _AdBannerBarState extends State<AdBannerBar> {
       key: ValueKey('demo_banner_${widget.placement}'),
       height: _barHeight,
       width: double.infinity,
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        border: Border(
-          top: BorderSide(color: AppColors.border, width: 0.8),
-        ),
-      ),
+      decoration: _boxDecoration(),
       padding: const EdgeInsets.symmetric(horizontal: 14),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,

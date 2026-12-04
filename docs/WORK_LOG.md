@@ -628,3 +628,6 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
   - 적응형 배너 위젯 `AdBannerBar` 신설(Android/iOS 실기기 `BannerAd` + Web/테스트 환경 안전 데모 폴백) 후 홈 화면(`home_bottom`)과 미션 화면(`missions_bottom`) `Scaffold.bottomNavigationBar`에 고정 배치.
 - **홈·미션 배너 광고 전체 화면 가림 수정 (`v0.1.10`, `lib/widgets/ad_banner_bar.dart`, `home_screen.dart`, `missions_screen.dart`)**:
   - 중첩 `Scaffold.bottomNavigationBar` 슬롯 + 대형 적응형 배너 조합으로 인해 실기기에서 배너 `AdWidget`이 화면 전체를 덮던 문제를 `AdSize.banner`(`320x50`) + `52px` 고정 높이 `ClipRect` 및 본문 `Column(Expanded(ListView), AdBannerBar)` 구조로 변경해 해결.
+- **홈·미션 화면 본문 인라인 배너 광고 배치 (`v0.1.11`, `lib/widgets/ad_banner_bar.dart`, `home_screen.dart`, `missions_screen.dart`)**:
+  - 하단 고정 바 대신 스크롤 본문 카드 흐름 내부(`AdBannerBar(..., inline: true)`)로 이동.
+  - 홈 화면: `배그 최신 패치노트` 아래 · `게임 대기중` 위(`home_inline`), 미션 탭: 미션 목록 아래 · `보상 안내` 위(`missions_inline`) 배치.

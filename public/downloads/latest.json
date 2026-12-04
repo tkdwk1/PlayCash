@@ -1,6 +1,6 @@
 {
-  "version": "0.1.10",
-  "buildNumber": 17,
-  "downloadUrl": "https://playcash-app.web.app/downloads/playcash-latest.apk?v=17",
-  "releaseNotes": "v0.1.10: 홈·미션 화면 배너 광고 레이아웃 가림 현상 수정 (52px 고정 배너)"
+  "version": "0.1.11",
+  "buildNumber": 18,
+  "downloadUrl": "https://playcash-app.web.app/downloads/playcash-latest.apk?v=18",
+  "releaseNotes": "v0.1.11: 홈(패치노트 아래·게임 대기중 위) 및 미션(미션 목록 아래·보상 안내 위) 본문 인라인 배너 광고 배치"
 }

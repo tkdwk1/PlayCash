@@ -54,40 +54,35 @@ class HomeScreen extends StatelessWidget {
           ),
         ],
       ),
-      body: Column(
+      body: ListView(
+        padding: const EdgeInsets.only(bottom: 28),
         children: [
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.only(bottom: 28),
+          const _ChadeokPlaytimeHero(),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const _ChadeokPlaytimeHero(),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (!s.ownershipVerified) ...[
-                        const _CasualVerificationCard(),
-                        const SizedBox(height: 12),
-                      ],
-                      const _PubgOxQuizCard(),
-                      const SizedBox(height: 16),
-                      const _PubgPatchNotesSection(),
-                      const SizedBox(height: 14),
-                      const _GameSessionCard(),
-                      SectionTitle('내 상자', key: boxSectionKey),
-                      const _BoxInventory(),
-                      const SectionTitle('미션'),
-                      const _MissionShortcutCard(),
-                      const SectionTitle('일일 출석 룰렛 & 특별 룰렛'),
-                      const _AttendanceCard(),
-                    ],
-                  ),
-                ),
+                if (!s.ownershipVerified) ...[
+                  const _CasualVerificationCard(),
+                  const SizedBox(height: 12),
+                ],
+                const _PubgOxQuizCard(),
+                const SizedBox(height: 16),
+                const _PubgPatchNotesSection(),
+                const SizedBox(height: 14),
+                const AdBannerBar(placement: 'home_inline', inline: true),
+                const SizedBox(height: 14),
+                const _GameSessionCard(),
+                SectionTitle('내 상자', key: boxSectionKey),
+                const _BoxInventory(),
+                const SectionTitle('미션'),
+                const _MissionShortcutCard(),
+                const SectionTitle('일일 출석 룰렛 & 특별 룰렛'),
+                const _AttendanceCard(),
               ],
             ),
           ),
-          const AdBannerBar(placement: 'home_bottom'),
         ],
       ),
     );

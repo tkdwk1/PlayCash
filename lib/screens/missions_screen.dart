@@ -45,12 +45,9 @@ class _MissionsScreenState extends State<MissionsScreen> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('미션')),
-      body: Column(
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
         children: [
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-              children: [
           const _RewardSummaryCard(),
           const SizedBox(height: 12),
           SizedBox(
@@ -102,12 +99,10 @@ class _MissionsScreenState extends State<MissionsScreen> {
               resetLabel: ResetCycle.weeklyLabel,
               remaining: s.timeUntilWeeklyReset,
             ),
-                const SectionTitle('보상 안내'),
-                const _RewardGuideCard(),
-              ],
-            ),
-          ),
-          const AdBannerBar(placement: 'missions_bottom'),
+          const SizedBox(height: 14),
+          const AdBannerBar(placement: 'missions_inline', inline: true),
+          const SectionTitle('보상 안내'),
+          const _RewardGuideCard(),
         ],
       ),
     );
