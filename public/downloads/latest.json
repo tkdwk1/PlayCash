@@ -1,6 +1,6 @@
 {
-  "version": "0.1.12",
-  "buildNumber": 19,
-  "downloadUrl": "https://github.com/tkdwk1/PlayCash/releases/download/v0.1.12/playcash-latest.apk",
-  "releaseNotes": "v0.1.12: 배너 광고 실제 노출(onAdImpression) 예측 광고 수익(0.5원/회) 반영"
+  "version": "0.1.13",
+  "buildNumber": 20,
+  "downloadUrl": "https://github.com/tkdwk1/PlayCash/releases/download/v0.1.13/playcash-latest.apk",
+  "releaseNotes": "v0.1.13: 배그 에란겔 비밀의 방 철문 개방 시네마틱 연출 및 미로그인 안전장치 적용"
 }
