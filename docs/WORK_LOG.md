@@ -634,3 +634,5 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
 - **배너 광고 노출(`onAdImpression`) 예측 광고 수익 반영 (`v0.1.12`, `functions/index.js`, `analytics_service.dart`, `ad_banner_bar.dart`, `admin_service.dart`, `admin_screen.dart`)**:
   - `AdBannerBar`의 `BannerAdListener.onAdImpression`에서 `AnalyticsService.logBannerAdImpression(placement)` 호출.
   - Cloud Functions `analytics_daily`에 `banner_ad_impression` 허용 및 `EST_BANNER_AD_REVENUE_KRW = 0.5`(회당 0.5원) 합산 반영, 어드민 이코노미 요약(`adminGetEconomySummary` / `AdminScreen`)에 배너 노출 수(`bannerAdsShown`) 표시.
+- **미로그인 로컬 세션 진입 차단 안전장치 (`lib/state/app_state.dart`)**:
+  - `initSession()`에서 실제 앱(`!boxRewardService.isMock`) 실행 시 `FirebaseAuth.currentUser == null`이면 로컬 `SharedPreferences`만 보고 홈 화면으로 진입하지 않고 로그인(온보딩) 화면을 띄우도록 수정하여, 업데이트 후 미인증 상태로 포인트/서버 동기화가 누락되는 현상을 원천 방지.

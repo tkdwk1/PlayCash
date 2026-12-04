@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -1208,7 +1209,18 @@ class AppState extends ChangeNotifier {
         }
       }
 
-      // 2. 오프라인 또는 서버 지연 시 로컬 SharedPreferences 세션 복원
+      // 2. 오프라인/지연 시 로컬 SharedPreferences 세션 복원
+      // 단, 실제 앱(Firebase.apps.isNotEmpty && !isMock)에서 FirebaseAuth 세션이 비어 있으면(null)
+      // 서버 동기화가 불가능하므로 로컬 세션만으로 홈 화면에 진입하지 않고 로그인(온보딩) 화면을 표시합니다.
+      var hasFirebaseApp = false;
+      try {
+        hasFirebaseApp = Firebase.apps.isNotEmpty;
+      } catch (_) {}
+      if (hasFirebaseApp && !boxRewardService.isMock && currentUid == null) {
+        notifyListeners();
+        return;
+      }
+
       final savedPlatform = PubgPlatform.fromShard(prefs.getString(_prefPubgPlatform));
       final savedSteamId = prefs.getString(_prefSteamId);
       final savedKakaoId = prefs.getString(_prefKakaoId);
