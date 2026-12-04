@@ -536,6 +536,34 @@ class AppState extends ChangeNotifier {
   // ════════════════════════════════════════
 
   static const _prefDarkMode = 'playcash_dark_mode';
+  static const prefSaveId = 'playcash_save_id';
+  static const prefSavedLoginId = 'playcash_saved_login_id';
+  static const prefAutoLogin = 'playcash_auto_login';
+  static const _prefAutoLoginPassword = 'playcash_auto_login_pw';
+
+  /// 로그인 화면의 '아이디 저장' / '자동 로그인' 선택을 반영
+  Future<void> saveLoginPreferences({
+    required bool saveId,
+    required bool autoLogin,
+    required String username,
+    String? password,
+  }) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(prefSaveId, saveId);
+      await prefs.setBool(prefAutoLogin, autoLogin);
+      if (saveId || autoLogin) {
+        await prefs.setString(prefSavedLoginId, username);
+      } else {
+        await prefs.remove(prefSavedLoginId);
+      }
+      if (autoLogin && password != null && password.isNotEmpty) {
+        await prefs.setString(_prefAutoLoginPassword, password);
+      } else {
+        await prefs.remove(_prefAutoLoginPassword);
+      }
+    } catch (_) {}
+  }
   static const _prefPhoneVerified = 'playcash_phone_verified';
   static const _prefUserName = 'playcash_user_name';
   static const _prefPhone = 'playcash_phone';
@@ -1185,8 +1213,37 @@ class AppState extends ChangeNotifier {
       isDarkMode = prefs.getBool(_prefDarkMode) ?? false;
       AppColors.setDarkMode(isDarkMode);
 
+      var hasFirebaseApp = false;
+      try {
+        hasFirebaseApp = Firebase.apps.isNotEmpty;
+      } catch (_) {}
+
+      final autoLogin = prefs.getBool(prefAutoLogin) ?? true;
+      if (hasFirebaseApp && !boxRewardService.isMock && !autoLogin) {
+        notifyListeners();
+        return;
+      }
+
       // 1. Firebase Auth 로그인 세션 우선 확인 (모바일 앱 재실행 또는 기기 변경 대응)
-      final currentUid = authRepository.firebaseUid;
+      var currentUid = authRepository.firebaseUid;
+      if (currentUid == null &&
+          hasFirebaseApp &&
+          !boxRewardService.isMock &&
+          autoLogin) {
+        final savedId = prefs.getString(prefSavedLoginId);
+        final savedPw = prefs.getString(_prefAutoLoginPassword);
+        if (savedId != null &&
+            savedId.isNotEmpty &&
+            savedPw != null &&
+            savedPw.isNotEmpty) {
+          try {
+            await signInWithIdPassword(username: savedId, password: savedPw);
+            currentUid = authRepository.firebaseUid;
+          } catch (e) {
+            debugPrint('[AppState] Auto re-login notice: $e');
+          }
+        }
+      }
       if (currentUid != null) {
         try {
           final doc = await FirebaseFirestore.instance
@@ -1212,10 +1269,6 @@ class AppState extends ChangeNotifier {
       // 2. 오프라인/지연 시 로컬 SharedPreferences 세션 복원
       // 단, 실제 앱(Firebase.apps.isNotEmpty && !isMock)에서 FirebaseAuth 세션이 비어 있으면(null)
       // 서버 동기화가 불가능하므로 로컬 세션만으로 홈 화면에 진입하지 않고 로그인(온보딩) 화면을 표시합니다.
-      var hasFirebaseApp = false;
-      try {
-        hasFirebaseApp = Firebase.apps.isNotEmpty;
-      } catch (_) {}
       if (hasFirebaseApp && !boxRewardService.isMock && currentUid == null) {
         notifyListeners();
         return;

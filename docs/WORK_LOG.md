@@ -645,3 +645,6 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
 - **보급상자 낙하·먼지·확대·흔들림 연출 및 비밀의 방 3.5초 연장 (`lib/widgets/reward_dialogs.dart`)**:
   - 일반 보급상자 개봉 시간을 `800ms` → `2200ms`로 늘리고, 위에서 바닥으로 툭 떨어지는 낙하(`Curves.bounceOut`) + 착지 먼지 퍼프 + 천천히 확대(`1.0x → 1.24x`)·흔들림(`_SupplyBoxDropReveal`) 연출 추가.
   - 비밀의 방 철문 개방 연출 시간을 `2200ms` → **`3500ms`**(3.5초)로 연장.
+- **로그인 화면 아이디 저장 · 자동 로그인 체크박스 및 업데이트 후 자동 재인증 (`lib/screens/onboarding_screen.dart`, `lib/state/app_state.dart`)**:
+  - 로그인 화면에 `아이디 저장`, `자동 로그인` 체크박스를 추가하고 `SharedPreferences`에 선택 상태 유지.
+  - `자동 로그인` 체크 시 앱 업데이트/재실행 후 `FirebaseAuth` 세션이 비어 있더라도 저장된 자격증명으로 자동 재로그인을 먼저 복구한 뒤 홈 화면에 진입하여, 미인증 상태로 서버 동기화가 누락되는 현상을 방지.

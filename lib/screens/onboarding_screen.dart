@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/services.dart';
 
 import '../models/models.dart';
@@ -240,6 +241,31 @@ class _PhoneStepState extends State<_PhoneStep> {
   // 로그인 필드
   final _loginUsername = TextEditingController();
   final _loginPassword = TextEditingController();
+  bool _saveId = true;
+  bool _autoLogin = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSavedLoginPrefs();
+  }
+
+  Future<void> _loadSavedLoginPrefs() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saveId = prefs.getBool(AppState.prefSaveId) ?? true;
+      final autoLogin = prefs.getBool(AppState.prefAutoLogin) ?? true;
+      final savedId = prefs.getString(AppState.prefSavedLoginId) ?? '';
+      if (!mounted) return;
+      setState(() {
+        _saveId = saveId;
+        _autoLogin = autoLogin;
+        if (saveId && savedId.isNotEmpty && _loginUsername.text.isEmpty) {
+          _loginUsername.text = savedId;
+        }
+      });
+    } catch (_) {}
+  }
 
   // 계정 찾기 필드
   final _findPhone = TextEditingController();
@@ -391,7 +417,15 @@ class _PhoneStepState extends State<_PhoneStep> {
         password: password,
       );
       if (ok && mounted) {
-        showSnack(context, '로그인되었습니다! 환영합니다.');
+        await appState.saveLoginPreferences(
+          saveId: _saveId,
+          autoLogin: _autoLogin,
+          username: username,
+          password: password,
+        );
+        if (mounted) {
+          showSnack(context, '로그인되었습니다! 환영합니다.');
+        }
       }
     } catch (e) {
       if (mounted) {
@@ -601,7 +635,75 @@ class _PhoneStepState extends State<_PhoneStep> {
               errorText: _loginPasswordError,
             ),
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: () => setState(() => _saveId = !_saveId),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: Checkbox(
+                          value: _saveId,
+                          onChanged: (v) =>
+                              setState(() => _saveId = v ?? true),
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        '아이디 저장',
+                        style: TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 16),
+              InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: () => setState(() => _autoLogin = !_autoLogin),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: Checkbox(
+                          value: _autoLogin,
+                          onChanged: (v) =>
+                              setState(() => _autoLogin = v ?? true),
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        '자동 로그인',
+                        style: TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
           FilledButton(
             onPressed: _loading ? null : _submitLogin,
             child: _loading
