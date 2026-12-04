@@ -636,3 +636,6 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
   - Cloud Functions `analytics_daily`에 `banner_ad_impression` 허용 및 `EST_BANNER_AD_REVENUE_KRW = 0.5`(회당 0.5원) 합산 반영, 어드민 이코노미 요약(`adminGetEconomySummary` / `AdminScreen`)에 배너 노출 수(`bannerAdsShown`) 표시.
 - **미로그인 로컬 세션 진입 차단 안전장치 (`lib/state/app_state.dart`)**:
   - `initSession()`에서 실제 앱(`!boxRewardService.isMock`) 실행 시 `FirebaseAuth.currentUser == null`이면 로컬 `SharedPreferences`만 보고 홈 화면으로 진입하지 않고 로그인(온보딩) 화면을 띄우도록 수정하여, 업데이트 후 미인증 상태로 포인트/서버 동기화가 누락되는 현상을 원천 방지.
+- **APK 다운로드 경로 GitHub Releases 이전 및 Firebase Hosting 트래픽 0원화 (`public/downloads/latest.json`)**:
+  - `v0.1.12` APK(`playcash-latest.apk`)를 GitHub Releases(`tkdwk1/PlayCash`)에 업로드하고 `latest.json`의 `downloadUrl`을 GitHub Releases 직접 다운로드 링크로 교체.
+  - `public/downloads/playcash-latest.apk`(60.2MB)를 Firebase Hosting에서 제거해 Hosting 일일 무료 대역폭 소진 원천 차단.

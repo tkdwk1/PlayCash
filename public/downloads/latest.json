@@ -1,6 +1,6 @@
 {
   "version": "0.1.12",
   "buildNumber": 19,
-  "downloadUrl": "https://playcash-app.web.app/downloads/playcash-latest.apk?v=19",
+  "downloadUrl": "https://github.com/tkdwk1/PlayCash/releases/download/v0.1.12/playcash-latest.apk",
   "releaseNotes": "v0.1.12: 배너 광고 실제 노출(onAdImpression) 예측 광고 수익(0.5원/회) 반영"
 }
