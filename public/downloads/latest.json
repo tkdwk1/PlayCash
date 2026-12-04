@@ -1,6 +1,6 @@
 {
-  "version": "0.1.14",
-  "buildNumber": 21,
-  "downloadUrl": "https://github.com/tkdwk1/PlayCash/releases/download/v0.1.14/playcash-latest.apk",
-  "releaseNotes": "v0.1.14: 보급상자 낙하·먼지·확대·흔들림 연출, 비밀의 방 3.5초 연장 및 자동 로그인·아이디 저장 추가"
+  "version": "0.1.15",
+  "buildNumber": 22,
+  "downloadUrl": "https://github.com/tkdwk1/PlayCash/releases/download/v0.1.15/playcash-latest.apk",
+  "releaseNotes": "v0.1.15: 보급상자 착지 후 낙하산 분리·빨간 연막(2.8초) 및 빠른 포인트 카운트업 적용"
 }

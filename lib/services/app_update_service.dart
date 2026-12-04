@@ -39,8 +39,8 @@ class AppUpdateService {
   AppUpdateService._();
 
   /// 현재 앱 버전 (pubspec.yaml의 version과 동일하게 유지)
-  static const String currentVersion = '0.1.14';
-  static const int currentBuildNumber = 21;
+  static const String currentVersion = '0.1.15';
+  static const int currentBuildNumber = 22;
 
   static const String manifestUrl =
       'https://playcash-app.web.app/downloads/latest.json';
