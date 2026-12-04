@@ -17,6 +17,86 @@ import 'supply_crate_icon.dart';
 // 상자 개봉 연출
 // ════════════════════════════════════════
 
+/// 일반 보급상자 낙하(툭) → 바닥 먼지 → 천천히 확대 & 흔들림 연출 위젯
+class _SupplyBoxDropReveal extends StatelessWidget {
+  const _SupplyBoxDropReveal({required this.progress});
+
+  final double progress;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = progress.clamp(0.0, 1.0);
+    // 0.00 ~ 0.28: 위에서 바닥으로 툭 떨어짐
+    final dropT = (p / 0.28).clamp(0.0, 1.0);
+    final dropOffsetY = -54.0 * (1.0 - Curves.bounceOut.transform(dropT));
+
+    // 0.22 ~ 0.55: 착지 먼지 퍼프
+    final dustT = ((p - 0.22) / 0.33).clamp(0.0, 1.0);
+
+    // 0.30 ~ 0.70: 천천히 확대되면서 점점 강하게 흔들림
+    final growT = Curves.easeInOut.transform(((p - 0.30) / 0.40).clamp(0.0, 1.0));
+    final scale = 1.0 + 0.24 * growT;
+    final shakeAngle =
+        p >= 0.30 ? sin((p - 0.30) * 85) * (0.04 + 0.12 * growT) : 0.0;
+
+    return SizedBox(
+      width: 180,
+      height: 140,
+      child: Stack(
+        alignment: Alignment.center,
+        clipBehavior: Clip.none,
+        children: [
+          if (dustT > 0.0 && dustT < 1.0)
+            Positioned(
+              bottom: 6,
+              child: Opacity(
+                opacity: (1.0 - dustT) * 0.75,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Transform.translate(
+                      offset: Offset(-22 * dustT, -6 * dustT),
+                      child: Container(
+                        width: 24 + 14 * dustT,
+                        height: 12 + 6 * dustT,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFD7CCC8),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 28),
+                    Transform.translate(
+                      offset: Offset(22 * dustT, -6 * dustT),
+                      child: Container(
+                        width: 24 + 14 * dustT,
+                        height: 12 + 6 * dustT,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFD7CCC8),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          Transform.translate(
+            offset: Offset(0, dropOffsetY),
+            child: Transform.scale(
+              scale: scale,
+              child: Transform.rotate(
+                angle: shakeAngle,
+                child: const SupplyCrateIcon(size: 104, parachute: true),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _BoxDialogDismissResult {
   const _BoxDialogDismissResult({
     required this.openMore,
@@ -285,10 +365,13 @@ class _BoxRevealDialogState extends State<_BoxRevealDialog>
   @override
   void initState() {
     super.initState();
-    // 일반 상자 800ms / 비밀의 방은 철문 드드득 + 연기 연출을 위해 2200ms
+    // 비밀의 방 3500ms / 일반 보급상자 2200ms / 5분·퀴즈 보상 800ms
+    final isSupplyBox = !widget.golden && !widget.isPlaytimeReward;
     _c = AnimationController(
       vsync: this,
-      duration: Duration(milliseconds: widget.golden ? 2200 : 800),
+      duration: Duration(
+        milliseconds: widget.golden ? 3500 : (isSupplyBox ? 2200 : 800),
+      ),
     );
 
     if (widget.openFuture != null) {
@@ -350,10 +433,11 @@ class _BoxRevealDialogState extends State<_BoxRevealDialog>
         child: AnimatedBuilder(
           animation: _c,
           builder: (context, _) {
+            final isSupplyBox = !widget.golden && !widget.isPlaytimeReward;
             final shake = _c.value < 0.5
                 ? sin(_c.value * 60) * 0.12 * (1 - _c.value * 2)
                 : 0.0;
-            final openThreshold = widget.golden ? 0.60 : 0.50;
+            final openThreshold = widget.golden ? 0.62 : (isSupplyBox ? 0.70 : 0.50);
             final opened = _c.value >= openThreshold;
             final t = ((_c.value - openThreshold) / (1.0 - openThreshold))
                 .clamp(0.0, 1.0);
@@ -370,40 +454,37 @@ class _BoxRevealDialogState extends State<_BoxRevealDialog>
                 ),
                 const SizedBox(height: 20),
                 SizedBox(
-                  height: widget.golden ? 160 : 120,
+                  height: widget.golden ? 160 : (isSupplyBox ? 140 : 120),
                   child: widget.golden
                       ? SecretRoomDoorReveal(progress: _c.value, size: 160)
-                      : Stack(
-                          alignment: Alignment.center,
-                          children: [
-                            if (opened)
-                              Container(
-                                width: 120 * t + 20,
-                                height: 120 * t + 20,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: color.withValues(
-                                    alpha: 0.25 * (1 - t) + 0.05,
+                      : (!opened && isSupplyBox)
+                          ? _SupplyBoxDropReveal(progress: _c.value)
+                          : Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                if (opened)
+                                  Container(
+                                    width: 120 * t + 20,
+                                    height: 120 * t + 20,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: color.withValues(
+                                        alpha: 0.25 * (1 - t) + 0.05,
+                                      ),
+                                    ),
                                   ),
-                                ),
-                              ),
-                            Transform.rotate(
-                              angle: shake,
-                              child: !opened && widget.isPlaytimeReward
-                                  ? const PointCoinIcon(size: 76)
-                                  : !opened
-                                      ? const SupplyCrateIcon(
-                                          size: 110,
-                                          parachute: true,
-                                        )
+                                Transform.rotate(
+                                  angle: shake,
+                                  child: !opened && widget.isPlaytimeReward
+                                      ? const PointCoinIcon(size: 76)
                                       : Icon(
                                           Icons.auto_awesome,
                                           size: 64 + 12 * t,
                                           color: color,
                                         ),
+                                ),
+                              ],
                             ),
-                          ],
-                        ),
                 ),
                 const SizedBox(height: 12),
                 Opacity(
