@@ -639,3 +639,6 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
 - **APK 다운로드 경로 GitHub Releases 이전 및 Firebase Hosting 트래픽 0원화 (`public/downloads/latest.json`)**:
   - `v0.1.12` APK(`playcash-latest.apk`)를 GitHub Releases(`tkdwk1/PlayCash`)에 업로드하고 `latest.json`의 `downloadUrl`을 GitHub Releases 직접 다운로드 링크로 교체.
   - `public/downloads/playcash-latest.apk`(60.2MB)를 Firebase Hosting에서 제거해 Hosting 일일 무료 대역폭 소진 원천 차단.
+- **비밀의 방 개방 시네마틱 철문 연출 구현 (`lib/widgets/secret_room_door_reveal.dart`, `lib/widgets/reward_dialogs.dart`)**:
+  - 배그 에란겔 비밀의 방 철문(지하실 나무 벽, 철제 문틀, 매달린 백열전구, 노란 경고판, 사각 창, 경첩 3개, 레버 손잡이, 하단 사선 안전 문턱)을 커스텀 페인팅(`SecretRoomDoorReveal`)으로 구현.
+  - 비밀의 방 열쇠 사용 시 2.2초 동안 전구 깜빡임 + 철문 "드드득" 진동 + 레버 잠금 해제 후, 3D 경첩 회전으로 문이 열리며 황금빛과 연기·스파크가 퍼져 나오는 극적인 연출 적용.

@@ -10,6 +10,7 @@ import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../utils/format.dart';
 import 'common.dart';
+import 'secret_room_door_reveal.dart';
 import 'supply_crate_icon.dart';
 
 // ════════════════════════════════════════
@@ -284,10 +285,10 @@ class _BoxRevealDialogState extends State<_BoxRevealDialog>
   @override
   void initState() {
     super.initState();
-    // 애니메이션 800ms로 경쾌하고 빠르게 (이전 1400ms의 늘어짐 해소)
+    // 일반 상자 800ms / 비밀의 방은 철문 드드득 + 연기 연출을 위해 2200ms
     _c = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 800),
+      duration: Duration(milliseconds: widget.golden ? 2200 : 800),
     );
 
     if (widget.openFuture != null) {
@@ -352,8 +353,10 @@ class _BoxRevealDialogState extends State<_BoxRevealDialog>
             final shake = _c.value < 0.5
                 ? sin(_c.value * 60) * 0.12 * (1 - _c.value * 2)
                 : 0.0;
-            final opened = _c.value >= 0.5;
-            final t = ((_c.value - 0.5) * 2).clamp(0.0, 1.0);
+            final openThreshold = widget.golden ? 0.60 : 0.50;
+            final opened = _c.value >= openThreshold;
+            final t = ((_c.value - openThreshold) / (1.0 - openThreshold))
+                .clamp(0.0, 1.0);
             final count = (_points * Curves.easeOut.transform(t)).round();
             final ready = _c.isCompleted && _loaded;
             final canOpenMore = !widget.golden && widget.remainingBoxes > 0;
@@ -367,37 +370,40 @@ class _BoxRevealDialogState extends State<_BoxRevealDialog>
                 ),
                 const SizedBox(height: 20),
                 SizedBox(
-                  height: 120,
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      if (opened)
-                        Container(
-                          width: 120 * t + 20,
-                          height: 120 * t + 20,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: color.withValues(
-                              alpha: 0.25 * (1 - t) + 0.05,
-                            ),
-                          ),
-                        ),
-                      Transform.rotate(
-                        angle: shake,
-                        child: !opened && widget.isPlaytimeReward
-                            ? const PointCoinIcon(size: 76)
-                            : !opened && !widget.golden
-                                ? const SupplyCrateIcon(size: 110, parachute: true)
-                                : Icon(
-                                opened
-                                    ? Icons.auto_awesome
-                                    : Icons.inventory_2,
-                                size: opened ? 64 + 12 * t : 80,
-                                color: color,
+                  height: widget.golden ? 160 : 120,
+                  child: widget.golden
+                      ? SecretRoomDoorReveal(progress: _c.value, size: 160)
+                      : Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            if (opened)
+                              Container(
+                                width: 120 * t + 20,
+                                height: 120 * t + 20,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: color.withValues(
+                                    alpha: 0.25 * (1 - t) + 0.05,
+                                  ),
+                                ),
                               ),
-                      ),
-                    ],
-                  ),
+                            Transform.rotate(
+                              angle: shake,
+                              child: !opened && widget.isPlaytimeReward
+                                  ? const PointCoinIcon(size: 76)
+                                  : !opened
+                                      ? const SupplyCrateIcon(
+                                          size: 110,
+                                          parachute: true,
+                                        )
+                                      : Icon(
+                                          Icons.auto_awesome,
+                                          size: 64 + 12 * t,
+                                          color: color,
+                                        ),
+                            ),
+                          ],
+                        ),
                 ),
                 const SizedBox(height: 12),
                 Opacity(
