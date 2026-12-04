@@ -1,6 +1,6 @@
 {
-  "version": "0.1.13",
-  "buildNumber": 20,
-  "downloadUrl": "https://github.com/tkdwk1/PlayCash/releases/download/v0.1.13/playcash-latest.apk",
-  "releaseNotes": "v0.1.13: 배그 에란겔 비밀의 방 철문 개방 시네마틱 연출 및 미로그인 안전장치 적용"
+  "version": "0.1.14",
+  "buildNumber": 21,
+  "downloadUrl": "https://github.com/tkdwk1/PlayCash/releases/download/v0.1.14/playcash-latest.apk",
+  "releaseNotes": "v0.1.14: 보급상자 낙하·먼지·확대·흔들림 연출, 비밀의 방 3.5초 연장 및 자동 로그인·아이디 저장 추가"
 }
