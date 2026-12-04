@@ -154,6 +154,7 @@ class AdminEconomySummary {
     required this.pointsAwarded,
     required this.popupAdsShown,
     required this.rewardedAdsCompleted,
+    this.bannerAdsShown = 0,
     required this.estimatedAdRevenueKrw,
     required this.payoutPerUser,
     required this.adRevenuePerUser,
@@ -168,6 +169,7 @@ class AdminEconomySummary {
   final int pointsAwarded;
   final int popupAdsShown;
   final int rewardedAdsCompleted;
+  final int bannerAdsShown;
   final int estimatedAdRevenueKrw;
   final double payoutPerUser;
   final double adRevenuePerUser;
@@ -186,6 +188,7 @@ class AdminEconomySummary {
       pointsAwarded: (t['pointsAwarded'] as num?)?.toInt() ?? 0,
       popupAdsShown: (t['popupAdsShown'] as num?)?.toInt() ?? 0,
       rewardedAdsCompleted: (t['rewardedAdsCompleted'] as num?)?.toInt() ?? 0,
+      bannerAdsShown: (t['bannerAdsShown'] as num?)?.toInt() ?? 0,
       estimatedAdRevenueKrw: (t['estimatedAdRevenueKrw'] as num?)?.toInt() ?? 0,
       payoutPerUser: (t['payoutPerUser'] as num?)?.toDouble() ?? 0.0,
       adRevenuePerUser: (t['adRevenuePerUser'] as num?)?.toDouble() ?? 0.0,
@@ -490,7 +493,8 @@ class AdminService {
         pointsAwarded: 420,
         popupAdsShown: 24,
         rewardedAdsCompleted: 36,
-        estimatedAdRevenueKrw: 840,
+        bannerAdsShown: 40,
+        estimatedAdRevenueKrw: 860,
         payoutPerUser: 35.0,
         adRevenuePerUser: 70.0,
         payoutRatioPct: 50.0,

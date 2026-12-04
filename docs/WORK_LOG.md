@@ -631,3 +631,6 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
 - **홈·미션 화면 본문 인라인 배너 광고 배치 (`v0.1.11`, `lib/widgets/ad_banner_bar.dart`, `home_screen.dart`, `missions_screen.dart`)**:
   - 하단 고정 바 대신 스크롤 본문 카드 흐름 내부(`AdBannerBar(..., inline: true)`)로 이동.
   - 홈 화면: `배그 최신 패치노트` 아래 · `게임 대기중` 위(`home_inline`), 미션 탭: 미션 목록 아래 · `보상 안내` 위(`missions_inline`) 배치.
+- **배너 광고 노출(`onAdImpression`) 예측 광고 수익 반영 (`v0.1.12`, `functions/index.js`, `analytics_service.dart`, `ad_banner_bar.dart`, `admin_service.dart`, `admin_screen.dart`)**:
+  - `AdBannerBar`의 `BannerAdListener.onAdImpression`에서 `AnalyticsService.logBannerAdImpression(placement)` 호출.
+  - Cloud Functions `analytics_daily`에 `banner_ad_impression` 허용 및 `EST_BANNER_AD_REVENUE_KRW = 0.5`(회당 0.5원) 합산 반영, 어드민 이코노미 요약(`adminGetEconomySummary` / `AdminScreen`)에 배너 노출 수(`bannerAdsShown`) 표시.

@@ -3624,6 +3624,7 @@ exports.adminSetUserBan = onCall(
 
 const EST_POPUP_AD_REVENUE_KRW = 8; // 전면 팝업 광고 1회 노출 추정 수익 (원)
 const EST_REWARDED_AD_REVENUE_KRW = 18; // 보상형 동영상 1회 완료 추정 수익 (원)
+const EST_BANNER_AD_REVENUE_KRW = 0.5; // 배너 광고 1회 실제 노출(onAdImpression) 추정 수익 (원, eCPM ₩500 기준)
 
 const ALLOWED_ANALYTICS_EVENTS = new Set([
   "session_start",
@@ -3633,6 +3634,7 @@ const ALLOWED_ANALYTICS_EVENTS = new Set([
   "popup_ad_shown",
   "rewarded_ad_shown",
   "rewarded_ad_completed",
+  "banner_ad_impression",
   "retention_ping",
 ]);
 
@@ -3655,13 +3657,15 @@ async function recordDailyEconomyMetric({
   pointsAwarded = 0,
   popupAdsShown = 0,
   rewardedAdsCompleted = 0,
+  bannerAdsShown = 0,
   sessions = 0,
 } = {}) {
   const dateKey = getKstDateKey();
   const docRef = db.collection("analytics_daily").doc(dateKey);
   const estRevDelta =
     popupAdsShown * EST_POPUP_AD_REVENUE_KRW +
-    rewardedAdsCompleted * EST_REWARDED_AD_REVENUE_KRW;
+    rewardedAdsCompleted * EST_REWARDED_AD_REVENUE_KRW +
+    bannerAdsShown * EST_BANNER_AD_REVENUE_KRW;
 
   const updates = {
     dateKey,
@@ -3684,6 +3688,9 @@ async function recordDailyEconomyMetric({
   }
   if (rewardedAdsCompleted > 0) {
     updates.rewardedAdsCompleted = admin.firestore.FieldValue.increment(rewardedAdsCompleted);
+  }
+  if (bannerAdsShown > 0) {
+    updates.bannerAdsShown = admin.firestore.FieldValue.increment(bannerAdsShown);
   }
   if (estRevDelta > 0) {
     updates.estimatedAdRevenueKrw = admin.firestore.FieldValue.increment(estRevDelta);
@@ -3759,6 +3766,8 @@ exports.logAnalyticsEvent = onCall(
       await recordDailyEconomyMetric({ uid, sessions: 1 });
     } else if (eventName === "popup_ad_shown") {
       await recordDailyEconomyMetric({ uid, popupAdsShown: 1 });
+    } else if (eventName === "banner_ad_impression") {
+      await recordDailyEconomyMetric({ uid, bannerAdsShown: 1 });
     }
 
     return { success: true, dateKey, eventName };
@@ -3794,6 +3803,7 @@ exports.adminGetEconomySummary = onCall(
     let totalPointsAwarded = 0;
     let totalPopupAdsShown = 0;
     let totalRewardedAdsCompleted = 0;
+    let totalBannerAdsShown = 0;
     let totalEstimatedAdRevenueKrw = 0;
     const uniqueUids = new Set();
 
@@ -3806,10 +3816,12 @@ exports.adminGetEconomySummary = onCall(
       const pointsAwarded = Number(d.pointsAwarded || 0);
       const popupAdsShown = Number(d.popupAdsShown || 0);
       const rewardedAdsCompleted = Number(d.rewardedAdsCompleted || 0);
+      const bannerAdsShown = Number(d.bannerAdsShown || 0);
       const estimatedAdRevenueKrw = Number(
         d.estimatedAdRevenueKrw ||
           popupAdsShown * EST_POPUP_AD_REVENUE_KRW +
-            rewardedAdsCompleted * EST_REWARDED_AD_REVENUE_KRW
+            rewardedAdsCompleted * EST_REWARDED_AD_REVENUE_KRW +
+            bannerAdsShown * EST_BANNER_AD_REVENUE_KRW
       );
       const activeList = Array.isArray(d.activeUids) ? d.activeUids : [];
       activeList.forEach((u) => uniqueUids.add(u));
@@ -3820,6 +3832,7 @@ exports.adminGetEconomySummary = onCall(
       totalPointsAwarded += pointsAwarded;
       totalPopupAdsShown += popupAdsShown;
       totalRewardedAdsCompleted += rewardedAdsCompleted;
+      totalBannerAdsShown += bannerAdsShown;
       totalEstimatedAdRevenueKrw += estimatedAdRevenueKrw;
 
       return {
@@ -3831,20 +3844,22 @@ exports.adminGetEconomySummary = onCall(
         pointsAwarded,
         popupAdsShown,
         rewardedAdsCompleted,
-        estimatedAdRevenueKrw,
+        bannerAdsShown,
+        estimatedAdRevenueKrw: Math.round(estimatedAdRevenueKrw),
       };
     });
 
+    const roundedTotalEstimatedAdRevenueKrw = Math.round(totalEstimatedAdRevenueKrw);
     const activeUsers = uniqueUids.size;
     const payoutPerUser =
       activeUsers > 0 ? Number((totalPointsAwarded / activeUsers).toFixed(1)) : 0;
     const adRevenuePerUser =
       activeUsers > 0
-        ? Number((totalEstimatedAdRevenueKrw / activeUsers).toFixed(1))
+        ? Number((roundedTotalEstimatedAdRevenueKrw / activeUsers).toFixed(1))
         : 0;
     const payoutRatioPct =
-      totalEstimatedAdRevenueKrw > 0
-        ? Number(((totalPointsAwarded / totalEstimatedAdRevenueKrw) * 100).toFixed(1))
+      roundedTotalEstimatedAdRevenueKrw > 0
+        ? Number(((totalPointsAwarded / roundedTotalEstimatedAdRevenueKrw) * 100).toFixed(1))
         : 0;
 
     return {
@@ -3858,7 +3873,8 @@ exports.adminGetEconomySummary = onCall(
         pointsAwarded: totalPointsAwarded,
         popupAdsShown: totalPopupAdsShown,
         rewardedAdsCompleted: totalRewardedAdsCompleted,
-        estimatedAdRevenueKrw: totalEstimatedAdRevenueKrw,
+        bannerAdsShown: totalBannerAdsShown,
+        estimatedAdRevenueKrw: roundedTotalEstimatedAdRevenueKrw,
         payoutPerUser,
         adRevenuePerUser,
         payoutRatioPct,

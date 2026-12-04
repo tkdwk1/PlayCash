@@ -69,6 +69,9 @@ class AnalyticsService {
   static Future<void> logPopupAdShown({String placement = 'box_open'}) =>
       logEvent('popup_ad_shown', params: {'placement': placement});
 
+  static Future<void> logBannerAdImpression({required String placement}) =>
+      logEvent('banner_ad_impression', params: {'placement': placement});
+
   static Future<void> logRewardedAdShown({required String placement}) =>
       logEvent('rewarded_ad_shown', params: {'placement': placement});
 

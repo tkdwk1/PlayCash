@@ -336,7 +336,7 @@ class _AdminScreenState extends State<AdminScreen> {
                           color: AppColors.gold,
                         ),
                         TagChip(
-                          '팝업광고 ${_economy!.popupAdsShown} · 보상형 ${_economy!.rewardedAdsCompleted}',
+                          '팝업 ${_economy!.popupAdsShown} · 보상형 ${_economy!.rewardedAdsCompleted} · 배너 ${_economy!.bannerAdsShown}',
                           color: AppColors.purple,
                         ),
                       ],

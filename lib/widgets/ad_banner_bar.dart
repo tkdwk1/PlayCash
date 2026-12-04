@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 
 import '../services/admob_service.dart';
+import '../services/analytics_service.dart';
 import '../theme/app_theme.dart';
 
 /// Google AdMob 표준 배너 광고 위젯 (높이 고정).
@@ -61,6 +64,13 @@ class _AdBannerBarState extends State<AdBannerBar> {
             _isLoaded = true;
             _loadFailed = false;
           });
+        },
+        onAdImpression: (_) {
+          unawaited(
+            AnalyticsService.logBannerAdImpression(
+              placement: widget.placement,
+            ),
+          );
         },
         onAdFailedToLoad: (failedAd, error) {
           debugPrint(
