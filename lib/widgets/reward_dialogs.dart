@@ -26,22 +26,22 @@ class _SupplyBoxDropReveal extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = progress.clamp(0.0, 1.0);
-    // 0.00 ~ 0.28: 위에서 바닥으로 툭 떨어짐 (낙하산 착용)
-    final dropT = (p / 0.28).clamp(0.0, 1.0);
+    // 0.00 ~ 0.24: 위에서 바닥으로 툭 떨어짐 (낙하산 착용)
+    final dropT = (p / 0.24).clamp(0.0, 1.0);
     final dropOffsetY = -54.0 * (1.0 - Curves.bounceOut.transform(dropT));
-    final landed = p >= 0.28;
+    final landed = p >= 0.24;
 
-    // 0.22 ~ 0.55: 착지 먼지 퍼프
-    final dustT = ((p - 0.22) / 0.33).clamp(0.0, 1.0);
+    // 0.20 ~ 0.48: 착지 먼지 퍼프
+    final dustT = ((p - 0.20) / 0.28).clamp(0.0, 1.0);
 
-    // 0.28 ~ 0.70: 착지 후 낙하산 소멸 + 배그 빨간 연막 피어오름
-    final redSmokeT = ((p - 0.28) / 0.42).clamp(0.0, 1.0);
+    // 0.24 ~ 0.82: 착지 후 낙하산 소멸 + 배그 빨간 연막 피어오름
+    final redSmokeT = ((p - 0.24) / 0.58).clamp(0.0, 1.0);
 
-    // 0.30 ~ 0.70: 천천히 확대되면서 점점 강하게 흔들림
-    final growT = Curves.easeInOut.transform(((p - 0.30) / 0.40).clamp(0.0, 1.0));
+    // 0.28 ~ 0.82: 천천히 확대되면서 점점 강하게 흔들림
+    final growT = Curves.easeInOut.transform(((p - 0.28) / 0.54).clamp(0.0, 1.0));
     final scale = 1.0 + 0.24 * growT;
     final shakeAngle =
-        p >= 0.30 ? sin((p - 0.30) * 85) * (0.04 + 0.12 * growT) : 0.0;
+        p >= 0.28 ? sin((p - 0.28) * 85) * (0.04 + 0.12 * growT) : 0.0;
 
     return SizedBox(
       width: 180,
@@ -413,12 +413,12 @@ class _BoxRevealDialogState extends State<_BoxRevealDialog>
   @override
   void initState() {
     super.initState();
-    // 비밀의 방 3500ms / 일반 보급상자 2200ms / 5분·퀴즈 보상 800ms
+    // 비밀의 방 3500ms / 일반 보급상자 2800ms / 5분·퀴즈 보상 800ms
     final isSupplyBox = !widget.golden && !widget.isPlaytimeReward;
     _c = AnimationController(
       vsync: this,
       duration: Duration(
-        milliseconds: widget.golden ? 3500 : (isSupplyBox ? 2200 : 800),
+        milliseconds: widget.golden ? 3500 : (isSupplyBox ? 2800 : 800),
       ),
     );
 
@@ -485,7 +485,7 @@ class _BoxRevealDialogState extends State<_BoxRevealDialog>
             final shake = _c.value < 0.5
                 ? sin(_c.value * 60) * 0.12 * (1 - _c.value * 2)
                 : 0.0;
-            final openThreshold = widget.golden ? 0.62 : (isSupplyBox ? 0.70 : 0.50);
+            final openThreshold = widget.golden ? 0.84 : (isSupplyBox ? 0.82 : 0.50);
             final opened = _c.value >= openThreshold;
             final t = ((_c.value - openThreshold) / (1.0 - openThreshold))
                 .clamp(0.0, 1.0);
