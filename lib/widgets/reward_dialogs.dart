@@ -26,12 +26,16 @@ class _SupplyBoxDropReveal extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = progress.clamp(0.0, 1.0);
-    // 0.00 ~ 0.28: 위에서 바닥으로 툭 떨어짐
+    // 0.00 ~ 0.28: 위에서 바닥으로 툭 떨어짐 (낙하산 착용)
     final dropT = (p / 0.28).clamp(0.0, 1.0);
     final dropOffsetY = -54.0 * (1.0 - Curves.bounceOut.transform(dropT));
+    final landed = p >= 0.28;
 
     // 0.22 ~ 0.55: 착지 먼지 퍼프
     final dustT = ((p - 0.22) / 0.33).clamp(0.0, 1.0);
+
+    // 0.28 ~ 0.70: 착지 후 낙하산 소멸 + 배그 빨간 연막 피어오름
+    final redSmokeT = ((p - 0.28) / 0.42).clamp(0.0, 1.0);
 
     // 0.30 ~ 0.70: 천천히 확대되면서 점점 강하게 흔들림
     final growT = Curves.easeInOut.transform(((p - 0.30) / 0.40).clamp(0.0, 1.0));
@@ -46,6 +50,12 @@ class _SupplyBoxDropReveal extends StatelessWidget {
         alignment: Alignment.center,
         clipBehavior: Clip.none,
         children: [
+          if (redSmokeT > 0.0)
+            Positioned.fill(
+              child: CustomPaint(
+                painter: _RedSmokePainter(t: redSmokeT),
+              ),
+            ),
           if (dustT > 0.0 && dustT < 1.0)
             Positioned(
               bottom: 6,
@@ -87,7 +97,7 @@ class _SupplyBoxDropReveal extends StatelessWidget {
               scale: scale,
               child: Transform.rotate(
                 angle: shakeAngle,
-                child: const SupplyCrateIcon(size: 104, parachute: true),
+                child: SupplyCrateIcon(size: 104, parachute: !landed),
               ),
             ),
           ),
@@ -95,6 +105,44 @@ class _SupplyBoxDropReveal extends StatelessWidget {
       ),
     );
   }
+}
+
+class _RedSmokePainter extends CustomPainter {
+  const _RedSmokePainter({required this.t});
+
+  final double t;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final ease = Curves.easeOut.transform(t);
+    final puffs = <Offset>[
+      Offset(w * 0.58 + 18 * ease, h * 0.44 - 24 * ease),
+      Offset(w * 0.46 - 14 * ease, h * 0.38 - 32 * ease),
+      Offset(w * 0.64 + 26 * ease, h * 0.30 - 38 * ease),
+      Offset(w * 0.52 + 6 * ease, h * 0.24 - 44 * ease),
+      Offset(w * 0.38 - 22 * ease, h * 0.48 - 20 * ease),
+    ];
+
+    for (var i = 0; i < puffs.length; i++) {
+      final radius = (14.0 + (i % 3) * 6.0) + 18.0 * ease;
+      final alpha = (0.48 - i * 0.05) * (0.4 + 0.6 * ease);
+      canvas.drawCircle(
+        puffs[i],
+        radius,
+        Paint()
+          ..color = (i.isEven
+                  ? const Color(0xFFD32F2F)
+                  : const Color(0xFFB71C1C))
+              .withValues(alpha: alpha.clamp(0.0, 1.0)),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _RedSmokePainter oldDelegate) =>
+      oldDelegate.t != t;
 }
 
 class _BoxDialogDismissResult {

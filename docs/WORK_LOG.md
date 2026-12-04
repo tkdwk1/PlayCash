@@ -648,3 +648,5 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
 - **로그인 화면 아이디 저장 · 자동 로그인 체크박스 및 업데이트 후 자동 재인증 (`lib/screens/onboarding_screen.dart`, `lib/state/app_state.dart`)**:
   - 로그인 화면에 `아이디 저장`, `자동 로그인` 체크박스를 추가하고 `SharedPreferences`에 선택 상태 유지.
   - `자동 로그인` 체크 시 앱 업데이트/재실행 후 `FirebaseAuth` 세션이 비어 있더라도 저장된 자격증명으로 자동 재로그인을 먼저 복구한 뒤 홈 화면에 진입하여, 미인증 상태로 서버 동기화가 누락되는 현상을 방지.
+- **보급상자 착지 시 낙하산 분리 및 빨간 연막 연출 추가 (`lib/widgets/reward_dialogs.dart`)**:
+  - 보급상자가 바닥에 착지(`p >= 0.28`)하면 낙하산(`parachute: false`)이 즉시 사라지고, 실제 배틀그라운드 보급상자처럼 상자 뒤에서 붉은 연막(`_RedSmokePainter`)이 피어오르도록 개선.
