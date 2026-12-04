@@ -4,8 +4,8 @@ import 'package:google_mobile_ads/google_mobile_ads.dart';
 import '../services/admob_service.dart';
 import '../theme/app_theme.dart';
 
-/// 화면 하단에 고정 노출되는 Google AdMob 적응형 배너 광고 바.
-/// - Android/iOS 실기기에서는 AdMob `BannerAd`를 로드·노출합니다.
+/// 화면 하단에 고정 노출되는 Google AdMob 표준 배너 광고 바 (높이 52px 고정).
+/// - Android/iOS 실기기에서는 AdMob `BannerAd(AdSize.banner)`를 로드·노출합니다.
 /// - Web/테스트 환경 또는 광고 미로드 시에는 컴팩트한 데모 배너(또는 빈 공간)로 안전 폴백합니다.
 class AdBannerBar extends StatefulWidget {
   const AdBannerBar({
@@ -20,40 +20,23 @@ class AdBannerBar extends StatefulWidget {
 }
 
 class _AdBannerBarState extends State<AdBannerBar> {
+  static const double _barHeight = 52.0;
+
   BannerAd? _bannerAd;
-  AdSize? _adSize;
   bool _isLoaded = false;
   bool _loadFailed = false;
   bool _loadingStarted = false;
-  int _lastWidth = 0;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (!AdMobService.isNativeSupported) return;
-    final width = MediaQuery.sizeOf(context).width.truncate();
-    if (width <= 0) return;
-    if (!_loadingStarted || (width != _lastWidth && !_isLoaded)) {
-      _lastWidth = width;
-      _loadingStarted = true;
-      _loadBanner(width);
-    }
+    if (!AdMobService.isNativeSupported || _loadingStarted) return;
+    _loadingStarted = true;
+    _loadBanner();
   }
 
-  Future<void> _loadBanner(int width) async {
+  Future<void> _loadBanner() async {
     await AdMobService.init();
-    if (!mounted) return;
-
-    AdSize? adaptiveSize;
-    try {
-      adaptiveSize =
-          await AdSize.getLargeAnchoredAdaptiveBannerAdSize(
-        width,
-      );
-    } catch (e) {
-      debugPrint('[AdMob] Adaptive banner size notice: $e');
-    }
-    final targetSize = adaptiveSize ?? AdSize.banner;
     if (!mounted) return;
 
     _bannerAd?.dispose();
@@ -61,7 +44,7 @@ class _AdBannerBarState extends State<AdBannerBar> {
 
     final ad = BannerAd(
       adUnitId: AdMobService.bannerUnitId,
-      size: targetSize,
+      size: AdSize.banner,
       request: const AdRequest(),
       listener: BannerAdListener(
         onAdLoaded: (loadedAd) {
@@ -71,7 +54,6 @@ class _AdBannerBarState extends State<AdBannerBar> {
           }
           setState(() {
             _bannerAd = loadedAd as BannerAd;
-            _adSize = targetSize;
             _isLoaded = true;
             _loadFailed = false;
           });
@@ -103,9 +85,8 @@ class _AdBannerBarState extends State<AdBannerBar> {
   Widget build(BuildContext context) {
     if (AdMobService.isNativeSupported) {
       if (_isLoaded && _bannerAd != null) {
-        final height = (_adSize?.height ?? 50).toDouble();
-        final width = (_adSize?.width ?? 320).toDouble();
         return Container(
+          height: _barHeight,
           width: double.infinity,
           decoration: BoxDecoration(
             color: AppColors.surface,
@@ -114,15 +95,17 @@ class _AdBannerBarState extends State<AdBannerBar> {
             ),
           ),
           alignment: Alignment.center,
-          child: SizedBox(
-            width: width,
-            height: height,
-            child: AdWidget(ad: _bannerAd!),
+          child: ClipRect(
+            child: SizedBox(
+              width: AdSize.banner.width.toDouble(),
+              height: AdSize.banner.height.toDouble(),
+              child: AdWidget(ad: _bannerAd!),
+            ),
           ),
         );
       }
       if (!_loadFailed && !AdMobService.fallbackToDemoOnNoFill) {
-        return const SizedBox(height: 50);
+        return const SizedBox(height: _barHeight);
       }
     }
 
@@ -132,7 +115,7 @@ class _AdBannerBarState extends State<AdBannerBar> {
 
     return Container(
       key: ValueKey('demo_banner_${widget.placement}'),
-      height: 50,
+      height: _barHeight,
       width: double.infinity,
       decoration: BoxDecoration(
         color: AppColors.surface,

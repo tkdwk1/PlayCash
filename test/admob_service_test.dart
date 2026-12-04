@@ -55,7 +55,7 @@ void main() {
     });
 
     test('P2-03: 전면 광고 노출 후 최소 쿨다운(45초) 이내에는 연속 노출이 차단된다', () async {
-      final t0 = DateTime(2026, 12, 4, 12, 0, 0);
+      final t0 = DateTime.now();
       expect(AdMobService.canShowInterstitialNow(now: t0), isTrue);
 
       AdMobService.markInterstitialShown(at: t0);
