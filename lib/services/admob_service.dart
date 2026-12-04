@@ -40,6 +40,10 @@ class AdMobService {
   AdMobService._();
 
   // Google 공식 테스트 광고 단위 ID (상용 ID 미주입 시 안전하게 테스트 광고 노출)
+  static const String testAndroidBannerUnitId =
+      'ca-app-pub-3940256099942544/6300978111';
+  static const String testIosBannerUnitId =
+      'ca-app-pub-3940256099942544/2934735716';
   static const String testAndroidInterstitialUnitId =
       'ca-app-pub-3940256099942544/1033173712';
   static const String testIosInterstitialUnitId =
@@ -49,6 +53,12 @@ class AdMobService {
   static const String testIosRewardedUnitId =
       'ca-app-pub-3940256099942544/1712485313';
 
+  static const String _envAndroidBanner = String.fromEnvironment(
+    'ADMOB_ANDROID_BANNER_ID',
+  );
+  static const String _envIosBanner = String.fromEnvironment(
+    'ADMOB_IOS_BANNER_ID',
+  );
   static const String _envAndroidInterstitial = String.fromEnvironment(
     'ADMOB_ANDROID_INTERSTITIAL_ID',
   );
@@ -69,6 +79,7 @@ class AdMobService {
   static bool fallbackToDemoOnNoFill = true;
 
   static bool _initialized = false;
+  static Future<void>? _initFuture;
   static bool _loadingInterstitial = false;
   static bool _loadingRewarded = false;
 
@@ -79,6 +90,16 @@ class AdMobService {
   static DateTime? _lastInterstitialShownAt;
 
   static bool get isInitialized => _initialized;
+
+  /// 현재 플랫폼 기준 배너 광고 단위 ID
+  static String get bannerUnitId {
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+      return _envIosBanner.isNotEmpty ? _envIosBanner : testIosBannerUnitId;
+    }
+    return _envAndroidBanner.isNotEmpty
+        ? _envAndroidBanner
+        : testAndroidBannerUnitId;
+  }
 
   /// 현재 플랫폼 기준 전면 광고 단위 ID
   static String get interstitialUnitId {
@@ -106,6 +127,7 @@ class AdMobService {
 
   /// 현재 테스트 광고 단위 ID를 사용 중인지 여부
   static bool get isUsingTestAds =>
+      bannerUnitId.startsWith('ca-app-pub-3940256099942544/') ||
       interstitialUnitId.startsWith('ca-app-pub-3940256099942544/') ||
       rewardedUnitId.startsWith('ca-app-pub-3940256099942544/');
 
@@ -153,8 +175,12 @@ class AdMobService {
   }
 
   /// 앱 시작 후 백그라운드 비동기 초기화 & 첫 광고 사전 로드
-  static Future<void> init() async {
-    if (_initialized || !isNativeSupported) return;
+  static Future<void> init() {
+    if (_initialized || !isNativeSupported) return Future.value();
+    return _initFuture ??= _performInit();
+  }
+
+  static Future<void> _performInit() async {
     try {
       await MobileAds.instance.initialize();
       await MobileAds.instance.updateRequestConfiguration(
@@ -166,9 +192,10 @@ class AdMobService {
       preloadInterstitial();
       preloadRewarded();
       debugPrint(
-        '[AdMob] initialized (testAds=$isUsingTestAds, interstitial=$interstitialUnitId)',
+        '[AdMob] initialized (testAds=$isUsingTestAds, banner=$bannerUnitId, interstitial=$interstitialUnitId)',
       );
     } catch (e) {
+      _initFuture = null;
       debugPrint('[AdMob] init notice: $e');
     }
   }

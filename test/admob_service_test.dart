@@ -1,7 +1,9 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:playcash/config/economy.dart';
 import 'package:playcash/services/admob_service.dart';
+import 'package:playcash/widgets/ad_banner_bar.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -22,6 +24,10 @@ void main() {
     test('상용 ID 미주입 시 플랫폼별 Google 공식 테스트 광고 단위 ID를 반환한다', () {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       expect(
+        AdMobService.bannerUnitId,
+        AdMobService.testAndroidBannerUnitId,
+      );
+      expect(
         AdMobService.interstitialUnitId,
         AdMobService.testAndroidInterstitialUnitId,
       );
@@ -32,6 +38,10 @@ void main() {
       expect(AdMobService.isUsingTestAds, isTrue);
 
       debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      expect(
+        AdMobService.bannerUnitId,
+        AdMobService.testIosBannerUnitId,
+      );
       expect(
         AdMobService.interstitialUnitId,
         AdMobService.testIosInterstitialUnitId,
@@ -83,6 +93,22 @@ void main() {
         await AdMobService.showRewarded(placement: 'golden_box'),
         RewardedShowStatus.fallbackNeeded,
       );
+    });
+
+    testWidgets('AdBannerBar는 테스트 환경에서 안전하게 데모 배너를 렌더링한다', (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: SizedBox.expand(),
+            bottomNavigationBar: AdBannerBar(placement: 'home_bottom'),
+          ),
+        ),
+      );
+      expect(
+        find.byKey(const ValueKey('demo_banner_home_bottom')),
+        findsOneWidget,
+      );
+      expect(find.text('PlayCash 파트너 배너 광고 영역'), findsOneWidget);
     });
   });
 }

@@ -9,6 +9,7 @@ import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../utils/format.dart';
 import '../utils/reset_cycle.dart';
+import '../widgets/ad_banner_bar.dart';
 import '../widgets/common.dart';
 import '../widgets/reward_dialogs.dart';
 import '../widgets/supply_crate_icon.dart';
@@ -82,6 +83,7 @@ class HomeScreen extends StatelessWidget {
           ),
         ],
       ),
+      bottomNavigationBar: const AdBannerBar(placement: 'home_bottom'),
     );
   }
 }

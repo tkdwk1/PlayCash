@@ -7,6 +7,7 @@ import '../models/models.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../utils/reset_cycle.dart';
+import '../widgets/ad_banner_bar.dart';
 import '../widgets/common.dart';
 import '../widgets/supply_crate_icon.dart';
 import 'home_screen.dart';
@@ -102,6 +103,7 @@ class _MissionsScreenState extends State<MissionsScreen> {
           const _RewardGuideCard(),
         ],
       ),
+      bottomNavigationBar: const AdBannerBar(placement: 'missions_bottom'),
     );
   }
 }

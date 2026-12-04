@@ -622,3 +622,7 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
 - **데모 도구 UI & 단위 테스트 & APK 배포 (`v0.1.8+15`, `lib/screens/profile_screen.dart`, `test/reset_cycle_test.dart`)**:
   - 내 정보 > `데모 도구` 최상단에 풀폭 강조 버튼 **「전체 진행도 한번에 초기화 (미션·시간·룰렛·퀴즈)」** 배치 및 스낵바 안내 연결.
   - `test/reset_cycle_test.dart` 단위 테스트 추가(전체 65/65 통과), `v0.1.8+15` Release APK(`--dart-define-from-file=.env.json`) 빌드·Firebase Hosting 배포 및 `update` 브랜치 푸시.
+
+- **홈·미션 화면 하단 AdMob 적응형 배너 광고 배치 (`lib/services/admob_service.dart`, `lib/widgets/ad_banner_bar.dart`, `lib/screens/home_screen.dart`, `lib/screens/missions_screen.dart`)**:
+  - `AdMobService`에 배너 광고 단위 ID(`bannerUnitId`, 기본값 Google 공식 테스트 배너 ID, `--dart-define-from-file=.env.json`으로 `ADMOB_ANDROID_BANNER_ID`/`ADMOB_IOS_BANNER_ID` 주입 지원) 및 `init()` 동시 호출 안전 `_initFuture` 캐싱 추가.
+  - 적응형 배너 위젯 `AdBannerBar` 신설(Android/iOS 실기기 `BannerAd` + Web/테스트 환경 안전 데모 폴백) 후 홈 화면(`home_bottom`)과 미션 화면(`missions_bottom`) `Scaffold.bottomNavigationBar`에 고정 배치.
