@@ -302,7 +302,7 @@ class AppState extends ChangeNotifier {
     _persistSession();
   }
 
-  /// 유효기간 지난 상자 제거. 제거된 개수 반환
+  /// 유효기간 지난 상자 제거. 제거된 개수 반환 (로컬 + 서버 Firestore 영구 동기화)
   int _purgeExpiredBoxes() {
     final now = _now();
     final before = _normalBoxExpiries.length + _goldenBoxExpiries.length;
@@ -312,8 +312,32 @@ class AppState extends ChangeNotifier {
     if (removed > 0) {
       lastExpiredBoxes = removed;
       _persistSession();
+      _syncPurgedInventoryToServer();
     }
     return removed;
+  }
+
+  /// 소멸된 상자를 서버 Firestore(`currentBoxes`, `normalBoxExpiries` 등)에도 영구 반영해
+  /// 앱 재실행 시 소멸된 상자가 다시 부활하지 않도록 동기화
+  void _syncPurgedInventoryToServer() {
+    if (boxRewardService.isMock) return;
+    _pendingBoxOps++;
+    final invPayload = _inventorySyncPayload();
+    final boxSnap = _normalBoxExpiries.length;
+    final goldenSnap = _goldenBoxExpiries.length;
+    unawaited(_runSerializedServerCall(() async {
+      try {
+        await boxRewardService.syncDemoActionOnServer('sync_inventory_purge', {
+          'currentBoxes': boxSnap,
+          'currentGoldenBoxes': goldenSnap,
+          ...invPayload,
+        });
+      } catch (e) {
+        debugPrint('[AppState] background box purge sync error: $e');
+      } finally {
+        _pendingBoxOps = max(0, _pendingBoxOps - 1);
+      }
+    }));
   }
   int openedCount = 0;
   int popupAdsShown = 0;
@@ -1051,6 +1075,11 @@ class AppState extends ChangeNotifier {
 
     _restoreExpiriesList(_normalBoxExpiries, data['normalBoxExpiries'], savedNormal, serverBoxes);
     _restoreExpiriesList(_goldenBoxExpiries, data['goldenBoxExpiries'], savedGolden, serverGolden);
+    // 복원 시 이미 만료된 상자가 걸러졌다면 서버 Firestore 잔액·배열도 함께 정리
+    if (_normalBoxExpiries.length < serverBoxes ||
+        _goldenBoxExpiries.length < serverGolden) {
+      _syncPurgedInventoryToServer();
+    }
 
     // 출석, 룰렛 티켓, 통계 복원
     attendanceStreak = (data['attendanceStreak'] as num?)?.toInt() ?? 1;

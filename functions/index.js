@@ -3159,6 +3159,36 @@ exports.syncDemoState = onCall(
         return { success: true, currentPoints: newPoints, pointsAdded: pts };
       }
 
+      if (action === "sync_inventory_purge") {
+        const invMeta = buildInventoryMetaUpdates();
+        const nextBoxes = Array.isArray(invMeta.normalBoxExpiries)
+          ? invMeta.normalBoxExpiries.length
+          : Math.max(0, Math.min(100, Number(request.data?.currentBoxes) || 0));
+        const nextGolden = Array.isArray(invMeta.goldenBoxExpiries)
+          ? invMeta.goldenBoxExpiries.length
+          : Math.max(0, Math.min(30, Number(request.data?.currentGoldenBoxes) || 0));
+
+        t.update(userRef, {
+          currentBoxes: nextBoxes,
+          currentGoldenBoxes: nextGolden,
+          normalBoxExpiries: Array.isArray(invMeta.normalBoxExpiries)
+            ? invMeta.normalBoxExpiries
+            : [],
+          goldenBoxExpiries: Array.isArray(invMeta.goldenBoxExpiries)
+            ? invMeta.goldenBoxExpiries
+            : [],
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+        logger.info(
+          `🧹 [상자 소멸 서버 동기화] UID ${uid} → 보급상자 ${nextBoxes}개, 열쇠 ${nextGolden}개`
+        );
+        return {
+          success: true,
+          currentBoxes: nextBoxes,
+          currentGoldenBoxes: nextGolden,
+        };
+      }
+
       if (action === "ensure_min_inventory") {
         const targetBoxes = Math.max(uData.currentBoxes || 0, Math.min(100, Number(minBoxes) || 0));
         const targetGolden = Math.max(uData.currentGoldenBoxes || 0, Math.min(30, Number(minGoldenBoxes) || 0));
