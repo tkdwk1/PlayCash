@@ -669,3 +669,5 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
   - 서버 직렬 큐 등록 직전에 `_inventorySyncPayload()` 스냅샷을 즉시 캡처해 연속 개봉 시 `currentBoxes`와 `normalBoxExpiries` 불일치 원천 차단.
   - `_restoreExpiriesList` 이중 차감 버그 수정(`serverCount - rawTotal` 기준 보충으로 유효 상자 소실 방지).
   - 서버 `syncDemoState`(`sync_box_opened`, `sync_golden_box_opened`, `sync_batch_box_opened`)에서 `currentBoxes`/`currentGoldenBoxes`를 만료 배열 길이와 일치시켜 자가 치유.
+
+- **iOS 회원가입 SMS 인증번호 발송 시 즉시 크래시 수정 (`ios/Runner/Info.plist`)**: Firebase Phone Auth iOS SDK의 reCAPTCHA 콜백에 필수인 `CFBundleURLTypes` 커스텀 URL 스킴(`app-1-330479829417-ios-4b99b60872bdb76f0ac4b8`, `GoogleService-Info.plist`의 `GOOGLE_APP_ID` 기반)을 `Info.plist`에 등록해 미등록으로 인한 네이티브 `NSInvalidArgumentException` 강제 종료 해결.
