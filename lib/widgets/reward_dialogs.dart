@@ -197,6 +197,11 @@ Future<void> showBoxOpenDialog(
   }
 
   while (context.mounted && s.normalBoxes > 0) {
+    if (s.isFreeClaimOnCooldown) {
+      await showFreeClaimCooldownDialog(context, isPlaytime: false);
+      break;
+    }
+
     // 0ms 즉각 다이얼로그 오픈: 네트워크 호출 완료를 멍하니 기다리지 않고
     // 애니메이션이 시작되는 동시에 병렬로 서버 비동기 개봉 실행!
     final openFuture = s.openNormalBoxAsync(expiry: expiry);
@@ -232,6 +237,10 @@ Future<void> showBoxOpenDialog(
 /// 누적 플레이시간 5분 단위 보상 즉시 수령 다이얼로그 (포인트 적립 + 확률적 열쇠 드롭 + 광고 노출)
 Future<void> showPlaytimeRewardDialog(BuildContext context, int step) async {
   final s = AppScope.read(context);
+  if (s.isFreeClaimOnCooldown) {
+    await showFreeClaimCooldownDialog(context, isPlaytime: true);
+    return;
+  }
   final result = await s.claimPlaytimeStepAsync(step);
   if (result == null || !context.mounted) return;
 
@@ -255,6 +264,310 @@ Future<void> showPlaytimeRewardDialog(BuildContext context, int step) async {
   }
   if (res?.adOffered == true) {
     await _showAdOffer(context);
+  }
+}
+
+/// AdMob 전면 광고 45초 쿨다운 중 무료 1개씩 연속 수령 시 안내 다이얼로그
+/// → 실시간 카운트다운 표시 + 대기 없이 광고 1회로 최대 5개 일괄 수령 제안
+Future<void> showFreeClaimCooldownDialog(
+  BuildContext context, {
+  required bool isPlaytime,
+}) async {
+  final wantBatch = await showDialog<bool>(
+    context: context,
+    builder: (_) => _FreeClaimCooldownDialog(isPlaytime: isPlaytime),
+  );
+  if (wantBatch == true && context.mounted) {
+    if (isPlaytime) {
+      await showBatchPlaytimeRewardDialog(context);
+    } else {
+      await showBatchBoxOpenDialog(context);
+    }
+  }
+}
+
+class _FreeClaimCooldownDialog extends StatefulWidget {
+  const _FreeClaimCooldownDialog({required this.isPlaytime});
+
+  final bool isPlaytime;
+
+  @override
+  State<_FreeClaimCooldownDialog> createState() =>
+      _FreeClaimCooldownDialogState();
+}
+
+class _FreeClaimCooldownDialogState extends State<_FreeClaimCooldownDialog> {
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      final s = AppScope.read(context);
+      if (!s.isFreeClaimOnCooldown) {
+        Navigator.of(context).pop(false);
+        return;
+      }
+      setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.of(context);
+    final sec = s.freeClaimCooldownSeconds;
+    final batchCnt =
+        widget.isPlaytime ? s.nextBatchPlayStepCount : s.nextBatchBoxCount;
+    final noun = widget.isPlaytime ? '플레이 보상' : '보급상자';
+
+    return Dialog(
+      backgroundColor: AppColors.surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(22, 24, 22, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 58,
+              height: 58,
+              decoration: BoxDecoration(
+                color: AppColors.purple.withValues(alpha: 0.14),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.hourglass_top_rounded,
+                color: AppColors.purple,
+                size: 30,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              '잠시 후 무료로 받을 수 있어요',
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w900,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '연속 수령 보호를 위해 다음 무료 1개 수령까지\n약 $sec초 남았어요.\n기다리기 싫다면 짧은 영상 1회로 바로 받아보세요!',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 13,
+                height: 1.45,
+                color: AppColors.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 18),
+            if (batchCnt > 0)
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.gold,
+                    foregroundColor: Colors.black,
+                    minimumSize: const Size.fromHeight(48),
+                  ),
+                  onPressed: () => Navigator.of(context).pop(true),
+                  icon: const Icon(Icons.play_circle_fill_rounded, size: 20),
+                  label: Text(
+                    '영상 1회 보고 $noun $batchCnt개 바로 받기',
+                    style: const TextStyle(fontWeight: FontWeight.w900),
+                  ),
+                ),
+              ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: TextButton(
+                onPressed: () => Navigator.of(context).pop(false),
+                child: Text('$sec초 기다릴게요'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 보상형 광고 1회 시청 후 보급상자 최대 5개 한 번에 개봉
+Future<void> showBatchBoxOpenDialog(BuildContext context) async {
+  final s = AppScope.read(context);
+  final cnt = s.nextBatchBoxCount;
+  if (cnt <= 0) return;
+
+  unawaited(AnalyticsService.logRewardedAdShown(placement: 'batch_box_open'));
+  final watched = await showRewardedAd(
+    context,
+    seconds: Economy.batchClaimAdSeconds,
+    title: '보급상자 $cnt개 한 번에 열기',
+  );
+  if (!watched || !context.mounted) return;
+
+  final result = await s.openNormalBoxesBatchWithAdAsync();
+  if (result == null || !context.mounted) return;
+  unawaited(
+    AnalyticsService.logRewardedAdCompleted(
+      placement: 'batch_box_open',
+      rewardPoints: result.totalPoints,
+    ),
+  );
+  await showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => _BatchRewardRevealDialog(
+      title: '보급상자 ${result.count}개 일괄 개봉!',
+      result: result,
+    ),
+  );
+}
+
+/// 보상형 광고 1회 시청 후 해금된 5분 플레이 보상 최대 5개 한 번에 수령
+Future<void> showBatchPlaytimeRewardDialog(BuildContext context) async {
+  final s = AppScope.read(context);
+  final cnt = s.nextBatchPlayStepCount;
+  if (cnt <= 0) return;
+
+  unawaited(
+    AnalyticsService.logRewardedAdShown(placement: 'batch_playtime_claim'),
+  );
+  final watched = await showRewardedAd(
+    context,
+    seconds: Economy.batchClaimAdSeconds,
+    title: '플레이 보상 $cnt개 한 번에 받기',
+  );
+  if (!watched || !context.mounted) return;
+
+  final result = await s.claimPlaytimeStepsBatchWithAdAsync();
+  if (result == null || !context.mounted) return;
+  unawaited(
+    AnalyticsService.logRewardedAdCompleted(
+      placement: 'batch_playtime_claim',
+      rewardPoints: result.totalPoints,
+    ),
+  );
+  await showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => _BatchRewardRevealDialog(
+      title: '플레이 보상 ${result.count}개 일괄 수령!',
+      result: result,
+    ),
+  );
+}
+
+class _BatchRewardRevealDialog extends StatelessWidget {
+  const _BatchRewardRevealDialog({
+    required this.title,
+    required this.result,
+  });
+
+  final String title;
+  final BatchRewardResult result;
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      backgroundColor: AppColors.surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 26, 24, 22),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              title,
+              style: TextStyle(
+                color: AppColors.teal,
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 16),
+            const PointCoinIcon(size: 64),
+            const SizedBox(height: 12),
+            Text(
+              '+${fmtNum(result.totalPoints)} P',
+              style: TextStyle(
+                fontSize: 36,
+                fontWeight: FontWeight.w900,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (var i = 0; i < result.perItemPoints.length; i++)
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceHigh,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: Text(
+                      '#${i + 1} +${result.perItemPoints[i]}P',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            if (result.goldenDroppedCount > 0) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: AppColors.gold.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.vpn_key_rounded,
+                        color: AppColors.gold, size: 18),
+                    const SizedBox(width: 6),
+                    Text(
+                      '비밀의 방 열쇠 +${result.goldenDroppedCount}개 획득!',
+                      style: TextStyle(
+                        color: AppColors.gold,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: 20),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('확인'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 

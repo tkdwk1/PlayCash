@@ -650,3 +650,16 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
   - `자동 로그인` 체크 시 앱 업데이트/재실행 후 `FirebaseAuth` 세션이 비어 있더라도 저장된 자격증명으로 자동 재로그인을 먼저 복구한 뒤 홈 화면에 진입하여, 미인증 상태로 서버 동기화가 누락되는 현상을 방지.
 - **보급상자 착지 시 낙하산 분리 및 빨간 연막 연출 추가 (`lib/widgets/reward_dialogs.dart`)**:
   - 보급상자가 바닥에 착지(`p >= 0.28`)하면 낙하산(`parachute: false`)이 즉시 사라지고, 실제 배틀그라운드 보급상자처럼 상자 뒤에서 붉은 연막(`_RedSmokePainter`)이 피어오르도록 개선.
+
+
+### 2026-12-07: AdMob 전면 광고 45초 쿨다운 보호 & 보상형 1회 최대 5개 일괄 수령 하이브리드 구현
+1. **연속 개봉 적자 방지 설계 (`economy.dart`, `app_state.dart`)**:
+   - `popupAdCooldownSeconds = 45`, `freeClaimsPerAdCycle = 3`, `batchClaimMaxCount = 5`, `batchClaimAdSeconds = 15` 도입.
+   - 전면 광고 노출 후 45초 동안 중복 팝업을 원천 차단(AdMob 정책 100% 준수)하고, 45초 주기 내 무료 1개씩 연속 수령은 최대 3회까지 허용 후 쿨다운 진입 (`SharedPreferences` 영구 저장으로 앱 재실행 우회 방지).
+   - `openNormalBoxesBatchWithAdAsync()` 및 `claimPlaytimeStepsBatchWithAdAsync()`: 보상형 광고 1회 시청으로 대기 없이 최대 5개(평균 12.5P vs 보상형 ~18원 → 확정 흑자) 한 번에 정산.
+2. **UI 연동 (`home_screen.dart`, `reward_dialogs.dart`)**:
+   - 홈 플레이시간 게이지 하단 및 보급상자 개봉 팝업에 **`영상 1회 보고 최대 N개 한 번에 받기/열기`** 버튼 추가.
+   - 쿨다운 중 무료 1개씩 수령 시도 시 실시간 초 카운트다운 + 일괄 수령 바로가기 다이얼로그(`_FreeClaimCooldownDialog`) 노출, 일괄 수령 후 개별 포인트 내역·비밀의 방 열쇠 드롭을 한눈에 보여주는 `_BatchRewardRevealDialog` 구현.
+3. **서버 원장 동기화 (`functions/index.js`)**:
+   - `syncDemoState`에 `sync_batch_box_opened`, `sync_batch_playtime_reward` 트랜잭션 및 일일 이코노미 지표(`rewardedAdsCompleted: 1`) 기록 추가 후 배포 완료.
+4. **단위 테스트 추가 (`test/ad_cooldown_batch_test.dart`)**: 45초 전면 광고 중복 방지·3회 초과 쿨다운·보급상자/플레이시간 5개 일괄 수령 검증.

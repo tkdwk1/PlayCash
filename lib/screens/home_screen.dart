@@ -582,6 +582,36 @@ class _ChadeokPlaytimeHeroState extends State<_ChadeokPlaytimeHero> {
                 ),
               ),
 
+              // 2-b. 2개 이상 쌓였거나 45초 전면 쿨다운 중일 때: 영상 1회로 최대 5개 한 번에 받기
+              if (claimable >= 2 || (s.isFreeClaimOnCooldown && claimable >= 1))
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.gold,
+                        foregroundColor: Colors.black,
+                        minimumSize: const Size.fromHeight(44),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      onPressed: () => showBatchPlaytimeRewardDialog(context),
+                      icon: const Icon(Icons.play_circle_fill_rounded, size: 19),
+                      label: Text(
+                        s.isFreeClaimOnCooldown
+                            ? '대기 없이 영상 1회로 ${s.nextBatchPlayStepCount}개 한 번에 받기'
+                            : '영상 1회 보고 플레이 보상 ${s.nextBatchPlayStepCount}개 한 번에 받기',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+
               // 3. 차덕 하단 연보라 배너 스타일: 광고 보고 플레이시간 +25분 늘리기
               if (canExpand) ...[
                 const SizedBox(height: 16),
@@ -1142,7 +1172,7 @@ class _BoxOpenPopupState extends State<_BoxOpenPopup> {
   @override
   void initState() {
     super.initState();
-    _ticker = Timer.periodic(const Duration(seconds: 30), (_) {
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() {});
     });
   }
@@ -1160,6 +1190,17 @@ class _BoxOpenPopupState extends State<_BoxOpenPopup> {
     setState(() => _busy = true);
     try {
       await showBoxOpenDialog(context, golden: widget.golden, expiry: oldest);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// 보상형 광고 1회로 최대 5개 대기 없이 일괄 개봉
+  Future<void> _openBatch() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await showBatchBoxOpenDialog(context);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -1320,26 +1361,64 @@ class _BoxOpenPopupState extends State<_BoxOpenPopup> {
                               borderRadius: BorderRadius.circular(14),
                             ),
                           ),
-                          onPressed: expiries.isEmpty || _busy
+                          onPressed: expiries.isEmpty ||
+                                  _busy ||
+                                  (!golden && s.isFreeClaimOnCooldown)
                               ? null
                               : () => _open(expiries.first),
                           icon: Icon(
                             golden
                                 ? Icons.play_circle_fill_rounded
-                                : Icons.lock_open_rounded,
+                                : (s.isFreeClaimOnCooldown
+                                    ? Icons.hourglass_top_rounded
+                                    : Icons.lock_open_rounded),
                             size: 20,
                           ),
                           label: Text(
                             expiries.isEmpty
                                 ? (golden ? '보유한 비밀의 방 열쇠가 없어요' : '보유한 보급상자가 없어요')
-                                : (golden ? '광고 보고 비밀의 방 열기' : '보급상자 개봉하기'),
+                                : (golden
+                                    ? '광고 보고 비밀의 방 열기'
+                                    : (s.isFreeClaimOnCooldown
+                                        ? '다음 무료 개봉까지 ${s.freeClaimCooldownSeconds}초'
+                                        : '보급상자 1개 개봉하기')),
                             style: const TextStyle(
-                              fontSize: 16,
+                              fontSize: 15.5,
                               fontWeight: FontWeight.w800,
                             ),
                           ),
                         ),
                       ),
+                      if (!golden &&
+                          expiries.isNotEmpty &&
+                          (expiries.length >= 2 || s.isFreeClaimOnCooldown)) ...[
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: AppColors.gold,
+                              foregroundColor: Colors.black,
+                              minimumSize: const Size.fromHeight(48),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                            onPressed: _busy ? null : _openBatch,
+                            icon: const Icon(
+                              Icons.play_circle_fill_rounded,
+                              size: 20,
+                            ),
+                            label: Text(
+                              '영상 1회 보고 대기 없이 ${s.nextBatchBoxCount}개 한 번에 열기',
+                              style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ],

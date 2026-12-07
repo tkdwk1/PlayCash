@@ -39,6 +39,21 @@ class BoxOpenResult {
   final bool adOffered;
 }
 
+/// 보상형 광고 1회로 최대 5개 일괄 개봉/수령 결과
+class BatchRewardResult {
+  const BatchRewardResult({
+    required this.count,
+    required this.totalPoints,
+    required this.goldenDroppedCount,
+    required this.perItemPoints,
+  });
+
+  final int count;
+  final int totalPoints;
+  final int goldenDroppedCount;
+  final List<int> perItemPoints;
+}
+
 /// 일일 배그 OX 퀴즈 풀이 결과
 class QuizAnswerResult {
   const QuizAnswerResult({
@@ -302,6 +317,59 @@ class AppState extends ChangeNotifier {
   }
   int openedCount = 0;
   int popupAdsShown = 0;
+
+  // ── AdMob 전면(팝업) 광고 45초 쿨다운 보호 & 5개 일괄 수령 ──
+  DateTime? lastPopupAdShownAt;
+  int claimsSinceLastPopupAd = 0;
+
+  /// 마지막 전면 광고 이후 남은 45초 쿨다운 시간
+  Duration get popupAdCooldownRemaining {
+    final last = lastPopupAdShownAt;
+    if (last == null) return Duration.zero;
+    final elapsed = _now().difference(last);
+    final limit = Duration(seconds: Economy.popupAdCooldownSeconds);
+    if (elapsed >= limit || elapsed.isNegative) return Duration.zero;
+    return limit - elapsed;
+  }
+
+  /// 현재 AdMob 전면 광고 45초 쿨다운 중인지 여부
+  bool get isPopupAdOnCooldown => popupAdCooldownRemaining > Duration.zero;
+
+  /// 무료 1개씩 연속 수령/개봉이 쿨다운으로 일시 제한되었는지 여부
+  /// (45초 쿨다운 동안 3회까지 허용, 4회차부터는 쿨다운 대기 또는 광고 1회 5개 일괄 수령 유도)
+  bool get isFreeClaimOnCooldown =>
+      isPopupAdOnCooldown &&
+      claimsSinceLastPopupAd >= Economy.freeClaimsPerAdCycle;
+
+  /// 남은 무료 수령 쿨다운(초, 올림)
+  int get freeClaimCooldownSeconds {
+    final rem = popupAdCooldownRemaining;
+    if (rem <= Duration.zero) return 0;
+    return (rem.inMilliseconds / 1000).ceil();
+  }
+
+  /// 광고 1회로 한 번에 개봉 가능한 보급상자 개수 (최대 5개)
+  int get nextBatchBoxCount => min(normalBoxes, Economy.batchClaimMaxCount);
+
+  /// 광고 1회로 한 번에 수령 가능한 5분 플레이 보상 개수 (최대 5개)
+  int get nextBatchPlayStepCount =>
+      min(claimablePlayRewardCount, Economy.batchClaimMaxCount);
+
+  /// AdMob 45초 전면 광고 쿨다운을 엄격히 준수하며 팝업 광고 노출 여부 판정
+  bool _rollPopupAdWithCooldown() {
+    claimsSinceLastPopupAd++;
+    if (isPopupAdOnCooldown) {
+      return false;
+    }
+    final shouldShow = claimsSinceLastPopupAd >= Economy.freeClaimsPerAdCycle ||
+        _rng.nextDouble() < Economy.runtimePopupAdChance;
+    if (shouldShow) {
+      popupAdsShown++;
+      lastPopupAdShownAt = _now();
+      claimsSinceLastPopupAd = 0;
+    }
+    return shouldShow;
+  }
   final List<RewardLog> logs = [];
 
   /// 오늘 누적 플레이시간(분) — 매일 06:00 KST 초기화
@@ -598,6 +666,8 @@ class AppState extends ChangeNotifier {
   static const _prefDailyQuizAdUnlocked = 'playcash_daily_quiz_ad_unlocked';
   static const _prefDailyQuizCycleKey = 'playcash_daily_quiz_cycle_key';
   static const _prefRecentQuizIds = 'playcash_recent_quiz_ids';
+  static const _prefLastPopupAdAt = 'playcash_last_popup_ad_at';
+  static const _prefClaimsSincePopupAd = 'playcash_claims_since_popup_ad';
   static const _prefFirebaseUid = 'playcash_firebase_uid';
   static const _prefUsername = 'playcash_username';
   static const _prefLogs = 'playcash_reward_logs';
@@ -654,6 +724,8 @@ class AppState extends ChangeNotifier {
     weekMissionBoxesEarned = 0;
     openedCount = 0;
     popupAdsShown = 0;
+    lastPopupAdShownAt = null;
+    claimsSinceLastPopupAd = 0;
     attendanceStreak = 0;
     rouletteTickets = 0;
     dailyAdRouletteUsed = 0;
@@ -1112,6 +1184,11 @@ class AppState extends ChangeNotifier {
       recentQuizIds
         ..clear()
         ..addAll(prefs.getStringList(_prefRecentQuizIds) ?? const []);
+      final savedPopupMs = prefs.getInt(_prefLastPopupAdAt);
+      lastPopupAdShownAt = savedPopupMs != null
+          ? DateTime.fromMillisecondsSinceEpoch(savedPopupMs)
+          : null;
+      claimsSinceLastPopupAd = prefs.getInt(_prefClaimsSincePopupAd) ?? 0;
     }
 
     // 로컬 미션 캐시 먼저 반영 (동일 주기/동일 계정인 경우)
@@ -1366,6 +1443,11 @@ class AppState extends ChangeNotifier {
         recentQuizIds
           ..clear()
           ..addAll(prefs.getStringList(_prefRecentQuizIds) ?? const []);
+        final savedPopupMs = prefs.getInt(_prefLastPopupAdAt);
+        lastPopupAdShownAt = savedPopupMs != null
+            ? DateTime.fromMillisecondsSinceEpoch(savedPopupMs)
+            : null;
+        claimsSinceLastPopupAd = prefs.getInt(_prefClaimsSincePopupAd) ?? 0;
         final attMs = prefs.getInt(_prefLastAttendance);
         if (attMs != null) {
           lastAttendance = DateTime.fromMillisecondsSinceEpoch(attMs);
@@ -1524,6 +1606,13 @@ class AppState extends ChangeNotifier {
         dailyQuizCycleKey.isEmpty ? _cycleKey(_dailyStart) : dailyQuizCycleKey,
       );
       await prefs.setStringList(_prefRecentQuizIds, recentQuizIds);
+      if (lastPopupAdShownAt != null) {
+        await prefs.setInt(
+            _prefLastPopupAdAt, lastPopupAdShownAt!.millisecondsSinceEpoch);
+      } else {
+        await prefs.remove(_prefLastPopupAdAt);
+      }
+      await prefs.setInt(_prefClaimsSincePopupAd, claimsSinceLastPopupAd);
       if (lastAttendance != null) {
         await prefs.setInt(
             _prefLastAttendance, lastAttendance!.millisecondsSinceEpoch);
@@ -2570,8 +2659,7 @@ class AppState extends ChangeNotifier {
     final golden = _rng.nextDouble() < Economy.goldenDropRate;
     if (golden) _addBoxes(_goldenBoxExpiries, 1); // 황금상자도 드롭 시점부터 24시간
 
-    final popup = _rng.nextDouble() < Economy.popupAdChance;
-    if (popup) popupAdsShown++;
+    final popup = _rollPopupAdWithCooldown();
 
     // 매회 개봉마다 전체 기대확률 Economy.adOfferChance(20%)로 선택형 보너스 광고 제안
     // (단, 팝업 광고와 한 회차에 겹치지 않도록 조건부 확률로 분리)
@@ -2581,6 +2669,7 @@ class AppState extends ChangeNotifier {
     final offer = !popup && _rng.nextDouble() < conditionalOfferChance;
 
     _log('보급상자 개봉', pts, RewardSource.box);
+    _persistSession();
     notifyListeners();
     return BoxOpenResult(
       points: pts,
@@ -2946,8 +3035,7 @@ class AppState extends ChangeNotifier {
     final golden = _rng.nextDouble() < Economy.runtimeGoldenDropRate;
     if (golden) _addBoxes(_goldenBoxExpiries, 1);
 
-    final popup = _rng.nextDouble() < Economy.runtimePopupAdChance;
-    if (popup) popupAdsShown++;
+    final popup = _rollPopupAdWithCooldown();
 
     final conditionalOfferChance = (Economy.runtimeAdOfferChance /
             max(0.01, 1.0 - Economy.runtimePopupAdChance))
@@ -3003,7 +3091,142 @@ class AppState extends ChangeNotifier {
     return localRes;
   }
 
-  /// 영상 광고 시청 완료 후 오늘 플레이시간 보상 한도를 +25분 확장 (하루 최대 3회 = +75분, 최대 175분, 매일 06:00 KST 초기화)
+  /// 보상형 광고 1회 시청 후 대기 없이 보급상자 최대 5개 한 번에 개봉
+  /// - AdMob 전면 광고 45초 쿨다운에 걸리지 않고, 보상형 1회(~18원) vs 평균 12.5P로 확정 흑자
+  Future<BatchRewardResult?> openNormalBoxesBatchWithAdAsync({
+    int maxCount = Economy.batchClaimMaxCount,
+  }) async {
+    _applyResetsIfNeeded();
+    final count = min(normalBoxes, max(1, maxCount));
+    if (count <= 0) return null;
+
+    _isOpeningBox = true;
+    final perItem = <int>[];
+    var totalPts = 0;
+    var goldenCount = 0;
+
+    for (var i = 0; i < count; i++) {
+      _consumeBox(_normalBoxExpiries);
+      openedCount++;
+      final minPts = Economy.runtimeNormalBoxMin;
+      final maxPts = Economy.runtimeNormalBoxMax;
+      final raw = minPts + _rng.nextInt(max(1, maxPts - minPts + 1));
+      final pts = max(1, (raw * Economy.rewardRate).round());
+      perItem.add(pts);
+      totalPts += pts;
+      if (_rng.nextDouble() < Economy.runtimeGoldenDropRate) {
+        goldenCount++;
+        _addBoxes(_goldenBoxExpiries, 1);
+      }
+    }
+
+    _log('보급상자 $count개 일괄 개봉 (광고)', totalPts, RewardSource.box);
+    _persistSession();
+    notifyListeners();
+
+    unawaited(_runSerializedServerCall(() async {
+      try {
+        if (!boxRewardService.isMock) {
+          await boxRewardService.syncDemoActionOnServer(
+            'sync_batch_box_opened',
+            {
+              'count': count,
+              'points': totalPts,
+              'goldenDroppedCount': goldenCount,
+              ..._inventorySyncPayload(),
+            },
+          );
+        }
+      } catch (e) {
+        debugPrint('[AppState] background batch box open sync error: $e');
+      } finally {
+        _isOpeningBox = false;
+      }
+    }));
+
+    return BatchRewardResult(
+      count: count,
+      totalPoints: totalPts,
+      goldenDroppedCount: goldenCount,
+      perItemPoints: perItem,
+    );
+  }
+
+  /// 보상형 광고 1회 시청 후 대기 없이 해금된 5분 플레이 보상 최대 5개 한 번에 수령
+  Future<BatchRewardResult?> claimPlaytimeStepsBatchWithAdAsync({
+    int maxCount = Economy.batchClaimMaxCount,
+  }) async {
+    _applyResetsIfNeeded();
+    final curKey = _cycleKey(_dailyStart);
+    if (todayPlayCycleKey != curKey) {
+      todayPlayCycleKey = curKey;
+      todayPlayMinutes = 0;
+      claimedPlaySteps.clear();
+    }
+
+    final targets = <int>[];
+    for (var step = 1; step <= unlockedPlayRewardSteps; step++) {
+      if (!claimedPlaySteps.contains(step)) {
+        targets.add(step);
+        if (targets.length >= maxCount) break;
+      }
+    }
+    if (targets.isEmpty) return null;
+
+    _isClaimingPlaytime = true;
+    final perItem = <int>[];
+    var totalPts = 0;
+    var goldenCount = 0;
+
+    for (final step in targets) {
+      claimedPlaySteps.add(step);
+      openedCount++;
+      final minPts = Economy.runtimeNormalBoxMin;
+      final maxPts = Economy.runtimeNormalBoxMax;
+      final raw = minPts + _rng.nextInt(max(1, maxPts - minPts + 1));
+      final pts = max(1, (raw * Economy.rewardRate).round());
+      perItem.add(pts);
+      totalPts += pts;
+      if (_rng.nextDouble() < Economy.runtimeGoldenDropRate) {
+        goldenCount++;
+        _addBoxes(_goldenBoxExpiries, 1);
+      }
+    }
+
+    _log('플레이시간 보상 ${targets.length}개 일괄 수령 (광고)', totalPts, RewardSource.box);
+    _persistSession();
+    notifyListeners();
+
+    unawaited(_runSerializedServerCall(() async {
+      try {
+        if (!boxRewardService.isMock) {
+          await boxRewardService.syncDemoActionOnServer(
+            'sync_batch_playtime_reward',
+            {
+              'steps': targets,
+              'points': totalPts,
+              'goldenDroppedCount': goldenCount,
+              'todayPlayMinutes': todayPlayMinutes,
+              'todayPlayCycleKey': todayPlayCycleKey,
+              'claimedPlaySteps': claimedPlaySteps.toList()..sort(),
+              ..._inventorySyncPayload(),
+            },
+          );
+        }
+      } catch (e) {
+        debugPrint('[AppState] background batch playtime claim sync error: $e');
+      } finally {
+        _isClaimingPlaytime = false;
+      }
+    }));
+
+    return BatchRewardResult(
+      count: targets.length,
+      totalPoints: totalPts,
+      goldenDroppedCount: goldenCount,
+      perItemPoints: perItem,
+    );
+  }
   Future<bool> expandDailyPlayMinutesWithAdAsync() async {
     _applyResetsIfNeeded();
     if (!canExpandDailyPlayMinutes) return false;
@@ -3680,6 +3903,8 @@ class AppState extends ChangeNotifier {
     weekMissionBoxesEarned = 0;
     openedCount = 0;
     popupAdsShown = 0;
+    lastPopupAdShownAt = null;
+    claimsSinceLastPopupAd = 0;
     attendanceStreak = 0;
     rouletteTickets = 0;
     dailyAdRouletteUsed = 0;

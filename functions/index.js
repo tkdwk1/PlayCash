@@ -2523,6 +2523,160 @@ exports.syncDemoState = onCall(
         };
       }
 
+      if (action === "sync_batch_box_opened") {
+        const batchCount = Math.max(1, Math.min(5, Math.floor(Number(count) || 1)));
+        const pts = Math.max(batchCount, Math.min(batchCount * 10, Number(points) || batchCount));
+        const goldenCnt = Math.max(
+          0,
+          Math.min(batchCount, Math.floor(Number(request.data?.goldenDroppedCount) || 0))
+        );
+        const curBoxes = Math.max(0, Number(uData.currentBoxes || 0));
+        const newBoxes = Math.max(0, curBoxes - batchCount);
+        const newPoints = (uData.currentPoints || 0) + pts;
+        const newGolden = (uData.currentGoldenBoxes || 0) + goldenCnt;
+        const invMeta = buildInventoryMetaUpdates();
+        if (goldenCnt > 0 && !invMeta.goldenBoxExpiries) {
+          invMeta.goldenBoxExpiries = appendBoxExpiries(
+            uData.goldenBoxExpiries,
+            goldenCnt,
+            Date.now() + BOX_LIFETIME_MS,
+            Date.now()
+          );
+        }
+
+        t.update(userRef, {
+          currentBoxes: newBoxes,
+          currentPoints: newPoints,
+          currentGoldenBoxes: newGolden,
+          ...invMeta,
+          openedCount: admin.firestore.FieldValue.increment(batchCount),
+          lastBoxOpenedAt: admin.firestore.FieldValue.serverTimestamp(),
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+
+        const ledgerRef = userRef.collection("ledger").doc();
+        t.set(ledgerRef, {
+          id: ledgerRef.id,
+          uid,
+          type: "BATCH_BOX_OPEN",
+          batchCount,
+          pointsDelta: pts,
+          balanceAfter: newPoints,
+          goldenDroppedCount: goldenCnt,
+          description: `보급상자 ${batchCount}개 일괄 개봉 (광고, +${pts}P${goldenCnt > 0 ? `, 비밀의 방 열쇠 +${goldenCnt}` : ""})`,
+          createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+
+        logger.info(
+          `📦 [보급상자 일괄 개봉(광고)] UID ${uid} count=${batchCount} → +${pts}P (열쇠=${goldenCnt})`
+        );
+        return {
+          success: true,
+          batchCount,
+          points: pts,
+          goldenDroppedCount: goldenCnt,
+          newPoints,
+          newBoxes,
+          newGoldenBoxes: newGolden,
+        };
+      }
+
+      if (action === "sync_batch_playtime_reward") {
+        const rawSteps = Array.isArray(request.data?.steps)
+          ? request.data.steps
+              .map((s) => Math.floor(Number(s) || 0))
+              .filter((s) => s >= 1 && s <= 35)
+          : [];
+        const uniqueSteps = Array.from(new Set(rawSteps)).slice(0, 5);
+        if (uniqueSteps.length === 0) {
+          throw new HttpsError("invalid-argument", "유효한 플레이시간 보상 구간이 없습니다.");
+        }
+
+        const todayKey = getDailyPeriodKey(new Date());
+        const sameCycle = uData.todayPlayCycleKey === todayKey;
+        const serverPlayMin = sameCycle ? Number(uData.todayPlayMinutes || 0) : 0;
+        const clientPlayMin = Number(request.data?.todayPlayMinutes || 0);
+        const resolvedPlayMin = Math.max(serverPlayMin, clientPlayMin);
+        const prevClaimed =
+          sameCycle && Array.isArray(uData.claimedPlaySteps)
+            ? uData.claimedPlaySteps.map(Number).filter((n) => n > 0)
+            : [];
+
+        const freshSteps = uniqueSteps.filter((s) => !prevClaimed.includes(s));
+        if (freshSteps.length === 0) {
+          return {
+            success: true,
+            alreadyClaimed: true,
+            points: 0,
+            currentPoints: uData.currentPoints || 0,
+          };
+        }
+
+        const batchCount = freshSteps.length;
+        const pts = Math.max(
+          batchCount,
+          Math.min(batchCount * 10, Number(points) || batchCount)
+        );
+        const goldenCnt = Math.max(
+          0,
+          Math.min(batchCount, Math.floor(Number(request.data?.goldenDroppedCount) || 0))
+        );
+        const newPoints = (uData.currentPoints || 0) + pts;
+        const newGolden = (uData.currentGoldenBoxes || 0) + goldenCnt;
+        const nextClaimed = Array.from(
+          new Set([...prevClaimed, ...freshSteps])
+        ).sort((a, b) => a - b);
+        const invMeta = buildInventoryMetaUpdates();
+        if (goldenCnt > 0 && !invMeta.goldenBoxExpiries) {
+          invMeta.goldenBoxExpiries = appendBoxExpiries(
+            uData.goldenBoxExpiries,
+            goldenCnt,
+            Date.now() + BOX_LIFETIME_MS,
+            Date.now()
+          );
+        }
+
+        t.update(userRef, {
+          currentPoints: newPoints,
+          currentGoldenBoxes: newGolden,
+          todayPlayCycleKey: todayKey,
+          todayPlayMinutes: resolvedPlayMin,
+          claimedPlaySteps: nextClaimed,
+          ...invMeta,
+          openedCount: admin.firestore.FieldValue.increment(batchCount),
+          lastBoxOpenedAt: admin.firestore.FieldValue.serverTimestamp(),
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+
+        const ledgerRef = userRef.collection("ledger").doc();
+        t.set(ledgerRef, {
+          id: ledgerRef.id,
+          uid,
+          type: "BATCH_PLAYTIME_REWARD",
+          steps: freshSteps,
+          batchCount,
+          pointsDelta: pts,
+          balanceAfter: newPoints,
+          goldenDroppedCount: goldenCnt,
+          description: `플레이시간 보상 ${batchCount}개 일괄 수령 (광고, +${pts}P${goldenCnt > 0 ? `, 비밀의 방 열쇠 +${goldenCnt}` : ""})`,
+          createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+
+        logger.info(
+          `⏱ [플레이시간 일괄 수령(광고)] UID ${uid} steps=[${freshSteps.join(",")}] → +${pts}P (열쇠=${goldenCnt})`
+        );
+        return {
+          success: true,
+          alreadyClaimed: false,
+          batchCount,
+          points: pts,
+          goldenDroppedCount: goldenCnt,
+          newPoints,
+          newGoldenBoxes: newGolden,
+          claimedPlaySteps: nextClaimed,
+        };
+      }
+
       if (action === "add_play_minutes") {
         const mins = Math.max(1, Math.min(300, Number(request.data?.minutes) || 15));
         const todayKey = getDailyPeriodKey(new Date());
@@ -3115,6 +3269,15 @@ exports.syncDemoState = onCall(
       recordDailyEconomyMetric({
         uid,
         rewardedAdsCompleted: 1,
+      }).catch(() => {});
+    } else if (
+      action === "sync_batch_box_opened" ||
+      action === "sync_batch_playtime_reward"
+    ) {
+      recordDailyEconomyMetric({
+        uid,
+        pointsAwarded: txResult?.points || 0,
+        rewardedAdsCompleted: txResult?.alreadyClaimed ? 0 : 1,
       }).catch(() => {});
     } else if (action === "sync_quiz_reward" && !txResult?.alreadyClaimed) {
       recordDailyEconomyMetric({

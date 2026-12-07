@@ -143,6 +143,15 @@ class Economy {
   /// 팝업 광고 닫기(X) 버튼이 활성화되기까지의 시간(초)
   static const int popupAdCloseDelaySeconds = 3;
 
+  /// 전면 광고 45초 쿨다운 주기당 허용되는 무료 1개씩 연속 수령/개봉 최대 횟수 (3회 초과 시 대기 또는 5개 일괄 광고 수령)
+  static const int freeClaimsPerAdCycle = 3;
+
+  /// 보상형 광고 1회 시청으로 대기 없이 한 번에 수령/개봉할 수 있는 최대 개수 (5개)
+  static const int batchClaimMaxCount = 5;
+
+  /// 최대 5개 일괄 수령/개봉용 보상형 광고 길이(초)
+  static const int batchClaimAdSeconds = 15;
+
   /// P2-03 AdMob 정책 보호: 전면(팝업) 광고 연속 노출 최소 간격(초)
   /// - 상자 연속 개봉 등에서 전면 광고가 연달아 뜨며 오클릭을 유도하는 현상을 원천 방지
   static const int popupAdCooldownSeconds = 45;
