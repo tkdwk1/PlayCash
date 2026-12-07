@@ -773,43 +773,48 @@ class AppState extends ChangeNotifier {
     target.clear();
     final now = _now();
     final cutoff = now.subtract(_openGrace);
-    var expiredCount = 0;
+    var rawTotal = 0;
 
     if (serverRaw is List) {
       for (final item in serverRaw) {
         final dt = DateTime.tryParse(item.toString());
         if (dt != null) {
+          rawTotal++;
           if (dt.isAfter(cutoff)) {
             target.add(dt);
-          } else {
-            expiredCount++;
           }
         }
       }
-    } else if (localRaw.isNotEmpty) {
+      // 서버가 만료 시각 배열에 기록하지 않고 currentBoxes만 추가한 경우(레거시/워커 지급)만 부족분 보충
+      // 이미 만료된 항목을 이중 차감하지 않도록 rawTotal 기준으로만 차액을 계산
+      if (serverCount > rawTotal) {
+        final diff = serverCount - rawTotal;
+        for (var i = 0; i < diff; i++) {
+          target.add(now.add(Economy.boxLifetime));
+        }
+      } else if (target.length > serverCount) {
+        target.sort();
+        while (target.length > serverCount) {
+          target.removeAt(0);
+        }
+      }
+    } else {
       for (final s in localRaw) {
         final dt = DateTime.tryParse(s);
-        if (dt != null) {
-          if (dt.isAfter(cutoff)) {
-            target.add(dt);
-          } else {
-            expiredCount++;
-          }
+        if (dt != null && dt.isAfter(cutoff)) {
+          target.add(dt);
         }
       }
-    }
-
-    // 이미 24시간이 지나 만료된 상자는 재로그인 시 새 24시간으로 부활시키지 않음
-    final expectedCount = max(0, serverCount - expiredCount);
-    if (expectedCount > target.length) {
-      final diff = expectedCount - target.length;
-      for (var i = 0; i < diff; i++) {
-        target.add(now.add(Economy.boxLifetime));
-      }
-    } else if (target.length > expectedCount && serverRaw is List) {
-      target.sort();
-      while (target.length > expectedCount) {
-        target.removeAt(0);
+      if (target.length < serverCount) {
+        final diff = serverCount - target.length;
+        for (var i = 0; i < diff; i++) {
+          target.add(now.add(Economy.boxLifetime));
+        }
+      } else if (target.length > serverCount) {
+        target.sort();
+        while (target.length > serverCount) {
+          target.removeAt(0);
+        }
       }
     }
     target.sort();
@@ -2044,7 +2049,8 @@ class AppState extends ChangeNotifier {
   StreamSubscription<dynamic>? _ledgerSub;
   Future<void> _serverSyncQueue = Future.value();
   bool _didInitialInventorySync = false;
-  bool _isOpeningBox = false;
+  int _pendingBoxOps = 0;
+  bool get _hasPendingBoxOps => _pendingBoxOps > 0;
   bool _isClaimingPlaytime = false;
   bool _isResettingProgress = false;
   int _resetGeneration = 0;
@@ -2120,8 +2126,8 @@ class AppState extends ChangeNotifier {
           changed = true;
         }
 
-        // 2. 서버에서 시간 보상/미션/드롭 상자 지급 시 (개봉/플레이타임 수령 트랜잭션 중 레이스 컨디션 방지)
-        if (!_isOpeningBox && !_isClaimingPlaytime) {
+        // 2. 서버에서 시간 보상/미션/드롭 상자 지급 시 (개봉/수령/추가 서버 동기화 중 레이스 컨디션 방지)
+        if (!_hasPendingBoxOps && !_isClaimingPlaytime) {
           final serverNormalExpiries = data['normalBoxExpiries'];
           if (serverNormalExpiries is List) {
             final prevCount = normalBoxes;
@@ -2499,7 +2505,12 @@ class AppState extends ChangeNotifier {
     if (!mission.canClaim) return 0;
 
     // 1. UI 딜레이 완전 제거: 로컬 즉각 지급 및 화면 갱신 (0ms 반응)
+    _pendingBoxOps++;
     _grantMissionReward(mission);
+    final invPayload = _inventorySyncPayload();
+    final missionPayload = _missionSyncPayload();
+    final targetMinBoxes = normalBoxes;
+    final targetMinGolden = goldenBoxes;
     notifyListeners();
 
     final periodStr = mission.period == MissionPeriod.daily ? 'daily' : 'weekly';
@@ -2514,9 +2525,9 @@ class AppState extends ChangeNotifier {
             await boxRewardService.syncDemoActionOnServer(
               'ensure_min_inventory',
               {
-                'minBoxes': normalBoxes,
-                'minGoldenBoxes': goldenBoxes,
-                ..._inventorySyncPayload(),
+                'minBoxes': targetMinBoxes,
+                'minGoldenBoxes': targetMinGolden,
+                ...invPayload,
               },
             );
           }
@@ -2531,8 +2542,8 @@ class AppState extends ChangeNotifier {
             {
               'count': mission.rewardBoxes,
               'description': '[미션 보상] ${mission.title} (+${mission.rewardBoxes}상자)',
-              ..._missionSyncPayload(),
-              ..._inventorySyncPayload(),
+              ...missionPayload,
+              ...invPayload,
             },
           );
         }
@@ -2543,6 +2554,8 @@ class AppState extends ChangeNotifier {
       }
     } catch (e) {
       debugPrint('[AppState] claimMissionAsync server call error: $e');
+    } finally {
+      _pendingBoxOps = max(0, _pendingBoxOps - 1);
     }
 
     return mission.rewardBoxes;
@@ -2580,11 +2593,16 @@ class AppState extends ChangeNotifier {
     }
 
     // 1. UI 딜레이 완전 제거: 모든 미션 즉각 수령 처리 및 화면 갱신
+    _pendingBoxOps++;
     int total = 0;
     for (final m in claimable) {
       _grantMissionReward(m);
       total += m.rewardBoxes;
     }
+    final invPayload = _inventorySyncPayload();
+    final missionPayload = _missionSyncPayload();
+    final targetMinBoxes = normalBoxes;
+    final targetMinGolden = goldenBoxes;
     notifyListeners();
 
     final periodStr = period == null
@@ -2598,9 +2616,9 @@ class AppState extends ChangeNotifier {
             await boxRewardService.syncDemoActionOnServer(
               'ensure_min_inventory',
               {
-                'minBoxes': normalBoxes,
-                'minGoldenBoxes': goldenBoxes,
-                ..._inventorySyncPayload(),
+                'minBoxes': targetMinBoxes,
+                'minGoldenBoxes': targetMinGolden,
+                ...invPayload,
               },
             );
           }
@@ -2615,8 +2633,8 @@ class AppState extends ChangeNotifier {
             {
               'count': total,
               'description': '[미션 일괄 수령] ${claimable.length}개 미션 완료 (+$total상자)',
-              ..._missionSyncPayload(),
-              ..._inventorySyncPayload(),
+              ...missionPayload,
+              ...invPayload,
             },
           );
         }
@@ -2627,6 +2645,8 @@ class AppState extends ChangeNotifier {
       }
     } catch (e) {
       debugPrint('[AppState] claimAllMissionsAsync server call error: $e');
+    } finally {
+      _pendingBoxOps = max(0, _pendingBoxOps - 1);
     }
 
     return total;
@@ -2683,10 +2703,11 @@ class AppState extends ChangeNotifier {
   /// 낙관적 0ms 즉각 개봉 (딜레이 완전 제거) + 백그라운드 서버 원장 및 Firestore 잔액 동기화
   Future<BoxOpenResult> openNormalBoxAsync({DateTime? expiry}) async {
     assert(_normalBoxExpiries.isNotEmpty);
-    _isOpeningBox = true;
+    _pendingBoxOps++;
 
     // 1. 0ms 완전 즉각 로컬 개봉 및 포인트/황금상자 산출 (체감 지연 0)
     final localRes = openNormalBox(expiry: expiry);
+    final invPayload = _inventorySyncPayload();
     unawaited(AnalyticsService.logBoxOpened(
       points: localRes.points,
       popupAd: localRes.popupAd,
@@ -2700,15 +2721,16 @@ class AppState extends ChangeNotifier {
           await boxRewardService.syncDemoActionOnServer('sync_box_opened', {
             'points': localRes.points,
             'goldenDropped': localRes.goldenDropped,
-            ..._inventorySyncPayload(),
+            ...invPayload,
           });
         }
       } catch (e) {
         debugPrint('[AppState] background box open sync error: $e');
+      } finally {
+        _pendingBoxOps = max(0, _pendingBoxOps - 1);
       }
     }));
 
-    _isOpeningBox = false;
     return localRes;
   }
 
@@ -2728,10 +2750,11 @@ class AppState extends ChangeNotifier {
   /// 낙관적 0ms 즉각 개봉 (딜레이 완전 제거) + 백그라운드 서버 원장 동기화
   Future<int> openGoldenBoxAsync({DateTime? expiry}) async {
     assert(_goldenBoxExpiries.isNotEmpty);
-    _isOpeningBox = true;
+    _pendingBoxOps++;
 
     // 1. 0ms 완전 즉각 로컬 개봉 및 포인트 산출
     final pts = openGoldenBox(expiry: expiry);
+    final invPayload = _inventorySyncPayload();
     unawaited(AnalyticsService.logGoldenBoxOpened(points: pts));
 
     // 2. 백그라운드 서버 Firestore 트랜잭션 동기화 (원장 불변 기록 및 잔액 차감)
@@ -2740,15 +2763,16 @@ class AppState extends ChangeNotifier {
         if (!boxRewardService.isMock) {
           await boxRewardService.syncDemoActionOnServer('sync_golden_box_opened', {
             'points': pts,
-            ..._inventorySyncPayload(),
+            ...invPayload,
           });
         }
       } catch (e) {
         debugPrint('[AppState] background golden box open sync error: $e');
+      } finally {
+        _pendingBoxOps = max(0, _pendingBoxOps - 1);
       }
     }));
 
-    _isOpeningBox = false;
     return pts;
   }
 
@@ -3061,7 +3085,12 @@ class AppState extends ChangeNotifier {
     if (!canClaimPlayStep(step)) return null;
 
     _isClaimingPlaytime = true;
+    _pendingBoxOps++;
     final localRes = claimPlaytimeStep(step);
+    final invPayload = _inventorySyncPayload();
+    final playMinSnap = todayPlayMinutes;
+    final playKeySnap = todayPlayCycleKey;
+    final claimedStepsSnap = claimedPlaySteps.toList()..sort();
     unawaited(AnalyticsService.logBoxOpened(
       points: localRes.points,
       popupAd: localRes.popupAd,
@@ -3075,16 +3104,17 @@ class AppState extends ChangeNotifier {
             'step': step,
             'points': localRes.points,
             'goldenDropped': localRes.goldenDropped,
-            'todayPlayMinutes': todayPlayMinutes,
-            'todayPlayCycleKey': todayPlayCycleKey,
-            'claimedPlaySteps': claimedPlaySteps.toList()..sort(),
-            ..._inventorySyncPayload(),
+            'todayPlayMinutes': playMinSnap,
+            'todayPlayCycleKey': playKeySnap,
+            'claimedPlaySteps': claimedStepsSnap,
+            ...invPayload,
           });
         }
       } catch (e) {
         debugPrint('[AppState] background playtime claim sync error: $e');
       } finally {
         _isClaimingPlaytime = false;
+        _pendingBoxOps = max(0, _pendingBoxOps - 1);
       }
     }));
 
@@ -3100,7 +3130,7 @@ class AppState extends ChangeNotifier {
     final count = min(normalBoxes, max(1, maxCount));
     if (count <= 0) return null;
 
-    _isOpeningBox = true;
+    _pendingBoxOps++;
     final perItem = <int>[];
     var totalPts = 0;
     var goldenCount = 0;
@@ -3121,6 +3151,7 @@ class AppState extends ChangeNotifier {
     }
 
     _log('보급상자 $count개 일괄 개봉 (광고)', totalPts, RewardSource.box);
+    final invPayload = _inventorySyncPayload();
     _persistSession();
     notifyListeners();
 
@@ -3133,14 +3164,14 @@ class AppState extends ChangeNotifier {
               'count': count,
               'points': totalPts,
               'goldenDroppedCount': goldenCount,
-              ..._inventorySyncPayload(),
+              ...invPayload,
             },
           );
         }
       } catch (e) {
         debugPrint('[AppState] background batch box open sync error: $e');
       } finally {
-        _isOpeningBox = false;
+        _pendingBoxOps = max(0, _pendingBoxOps - 1);
       }
     }));
 
@@ -3174,6 +3205,7 @@ class AppState extends ChangeNotifier {
     if (targets.isEmpty) return null;
 
     _isClaimingPlaytime = true;
+    _pendingBoxOps++;
     final perItem = <int>[];
     var totalPts = 0;
     var goldenCount = 0;
@@ -3194,6 +3226,10 @@ class AppState extends ChangeNotifier {
     }
 
     _log('플레이시간 보상 ${targets.length}개 일괄 수령 (광고)', totalPts, RewardSource.box);
+    final invPayload = _inventorySyncPayload();
+    final playMinSnap = todayPlayMinutes;
+    final playKeySnap = todayPlayCycleKey;
+    final claimedStepsSnap = claimedPlaySteps.toList()..sort();
     _persistSession();
     notifyListeners();
 
@@ -3206,10 +3242,10 @@ class AppState extends ChangeNotifier {
               'steps': targets,
               'points': totalPts,
               'goldenDroppedCount': goldenCount,
-              'todayPlayMinutes': todayPlayMinutes,
-              'todayPlayCycleKey': todayPlayCycleKey,
-              'claimedPlaySteps': claimedPlaySteps.toList()..sort(),
-              ..._inventorySyncPayload(),
+              'todayPlayMinutes': playMinSnap,
+              'todayPlayCycleKey': playKeySnap,
+              'claimedPlaySteps': claimedStepsSnap,
+              ...invPayload,
             },
           );
         }
@@ -3217,6 +3253,7 @@ class AppState extends ChangeNotifier {
         debugPrint('[AppState] background batch playtime claim sync error: $e');
       } finally {
         _isClaimingPlaytime = false;
+        _pendingBoxOps = max(0, _pendingBoxOps - 1);
       }
     }));
 
@@ -3313,6 +3350,12 @@ class AppState extends ChangeNotifier {
     );
     lastQuizResult = result;
 
+    _pendingBoxOps++;
+    final invPayload = _inventorySyncPayload();
+    final quizCycleSnap = dailyQuizCycleKey;
+    final quizPlayedSnap = dailyQuizPlayed;
+    final quizUnlockedSnap = dailyQuizAdUnlocked;
+
     _persistSession();
     notifyListeners();
 
@@ -3324,14 +3367,16 @@ class AppState extends ChangeNotifier {
             'isCorrect': isCorrect,
             'points': pts,
             'goldenDropped': golden,
-            'dailyQuizCycleKey': dailyQuizCycleKey,
-            'dailyQuizPlayed': dailyQuizPlayed,
-            'dailyQuizAdUnlocked': dailyQuizAdUnlocked,
-            ..._inventorySyncPayload(),
+            'dailyQuizCycleKey': quizCycleSnap,
+            'dailyQuizPlayed': quizPlayedSnap,
+            'dailyQuizAdUnlocked': quizUnlockedSnap,
+            ...invPayload,
           });
         }
       } catch (e) {
         debugPrint('[AppState] background quiz reward sync error: $e');
+      } finally {
+        _pendingBoxOps = max(0, _pendingBoxOps - 1);
       }
     }));
 
@@ -3570,26 +3615,38 @@ class AppState extends ChangeNotifier {
     final granted = _grantBoxes(n);
     notifyListeners();
     if (granted > 0) {
-      unawaited(_runSerializedServerCall(
-        () => boxRewardService.syncDemoActionOnServer('add_boxes', {
-          'count': granted,
-          ..._inventorySyncPayload(),
-        }),
-      ));
+      _pendingBoxOps++;
+      final invPayload = _inventorySyncPayload();
+      unawaited(_runSerializedServerCall(() async {
+        try {
+          await boxRewardService.syncDemoActionOnServer('add_boxes', {
+            'count': granted,
+            ...invPayload,
+          });
+        } finally {
+          _pendingBoxOps = max(0, _pendingBoxOps - 1);
+        }
+      }));
     }
   }
 
   /// 데모: 황금상자 추가 (로컬 + 서버 Firestore 동기화)
   void debugAddGoldenBoxes(int n) {
     if (n <= 0) return;
+    _pendingBoxOps++;
     _addBoxes(_goldenBoxExpiries, n);
+    final invPayload = _inventorySyncPayload();
     notifyListeners();
-    unawaited(_runSerializedServerCall(
-      () => boxRewardService.syncDemoActionOnServer('add_golden_boxes', {
-        'count': n,
-        ..._inventorySyncPayload(),
-      }),
-    ));
+    unawaited(_runSerializedServerCall(() async {
+      try {
+        await boxRewardService.syncDemoActionOnServer('add_golden_boxes', {
+          'count': n,
+          ...invPayload,
+        });
+      } finally {
+        _pendingBoxOps = max(0, _pendingBoxOps - 1);
+      }
+    }));
   }
 
   void debugAddPoints(int n) {
@@ -3819,7 +3876,7 @@ class AppState extends ChangeNotifier {
     _ledgerSub?.cancel();
     _ledgerSub = null;
     _didInitialInventorySync = false;
-    _isOpeningBox = false;
+    _pendingBoxOps = 0;
     _isClaimingPlaytime = false;
     authRepository.signOut(); // Firebase Auth 세션 종료
     phoneVerified = false;
@@ -3864,7 +3921,7 @@ class AppState extends ChangeNotifier {
     _ledgerSub?.cancel();
     _ledgerSub = null;
     _didInitialInventorySync = false;
-    _isOpeningBox = false;
+    _pendingBoxOps = 0;
     _isClaimingPlaytime = false;
 
     // 1. Firebase Auth 및 Firestore 데이터 영구 삭제 (서버 Admin SDK + 클라이언트 이중 삭제)

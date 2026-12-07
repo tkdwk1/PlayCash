@@ -663,3 +663,9 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
 3. **서버 원장 동기화 (`functions/index.js`)**:
    - `syncDemoState`에 `sync_batch_box_opened`, `sync_batch_playtime_reward` 트랜잭션 및 일일 이코노미 지표(`rewardedAdsCompleted: 1`) 기록 추가 후 배포 완료.
 4. **단위 테스트 추가 (`test/ad_cooldown_batch_test.dart`)**: 45초 전면 광고 중복 방지·3회 초과 쿨다운·보급상자/플레이시간 5개 일괄 수령 검증.
+
+- **상자 저장·동기화 버그 4건 자가진단 및 수정 (`app_state.dart`, `functions/index.js`)**:
+  - `_isOpeningBox` 즉시 해제 레이스 컨디션 해결: `_pendingBoxOps` 레퍼런스 카운터로 교체해 상자 개봉·일괄 개봉·미션 수령·플레이시간/퀴즈 열쇠 드롭·데모 추가의 서버 반영이 완료(`finally`)될 때까지 `_listenToUserDoc()` 덮어쓰기 완벽 차단.
+  - 서버 직렬 큐 등록 직전에 `_inventorySyncPayload()` 스냅샷을 즉시 캡처해 연속 개봉 시 `currentBoxes`와 `normalBoxExpiries` 불일치 원천 차단.
+  - `_restoreExpiriesList` 이중 차감 버그 수정(`serverCount - rawTotal` 기준 보충으로 유효 상자 소실 방지).
+  - 서버 `syncDemoState`(`sync_box_opened`, `sync_golden_box_opened`, `sync_batch_box_opened`)에서 `currentBoxes`/`currentGoldenBoxes`를 만료 배열 길이와 일치시켜 자가 치유.

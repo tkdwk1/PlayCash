@@ -2531,10 +2531,16 @@ exports.syncDemoState = onCall(
           Math.min(batchCount, Math.floor(Number(request.data?.goldenDroppedCount) || 0))
         );
         const curBoxes = Math.max(0, Number(uData.currentBoxes || 0));
-        const newBoxes = Math.max(0, curBoxes - batchCount);
-        const newPoints = (uData.currentPoints || 0) + pts;
-        const newGolden = (uData.currentGoldenBoxes || 0) + goldenCnt;
         const invMeta = buildInventoryMetaUpdates();
+        const decrementedBoxes = Math.max(0, curBoxes - batchCount);
+        const newBoxes = Array.isArray(invMeta.normalBoxExpiries)
+          ? invMeta.normalBoxExpiries.length
+          : decrementedBoxes;
+        const newPoints = (uData.currentPoints || 0) + pts;
+        const incrementedGolden = (uData.currentGoldenBoxes || 0) + goldenCnt;
+        const newGolden = Array.isArray(invMeta.goldenBoxExpiries)
+          ? invMeta.goldenBoxExpiries.length
+          : incrementedGolden;
         if (goldenCnt > 0 && !invMeta.goldenBoxExpiries) {
           invMeta.goldenBoxExpiries = appendBoxExpiries(
             uData.goldenBoxExpiries,
@@ -2891,15 +2897,23 @@ exports.syncDemoState = onCall(
       if (action === "sync_box_opened") {
         const pts = Math.max(1, Math.min(10, Number(points) || 1));
         const hasGolden = Boolean(goldenDropped);
-        const newBoxes = Math.max(0, (uData.currentBoxes || 0) - 1);
+        const invMeta = buildInventoryMetaUpdates();
+        const decrementedBoxes = Math.max(0, (uData.currentBoxes || 0) - 1);
+        const newBoxes = Array.isArray(invMeta.normalBoxExpiries)
+          ? invMeta.normalBoxExpiries.length
+          : decrementedBoxes;
         const newPoints = (uData.currentPoints || 0) + pts;
-        const newGolden = (uData.currentGoldenBoxes || 0) + (hasGolden ? 1 : 0);
+        const incrementedGolden =
+          (uData.currentGoldenBoxes || 0) + (hasGolden ? 1 : 0);
+        const newGolden = Array.isArray(invMeta.goldenBoxExpiries)
+          ? invMeta.goldenBoxExpiries.length
+          : incrementedGolden;
 
         t.update(userRef, {
           currentBoxes: newBoxes,
           currentPoints: newPoints,
           currentGoldenBoxes: newGolden,
-          ...buildInventoryMetaUpdates(),
+          ...invMeta,
           openedCount: admin.firestore.FieldValue.increment(1),
           lastBoxOpenedAt: admin.firestore.FieldValue.serverTimestamp(),
           updatedAt: admin.firestore.FieldValue.serverTimestamp(),
@@ -2930,13 +2944,17 @@ exports.syncDemoState = onCall(
 
       if (action === "sync_golden_box_opened") {
         const pts = Math.max(1, Math.min(100, Number(points) || 10));
-        const newGolden = Math.max(0, (uData.currentGoldenBoxes || 0) - 1);
+        const invMeta = buildInventoryMetaUpdates();
+        const decrementedGolden = Math.max(0, (uData.currentGoldenBoxes || 0) - 1);
+        const newGolden = Array.isArray(invMeta.goldenBoxExpiries)
+          ? invMeta.goldenBoxExpiries.length
+          : decrementedGolden;
         const newPoints = (uData.currentPoints || 0) + pts;
 
         t.update(userRef, {
           currentGoldenBoxes: newGolden,
           currentPoints: newPoints,
-          ...buildInventoryMetaUpdates(),
+          ...invMeta,
           lastBoxOpenedAt: admin.firestore.FieldValue.serverTimestamp(),
           updatedAt: admin.firestore.FieldValue.serverTimestamp(),
         });
