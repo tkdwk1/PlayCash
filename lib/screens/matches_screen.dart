@@ -345,16 +345,17 @@ class _OfficialTierBanner extends StatelessWidget {
       child: Row(
         children: [
           Container(
-            width: 36,
-            height: 36,
+            width: 48,
+            height: 48,
+            padding: const EdgeInsets.all(2),
             decoration: BoxDecoration(
-              color: accent.withValues(alpha: 0.2),
+              color: accent.withValues(alpha: isUnranked ? 0.12 : 0.18),
               shape: BoxShape.circle,
             ),
-            child: Icon(
-              isUnranked ? Icons.shield_outlined : Icons.military_tech,
-              color: accent,
-              size: 20,
+            child: PubgTierIcon(
+              tier: tier,
+              size: 44,
+              fallbackColor: accent,
             ),
           ),
           const SizedBox(width: 10),

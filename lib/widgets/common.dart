@@ -243,3 +243,84 @@ Future<void> showRequiredFieldsDialog(BuildContext context, List<String> fields)
     ),
   );
 }
+
+/// PUBG 공식 API 에셋(`pubg/api-assets/Assets/Icons/Insignias`) 기반 경쟁전 티어 엠블럼 위젯
+class PubgTierIcon extends StatelessWidget {
+  const PubgTierIcon({
+    super.key,
+    required this.tier,
+    this.size = 44,
+    this.fallbackColor,
+  });
+
+  final String tier;
+  final double size;
+  final Color? fallbackColor;
+
+  /// 한국어·영문 티어 문자열을 공식 PUBG 티어 PNG 에셋 경로로 매핑
+  static String assetPathForTier(String raw) {
+    final t = raw.trim().toLowerCase();
+    if (t.isEmpty ||
+        t.contains('언랭') ||
+        t.contains('unrank') ||
+        t.contains('배치') ||
+        t.contains('조회')) {
+      return 'assets/images/tiers/Unranked.png';
+    }
+    if (t.contains('마스터') ||
+        t.contains('master') ||
+        t.contains('서바이버') ||
+        t.contains('survivor') ||
+        t.contains('그랜드')) {
+      return 'assets/images/tiers/Master.png';
+    }
+
+    final sub = _extractSubTier(t);
+    if (t.contains('다이아') || t.contains('diamond') || t.contains('크리스탈') || t.contains('crystal')) {
+      return 'assets/images/tiers/Diamond-$sub.png';
+    }
+    if (t.contains('플래티넘') || t.contains('플래') || t.contains('platinum')) {
+      return 'assets/images/tiers/Platinum-$sub.png';
+    }
+    if (t.contains('골드') || t.contains('gold')) {
+      return 'assets/images/tiers/Gold-$sub.png';
+    }
+    if (t.contains('실버') || t.contains('silver')) {
+      return 'assets/images/tiers/Silver-$sub.png';
+    }
+    if (t.contains('브론즈') || t.contains('bronze')) {
+      return 'assets/images/tiers/Bronze-$sub.png';
+    }
+    return 'assets/images/tiers/Unranked.png';
+  }
+
+  static int _extractSubTier(String lowerTier) {
+    final digitMatch = RegExp(r'[1-5]').firstMatch(lowerTier);
+    if (digitMatch != null) {
+      return int.parse(digitMatch.group(0)!);
+    }
+    if (lowerTier.endsWith('iv') || lowerTier.contains(' iv')) return 4;
+    if (lowerTier.endsWith('iii') || lowerTier.contains(' iii')) return 3;
+    if (lowerTier.endsWith('ii') || lowerTier.contains(' ii')) return 2;
+    if (lowerTier.endsWith('v') || lowerTier.contains(' v')) return 5;
+    if (lowerTier.endsWith('i') || lowerTier.contains(' i')) return 1;
+    return 1;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final path = assetPathForTier(tier);
+    return Image.asset(
+      path,
+      width: size,
+      height: size,
+      fit: BoxFit.contain,
+      filterQuality: FilterQuality.high,
+      errorBuilder: (_, __, ___) => Icon(
+        Icons.military_tech,
+        size: size * 0.6,
+        color: fallbackColor ?? AppColors.gold,
+      ),
+    );
+  }
+}

@@ -673,3 +673,5 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
 - **iOS 회원가입 SMS 인증번호 발송 시 즉시 크래시 수정 (`ios/Runner/Info.plist`)**: Firebase Phone Auth iOS SDK의 reCAPTCHA 콜백에 필수인 `CFBundleURLTypes` 커스텀 URL 스킴(`app-1-330479829417-ios-4b99b60872bdb76f0ac4b8`, `GoogleService-Info.plist`의 `GOOGLE_APP_ID` 기반)을 `Info.plist`에 등록해 미등록으로 인한 네이티브 `NSInvalidArgumentException` 강제 종료 해결.
 
 - **상자 소멸 후 앱 재실행 시 부활 버그 수정 (`app_state.dart`, `functions/index.js`)**: `_purgeExpiredBoxes()`에서 소멸된 상자를 로컬만 지우고 서버 Firestore에는 반영하지 않아 앱 재실행 시 서버 값으로 부활하던 문제를 해결. `syncDemoState`에 `sync_inventory_purge` 액션을 추가하고, 상자 소멸 및 복원 시 만료 감지 즉시 서버 `currentBoxes`/`currentGoldenBoxes`/`normalBoxExpiries`/`goldenBoxExpiries`를 영구 정리하도록 수정.
+
+- **매치 화면 PUBG 공식 경쟁전 티어 엠블럼 아이콘 적용 (`assets/images/tiers/`, `pubspec.yaml`, `common.dart`, `matches_screen.dart`)**: KRAFTON 공식 `pubg/api-assets` (`Assets/Icons/Insignias`)에서 브론즈 1~5 · 실버 1~5 · 골드 1~5 · 플래티넘 1~5 · 다이아 1~5 · 마스터 · 언랭크 총 27종 공식 티어 PNG를 받아 192px Retina 해상도로 최적화해 번들하고, `PubgTierIcon` 위젯을 통해 매치 화면 내 계정 공식 티어 배너에 적용.
