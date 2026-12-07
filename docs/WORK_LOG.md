@@ -677,3 +677,5 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
 - **매치 화면 PUBG 공식 경쟁전 티어 엠블럼 아이콘 적용 (`assets/images/tiers/`, `pubspec.yaml`, `common.dart`, `matches_screen.dart`)**: KRAFTON 공식 `pubg/api-assets` (`Assets/Icons/Insignias`)에서 브론즈 1~5 · 실버 1~5 · 골드 1~5 · 플래티넘 1~5 · 다이아 1~5 · 마스터 · 언랭크 총 27종 공식 티어 PNG를 받아 192px Retina 해상도로 최적화해 번들하고, `PubgTierIcon` 위젯을 통해 매치 화면 내 계정 공식 티어 배너에 적용.
 
 - **매치 화면 티어 엠블럼 배경 원 제거 및 크기 확대 (`matches_screen.dart`)**: 공식 PUBG 티어 아이콘 외곽의 원형 배경 컨테이너를 제거하고 엠블럼 크기를 `44px → 58px`로 키워 위화감 없이 선명하게 표시.
+
+- **특별 룰렛 전환 시 `1000P` 미표시 버그 수정 (`reward_dialogs.dart`)**: `RouletteWheelPainter.shouldRepaint`가 무조건 `false`를 반환해 일일 룰렛→특별 룰렛 탭 전환 시 휠 숫자(`10P~1000P`)가 다시 그려지지 않던 버그를 수정하고, `1000P` 등 긴 텍스트 폰트 크기 조정 및 그림자 대비 보강.

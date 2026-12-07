@@ -1801,13 +1801,21 @@ class RouletteWheelPainter extends CustomPainter {
         true,
         paint,
       );
+      final label = '${values[i]}P';
       final tp = TextPainter(
         text: TextSpan(
-          text: '${values[i]}P',
-          style: const TextStyle(
+          text: label,
+          style: TextStyle(
             color: Colors.white,
             fontWeight: FontWeight.w900,
-            fontSize: 14,
+            fontSize: label.length >= 5 ? 12.5 : 14,
+            shadows: const [
+              Shadow(
+                color: Color(0x66000000),
+                blurRadius: 3,
+                offset: Offset(0, 1),
+              ),
+            ],
           ),
         ),
         textDirection: TextDirection.ltr,
@@ -1834,7 +1842,17 @@ class RouletteWheelPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant RouletteWheelPainter oldDelegate) {
+    if (oldDelegate.values.length != values.length) return true;
+    for (var i = 0; i < values.length; i++) {
+      if (oldDelegate.values[i] != values[i]) return true;
+    }
+    if (oldDelegate.colors.length != colors.length) return true;
+    for (var i = 0; i < colors.length; i++) {
+      if (oldDelegate.colors[i] != colors[i]) return true;
+    }
+    return false;
+  }
 }
 
 // ════════════════════════════════════════
