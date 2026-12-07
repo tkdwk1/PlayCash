@@ -679,3 +679,5 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
 - **매치 화면 티어 엠블럼 배경 원 제거 및 크기 확대 (`matches_screen.dart`)**: 공식 PUBG 티어 아이콘 외곽의 원형 배경 컨테이너를 제거하고 엠블럼 크기를 `44px → 58px`로 키워 위화감 없이 선명하게 표시.
 
 - **특별 룰렛 전환 시 `1000P` 미표시 버그 수정 (`reward_dialogs.dart`)**: `RouletteWheelPainter.shouldRepaint`가 무조건 `false`를 반환해 일일 룰렛→특별 룰렛 탭 전환 시 휠 숫자(`10P~1000P`)가 다시 그려지지 않던 버그를 수정하고, `1000P` 등 긴 텍스트 폰트 크기 조정 및 그림자 대비 보강.
+
+- **서버 시계 기준 45초 전면 광고 쿨다운 강제 검증 구현 (`functions/index.js`, `app_state.dart`)**: `openBox`, `syncDemoState`(`sync_box_opened`, `sync_playtime_reward`) 트랜잭션에 `enforceServerFreeClaimCooldown`(서버 시계 `Date.now()` 기준 42초 쿨다운 + 주기당 무료 3회 제한, 초과 시 `resource-exhausted` 차단)을 적용해 기기 시계 조작 및 API 연타 어뷰징을 원천 방어. `openBox`, `syncDemoState` 클라우드 재배포 완료.

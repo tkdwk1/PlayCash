@@ -2750,6 +2750,7 @@ class AppState extends ChangeNotifier {
           await boxRewardService.syncDemoActionOnServer('sync_box_opened', {
             'points': localRes.points,
             'goldenDropped': localRes.goldenDropped,
+            'popupAdShown': localRes.popupAd,
             ...invPayload,
           });
         }
@@ -3133,6 +3134,7 @@ class AppState extends ChangeNotifier {
             'step': step,
             'points': localRes.points,
             'goldenDropped': localRes.goldenDropped,
+            'popupAdShown': localRes.popupAd,
             'todayPlayMinutes': playMinSnap,
             'todayPlayCycleKey': playKeySnap,
             'claimedPlaySteps': claimedStepsSnap,

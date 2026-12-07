@@ -1595,6 +1595,52 @@ exports.syncPlayerMatches = onCall(
 // P1-09: 상자 개봉 & 포인트 원장(Ledger) 서버 Callable Functions
 // ══════════════════════════════════════════════════════════════════
 
+const SERVER_POPUP_AD_COOLDOWN_MS = 42 * 1000; // 클라이언트 45초 대비 네트워크 RTT 3초 여유
+const SERVER_FREE_CLAIMS_PER_CYCLE = 3;
+
+/**
+ * AdMob 전면 광고 45초 쿨다운 서버 시계 기준 강제 검증
+ * - 기기 시계 조작 / API 직접 연타 어뷰징을 서버 트랜잭션 단계에서 원천 차단
+ */
+function enforceServerFreeClaimCooldown(userData, requestedPopupAd, nowMs = Date.now()) {
+  const prevPopupMs = Number(userData.lastPopupAdAtMs || 0);
+  const prevClaims = Number(userData.claimsSinceLastPopupAd || 0);
+  const inCooldown =
+    prevPopupMs > 0 && nowMs - prevPopupMs < SERVER_POPUP_AD_COOLDOWN_MS;
+
+  if (inCooldown && prevClaims >= SERVER_FREE_CLAIMS_PER_CYCLE) {
+    const remainSec = Math.max(
+      1,
+      Math.ceil((SERVER_POPUP_AD_COOLDOWN_MS - (nowMs - prevPopupMs)) / 1000)
+    );
+    throw new HttpsError(
+      "resource-exhausted",
+      `연속 수령 보호 중입니다. 약 ${remainSec}초 후 다시 시도하거나 일괄 수령을 이용해 주세요.`
+    );
+  }
+
+  const nextClaims = prevClaims + 1;
+  const popupAd =
+    !inCooldown &&
+    (Boolean(requestedPopupAd) || nextClaims >= SERVER_FREE_CLAIMS_PER_CYCLE);
+  if (popupAd) {
+    return {
+      popupAd: true,
+      cooldownUpdates: {
+        lastPopupAdAtMs: nowMs,
+        claimsSinceLastPopupAd: 0,
+      },
+    };
+  }
+  return {
+    popupAd: false,
+    cooldownUpdates: {
+      lastPopupAdAtMs: prevPopupMs,
+      claimsSinceLastPopupAd: nextClaims,
+    },
+  };
+}
+
 /**
  * 일반 상자 1개 개봉 (서버 난수 추첨 및 원장 기록)
  */
@@ -1644,13 +1690,17 @@ exports.openBox = onCall(
       // 2. 황금상자 추가 드롭: 10% 확률
       const goldenDropped = Math.random() < 0.10;
 
-      // 3. 팝업(전면) 광고 노출: 35% 확률
-      const popupAd = Math.random() < 0.35;
+      const nowMs = Date.now();
+      // 3. 팝업(전면) 광고 노출 및 서버 시계 기준 45초 쿨다운 강제 검증
+      const { popupAd, cooldownUpdates } = enforceServerFreeClaimCooldown(
+        data,
+        Math.random() < 0.35,
+        nowMs
+      );
 
       // 4. 선택형 보너스 광고 제안: 팝업 광고가 없는 회차에 한해 20/65 확률
       const adOffered = !popupAd && Math.random() < (0.20 / 0.65);
 
-      const nowMs = Date.now();
       const newBoxes = currentBoxes - 1;
       const newPoints = (data.currentPoints || 0) + points;
       const newGoldenBoxes = (data.currentGoldenBoxes || 0) + (goldenDropped ? 1 : 0);
@@ -1666,6 +1716,7 @@ exports.openBox = onCall(
         currentBoxes: newBoxes,
         currentPoints: newPoints,
         currentGoldenBoxes: newGoldenBoxes,
+        ...cooldownUpdates,
         openedCount: admin.firestore.FieldValue.increment(1),
         lastBoxOpenedAt: admin.firestore.FieldValue.serverTimestamp(),
       };
@@ -2468,6 +2519,11 @@ exports.syncDemoState = onCall(
           };
         }
 
+        const { cooldownUpdates } = enforceServerFreeClaimCooldown(
+          uData,
+          Boolean(request.data?.popupAdShown),
+          Date.now()
+        );
         const pts = Math.max(1, Math.min(10, Number(points) || 1));
         const hasGolden = Boolean(goldenDropped);
         const newPoints = (uData.currentPoints || 0) + pts;
@@ -2492,6 +2548,7 @@ exports.syncDemoState = onCall(
           todayPlayMinutes: resolvedPlayMin,
           claimedPlaySteps: nextClaimed,
           ...invMeta,
+          ...cooldownUpdates,
           openedCount: admin.firestore.FieldValue.increment(1),
           lastBoxOpenedAt: admin.firestore.FieldValue.serverTimestamp(),
           updatedAt: admin.firestore.FieldValue.serverTimestamp(),
@@ -2895,6 +2952,11 @@ exports.syncDemoState = onCall(
       }
 
       if (action === "sync_box_opened") {
+        const { cooldownUpdates } = enforceServerFreeClaimCooldown(
+          uData,
+          Boolean(request.data?.popupAdShown),
+          Date.now()
+        );
         const pts = Math.max(1, Math.min(10, Number(points) || 1));
         const hasGolden = Boolean(goldenDropped);
         const invMeta = buildInventoryMetaUpdates();
@@ -2914,6 +2976,7 @@ exports.syncDemoState = onCall(
           currentPoints: newPoints,
           currentGoldenBoxes: newGolden,
           ...invMeta,
+          ...cooldownUpdates,
           openedCount: admin.firestore.FieldValue.increment(1),
           lastBoxOpenedAt: admin.firestore.FieldValue.serverTimestamp(),
           updatedAt: admin.firestore.FieldValue.serverTimestamp(),
