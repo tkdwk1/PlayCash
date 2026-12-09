@@ -100,6 +100,14 @@ void main() {
       expect(find.textContaining('상품권 교환 검수'), findsOneWidget);
       expect(find.text('정상 건 일괄 승인'), findsOneWidget);
       expect(find.textContaining('의심 계정'), findsWidgets);
+
+      // 교환 항목 탭 시 해당 신청자 즉시 조회 검증
+      await tester.ensureVisible(find.textContaining('문화상품권 5,000원').first);
+      await tester.tap(find.textContaining('문화상품권 5,000원').first);
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(ListView), const Offset(0, -600));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('mock_uid_001'), findsWidgets);
     });
   });
 }

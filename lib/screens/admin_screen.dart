@@ -20,6 +20,8 @@ class AdminScreen extends StatefulWidget {
 
 class _AdminScreenState extends State<AdminScreen> {
   late final AdminService _service;
+  final _listScrollCtrl = ScrollController();
+  final _userLookupKey = GlobalKey();
   final _queryCtrl = TextEditingController();
   final _deltaCtrl = TextEditingController();
   final _pointReasonCtrl = TextEditingController();
@@ -199,6 +201,31 @@ class _AdminScreenState extends State<AdminScreen> {
     }
   }
 
+  Future<void> _inspectApplicant(AdminRedemptionItem item) async {
+    final query = item.uid.isNotEmpty
+        ? item.uid
+        : (item.pubgName ?? item.username ?? '');
+    if (query.isEmpty) return;
+    _queryCtrl.text = query;
+    await _lookup(overrideQuery: query);
+    if (!mounted) return;
+    final ctx = _userLookupKey.currentContext;
+    if (ctx != null && ctx.mounted) {
+      await Scrollable.ensureVisible(
+        ctx,
+        duration: const Duration(milliseconds: 350),
+        curve: Curves.easeOutCubic,
+      );
+    } else if (_listScrollCtrl.hasClients) {
+      await _listScrollCtrl.animateTo(
+        (_listScrollCtrl.position.maxScrollExtent * 0.55)
+            .clamp(0.0, _listScrollCtrl.position.maxScrollExtent),
+        duration: const Duration(milliseconds: 350),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
   Future<void> _batchApproveSafeRedemptions() async {
     final safeIds = _redemptions
         .where((e) => e.isPending && !e.isSuspicious)
@@ -279,6 +306,7 @@ class _AdminScreenState extends State<AdminScreen> {
 
   @override
   void dispose() {
+    _listScrollCtrl.dispose();
     _queryCtrl.dispose();
     _deltaCtrl.dispose();
     _pointReasonCtrl.dispose();
@@ -448,6 +476,7 @@ class _AdminScreenState extends State<AdminScreen> {
         title: const Text('운영자 어드민 (P1-13)'),
       ),
       body: ListView(
+        controller: _listScrollCtrl,
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
         children: [
           // 0. 최근 7일 이코노미·이벤트 지표 대시보드 (P2-07)
@@ -637,57 +666,86 @@ class _AdminScreenState extends State<AdminScreen> {
                     )
                   else
                     for (final item in _redemptions) ...[
-                      Container(
-                        margin: const EdgeInsets.only(bottom: 8),
-                        padding: const EdgeInsets.all(11),
-                        decoration: BoxDecoration(
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Material(
                           color: item.isSuspicious
                               ? AppColors.coral.withValues(alpha: 0.08)
                               : AppColors.surfaceHigh,
                           borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: item.isSuspicious
-                                ? AppColors.coral.withValues(alpha: 0.45)
-                                : AppColors.border,
-                          ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    '${item.title} (${fmtNum(item.pricePoints)}P)',
-                                    style: const TextStyle(
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: _loading
+                                ? null
+                                : () => _inspectApplicant(item),
+                            child: Container(
+                              padding: const EdgeInsets.all(11),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: item.isSuspicious
+                                      ? AppColors.coral.withValues(alpha: 0.45)
+                                      : AppColors.border,
                                 ),
-                                TagChip(
-                                  item.status == 'ISSUED'
-                                      ? '발급 완료'
-                                      : (item.status == 'REJECTED'
-                                          ? '반려·환불'
-                                          : '검수 대기'),
-                                  color: item.status == 'ISSUED'
-                                      ? AppColors.teal
-                                      : (item.status == 'REJECTED'
-                                          ? AppColors.coral
-                                          : AppColors.orange),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              '신청자: ${item.pubgName ?? item.username ?? item.uid}'
-                              '${item.createdAt != null ? " · ${fmtTime(item.createdAt!)}" : ""}',
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                color: AppColors.textSecondary,
                               ),
-                            ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          '${item.title} (${fmtNum(item.pricePoints)}P)',
+                                          style: const TextStyle(
+                                            fontSize: 13.5,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                      ),
+                                      TagChip(
+                                        item.status == 'ISSUED'
+                                            ? '발급 완료'
+                                            : (item.status == 'REJECTED'
+                                                ? '반려·환불'
+                                                : '검수 대기'),
+                                        color: item.status == 'ISSUED'
+                                            ? AppColors.teal
+                                            : (item.status == 'REJECTED'
+                                                ? AppColors.coral
+                                                : AppColors.orange),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          '신청자: ${item.pubgName ?? item.username ?? item.uid}'
+                                          '${item.createdAt != null ? " · ${fmtTime(item.createdAt!)}" : ""}',
+                                          style: TextStyle(
+                                            fontSize: 11.5,
+                                            color: AppColors.textSecondary,
+                                          ),
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        '신청자 조회',
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppColors.blue,
+                                        ),
+                                      ),
+                                      Icon(
+                                        Icons.chevron_right_rounded,
+                                        size: 15,
+                                        color: AppColors.blue,
+                                      ),
+                                    ],
+                                  ),
                             if (item.isSuspicious) ...[
                               const SizedBox(height: 5),
                               Wrap(
@@ -775,7 +833,10 @@ class _AdminScreenState extends State<AdminScreen> {
                           ],
                         ),
                       ),
-                    ],
+                    ),
+                  ),
+                ),
+              ],
                 ],
               ),
             ),
@@ -909,6 +970,7 @@ class _AdminScreenState extends State<AdminScreen> {
 
           // 1. 유저 검색 카드
           Card(
+            key: _userLookupKey,
             child: Padding(
               padding: const EdgeInsets.all(14),
               child: Column(
