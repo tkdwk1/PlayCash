@@ -698,3 +698,5 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
    - 교환 상태 파싱·의심 계정 판별·`AdminScreen` 위젯 테스트 3건 추가 및 `P3-04`, `P3-05` 완료 체크.
 
 - **어드민 상품권 교환 검수 항목 탭 → 신청자 즉시 조회 (`admin_screen.dart`)**: 교환 검수 카드에 `신청자 조회 >` 링크 및 카드 탭 이벤트를 연결해 항목을 누르면 해당 신청자 UID로 즉시 유저 조회(전적·어뷰징·제재·원장 이력)를 실행하고 조회 카드로 부드럽게 스크롤되도록 개선.
+
+- **어드민 유저 조회 시 개인별 추정 광고 수익·순수익 표시 (`functions/index.js`, `admin_service.dart`, `admin_screen.dart`)**: `recordDailyEconomyMetric` 실행 시 `users/{uid}.revenueStats`에 유저별 추정 광고수익·누적 지급액·광고 시청 횟수를 누적 기록하고, `adminLookupUser`에서 기존 이벤트(`analytics_events`) 보완 집계를 포함해 `estimatedAdRevenueKrw`·`totalPointsAwarded`·`netMarginKrw`를 반환. `AdminScreen` 유저 조회 카드에 **`이 유저 추정 수익 현황`**(추정 광고수익·누적 지급액·추정 순수익·광고 유형별 횟수) 표시.

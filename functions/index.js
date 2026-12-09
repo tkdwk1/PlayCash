@@ -3724,6 +3724,52 @@ exports.adminLookupUser = onCall(
       logger.warn(`[adminLookupUser] 원장 조회 경고 (${targetUid}):`, e.message);
     }
 
+    const rs = d.revenueStats && typeof d.revenueStats === "object" ? d.revenueStats : {};
+    let popupAdsShown = Number(rs.popupAdsShown || 0);
+    let rewardedAdsCompleted = Number(rs.rewardedAdsCompleted || 0);
+    let bannerAdsShown = Number(rs.bannerAdsShown || 0);
+    let totalPointsAwarded = Number(rs.totalPointsAwarded || 0);
+    let estimatedAdRevenueKrw = Number(rs.estimatedAdRevenueKrw || 0);
+
+    // 기존 유저(누적 revenueStats 도입 이전 활동분) 보완 집계
+    if (estimatedAdRevenueKrw === 0 && totalPointsAwarded === 0) {
+      try {
+        const evSnap = await db
+          .collection("analytics_events")
+          .where("uid", "==", targetUid)
+          .limit(300)
+          .get();
+        for (const evDoc of evSnap.docs) {
+          const ev = evDoc.data() || {};
+          const name = String(ev.eventName || "");
+          const p = ev.params && typeof ev.params === "object" ? ev.params : {};
+          if (name === "popup_ad_shown") {
+            popupAdsShown++;
+          } else if (name === "rewarded_ad_completed") {
+            rewardedAdsCompleted++;
+            totalPointsAwarded += Number(p.reward_points || 0);
+          } else if (name === "banner_ad_shown") {
+            bannerAdsShown++;
+          } else if (name === "box_opened" || name === "golden_box_opened") {
+            totalPointsAwarded += Number(p.points || 0);
+          }
+        }
+        estimatedAdRevenueKrw =
+          popupAdsShown * EST_POPUP_AD_REVENUE_KRW +
+          rewardedAdsCompleted * EST_REWARDED_AD_REVENUE_KRW +
+          bannerAdsShown * EST_BANNER_AD_REVENUE_KRW;
+      } catch (e) {
+        logger.warn(`[adminLookupUser] 수익 보완 집계 경고 (${targetUid}):`, e.message);
+      }
+      if (totalPointsAwarded < Number(d.currentPoints || 0)) {
+        totalPointsAwarded = Number(d.currentPoints || 0);
+      }
+    }
+
+    const roundedRevKrw = Math.round(estimatedAdRevenueKrw);
+    const roundedPts = Math.round(totalPointsAwarded);
+    const netMarginKrw = roundedRevKrw - roundedPts;
+
     const bannedAtMs = toEpochMs(d.bannedAt);
     return {
       success: true,
@@ -3745,6 +3791,12 @@ exports.adminLookupUser = onCall(
         isFlaggedAbuse: Boolean(d.isFlaggedAbuse),
         abuseScore: Number(d.abuseScore || 0),
         abuseFlags: Array.isArray(d.abuseFlags) ? d.abuseFlags : [],
+        estimatedAdRevenueKrw: roundedRevKrw,
+        totalPointsAwarded: roundedPts,
+        netMarginKrw,
+        popupAdsShown,
+        rewardedAdsCompleted,
+        bannerAdsShown,
       },
       ledger,
     };
@@ -3977,6 +4029,43 @@ async function recordDailyEconomyMetric({
   }
 
   await docRef.set(updates, { merge: true });
+
+  // 유저별 누적 추정 광고수익·지급액 통계도 users/{uid}.revenueStats에 실시간 누적
+  if (
+    uid &&
+    (pointsAwarded > 0 ||
+      popupAdsShown > 0 ||
+      rewardedAdsCompleted > 0 ||
+      bannerAdsShown > 0 ||
+      estRevDelta > 0)
+  ) {
+    const userRevUpdates = {};
+    if (pointsAwarded > 0) {
+      userRevUpdates["revenueStats.totalPointsAwarded"] =
+        admin.firestore.FieldValue.increment(pointsAwarded);
+    }
+    if (popupAdsShown > 0) {
+      userRevUpdates["revenueStats.popupAdsShown"] =
+        admin.firestore.FieldValue.increment(popupAdsShown);
+    }
+    if (rewardedAdsCompleted > 0) {
+      userRevUpdates["revenueStats.rewardedAdsCompleted"] =
+        admin.firestore.FieldValue.increment(rewardedAdsCompleted);
+    }
+    if (bannerAdsShown > 0) {
+      userRevUpdates["revenueStats.bannerAdsShown"] =
+        admin.firestore.FieldValue.increment(bannerAdsShown);
+    }
+    if (estRevDelta > 0) {
+      userRevUpdates["revenueStats.estimatedAdRevenueKrw"] =
+        admin.firestore.FieldValue.increment(estRevDelta);
+    }
+    await db
+      .collection("users")
+      .doc(uid)
+      .update(userRevUpdates)
+      .catch(() => {});
+  }
 }
 
 /**

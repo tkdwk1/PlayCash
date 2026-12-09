@@ -1157,6 +1157,104 @@ class _AdminScreenState extends State<AdminScreen> {
                       ],
                     ),
                   ),
+                  const SizedBox(height: 10),
+                  // 유저별 추정 광고 수익 · 누적 지급액 · 순수익 요약
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                    decoration: BoxDecoration(
+                      color: (u.netMarginKrw >= 0
+                              ? AppColors.teal
+                              : AppColors.coral)
+                          .withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: (u.netMarginKrw >= 0
+                                ? AppColors.teal
+                                : AppColors.coral)
+                            .withValues(alpha: 0.35),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.savings_outlined,
+                              size: 15,
+                              color: u.netMarginKrw >= 0
+                                  ? AppColors.teal
+                                  : AppColors.coral,
+                            ),
+                            const SizedBox(width: 5),
+                            const Text(
+                              '이 유저 추정 수익 현황',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const Spacer(),
+                            Text(
+                              u.netMarginKrw >= 0 ? '흑자 유저' : '적자 주의',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                                color: u.netMarginKrw >= 0
+                                    ? AppColors.teal
+                                    : AppColors.coral,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceAround,
+                          children: [
+                            StatColumn(
+                              label: '추정 광고수익',
+                              value: '${fmtNum(u.estimatedAdRevenueKrw)}원',
+                            ),
+                            StatColumn(
+                              label: '누적 지급액',
+                              value: '${fmtNum(u.totalPointsAwarded)}P',
+                            ),
+                            Column(
+                              children: [
+                                Text(
+                                  '추정 순수익',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  '${u.netMarginKrw >= 0 ? "+" : ""}${fmtNum(u.netMarginKrw)}원',
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w900,
+                                    color: u.netMarginKrw >= 0
+                                        ? AppColors.teal
+                                        : AppColors.coral,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          '전면 광고 ${u.popupAdsShown}회 · 보상형 광고 ${u.rewardedAdsCompleted}회 · 배너 ${u.bannerAdsShown}회',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),

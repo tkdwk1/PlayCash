@@ -23,6 +23,12 @@ class AdminUserSummary {
     this.isFlaggedAbuse = false,
     this.abuseScore = 0,
     this.abuseFlags = const [],
+    this.estimatedAdRevenueKrw = 0,
+    this.totalPointsAwarded = 0,
+    this.netMarginKrw = 0,
+    this.popupAdsShown = 0,
+    this.rewardedAdsCompleted = 0,
+    this.bannerAdsShown = 0,
   });
 
   final String uid;
@@ -41,6 +47,12 @@ class AdminUserSummary {
   final bool isFlaggedAbuse;
   final int abuseScore;
   final List<String> abuseFlags;
+  final int estimatedAdRevenueKrw;
+  final int totalPointsAwarded;
+  final int netMarginKrw;
+  final int popupAdsShown;
+  final int rewardedAdsCompleted;
+  final int bannerAdsShown;
 
   AdminUserSummary copyWith({
     int? currentPoints,
@@ -67,6 +79,12 @@ class AdminUserSummary {
       isFlaggedAbuse: isFlaggedAbuse,
       abuseScore: abuseScore,
       abuseFlags: abuseFlags,
+      estimatedAdRevenueKrw: estimatedAdRevenueKrw,
+      totalPointsAwarded: totalPointsAwarded,
+      netMarginKrw: netMarginKrw,
+      popupAdsShown: popupAdsShown,
+      rewardedAdsCompleted: rewardedAdsCompleted,
+      bannerAdsShown: bannerAdsShown,
     );
   }
 
@@ -90,6 +108,14 @@ class AdminUserSummary {
       isFlaggedAbuse: json['isFlaggedAbuse'] == true,
       abuseScore: (json['abuseScore'] as num?)?.toInt() ?? 0,
       abuseFlags: rawFlags.map((e) => e.toString()).toList(),
+      estimatedAdRevenueKrw:
+          (json['estimatedAdRevenueKrw'] as num?)?.toInt() ?? 0,
+      totalPointsAwarded: (json['totalPointsAwarded'] as num?)?.toInt() ?? 0,
+      netMarginKrw: (json['netMarginKrw'] as num?)?.toInt() ?? 0,
+      popupAdsShown: (json['popupAdsShown'] as num?)?.toInt() ?? 0,
+      rewardedAdsCompleted:
+          (json['rewardedAdsCompleted'] as num?)?.toInt() ?? 0,
+      bannerAdsShown: (json['bannerAdsShown'] as num?)?.toInt() ?? 0,
     );
   }
 }
@@ -341,6 +367,12 @@ class AdminService {
               currentGoldenBoxes: 1,
               ownershipVerified: true,
               isBanned: false,
+              estimatedAdRevenueKrw: 1850,
+              totalPointsAwarded: 1200,
+              netMarginKrw: 650,
+              popupAdsShown: 40,
+              rewardedAdsCompleted: 85,
+              bannerAdsShown: 120,
             );
 
   final FirebaseAuth? _injectedAuth;

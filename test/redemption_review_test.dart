@@ -108,6 +108,8 @@ void main() {
       await tester.drag(find.byType(ListView), const Offset(0, -600));
       await tester.pumpAndSettle();
       expect(find.textContaining('mock_uid_001'), findsWidgets);
+      expect(find.text('이 유저 추정 수익 현황'), findsOneWidget);
+      expect(find.text('+650원'), findsOneWidget);
     });
   });
 }
