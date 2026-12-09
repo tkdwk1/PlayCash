@@ -681,3 +681,18 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
 - **특별 룰렛 전환 시 `1000P` 미표시 버그 수정 (`reward_dialogs.dart`)**: `RouletteWheelPainter.shouldRepaint`가 무조건 `false`를 반환해 일일 룰렛→특별 룰렛 탭 전환 시 휠 숫자(`10P~1000P`)가 다시 그려지지 않던 버그를 수정하고, `1000P` 등 긴 텍스트 폰트 크기 조정 및 그림자 대비 보강.
 
 - **서버 시계 기준 45초 전면 광고 쿨다운 강제 검증 구현 (`functions/index.js`, `app_state.dart`)**: `openBox`, `syncDemoState`(`sync_box_opened`, `sync_playtime_reward`) 트랜잭션에 `enforceServerFreeClaimCooldown`(서버 시계 `Date.now()` 기준 42초 쿨다운 + 주기당 무료 3회 제한, 초과 시 `resource-exhausted` 차단)을 적용해 기기 시계 조작 및 API 연타 어뷰징을 원천 방어. `openBox`, `syncDemoState` 클라우드 재배포 완료.
+
+
+### 2026-12-10: `P3-04` 상품권 교환 서버 연동 & `P3-05` 어드민 교환 검수 화면 구현
+1. **Cloud Functions 4종 신설 및 배포 (`functions/index.js`)**:
+   - `requestRedemption`: 서버 상품권 카탈로그(`GIFT_CARD_CATALOG`) 검증 후 Firestore 원자적 트랜잭션으로 포인트 홀드 차감 + `redemptions/{orderId}`(`PENDING`) 생성 + `EXCHANGE_HOLD` 원장 기록.
+   - `getUserRedemptions`: 본인 교환 신청 내역(검수 중·발급 완료·반려/환불) 최신순 조회.
+   - `adminListRedemptions`: 운영자 전용 상태별(`PENDING`/`ISSUED`/`REJECTED`/`ALL`) 교환 신청 목록 및 어뷰징 의심 플래그 조회.
+   - `adminReviewRedemption`: 단건 승인(직접 PIN 입력 또는 베타 테스트 PIN 자동 생성)·단건 반려(포인트 자동 환불 + `EXCHANGE_REFUND` 원장 기록)·정상 건 일괄 승인 + 유저 FCM 푸시 알림 자동 발송.
+2. **스토어 교환함 서버 연동 (`models.dart`, `box_reward_service.dart`, `app_state.dart`, `store_screen.dart`)**:
+   - `OrderStatus.rejected` 및 `rejectReason`, `ExchangeOrder.fromServerMap` 추가.
+   - `requestExchangeAsync()`, `refreshOrdersFromServer()` 구현 및 스토어 `교환 내역` 탭 당겨서 새로고침 + 3종 상태(`검수 중` / `발급 완료` PIN 복사 / `반려·환불 완료` 사유 표시) UI 완성.
+3. **어드민 교환 검수 화면 (`admin_service.dart`, `admin_screen.dart`)**:
+   - `AdminScreen`에 **`상품권 교환 검수`** 큐 추가 (상태 필터 칩, 의심 계정·미인증 경고 배지, 의심 계정 자동 제외 **`정상 건 일괄 승인`**, 개별 **`승인 (PIN 발급)`** 및 **`반려 (환불)`** 다이얼로그).
+4. **테스트 & 로드맵 (`test/redemption_review_test.dart`, `ROADMAP.md`)**:
+   - 교환 상태 파싱·의심 계정 판별·`AdminScreen` 위젯 테스트 3건 추가 및 `P3-04`, `P3-05` 완료 체크.

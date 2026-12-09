@@ -94,6 +94,79 @@ class AdminUserSummary {
   }
 }
 
+/// P3-05: 어드민 상품권 교환 검수 항목 모델
+class AdminRedemptionItem {
+  const AdminRedemptionItem({
+    required this.id,
+    required this.uid,
+    required this.cardId,
+    required this.brand,
+    required this.faceValue,
+    required this.pricePoints,
+    required this.title,
+    required this.status,
+    this.pin,
+    this.rejectReason,
+    this.pubgName,
+    this.username,
+    this.phone,
+    this.ownershipVerified = false,
+    this.isFlaggedAbuse = false,
+    this.abuseScore = 0,
+    this.abuseFlags = const [],
+    this.createdAt,
+    this.reviewedAt,
+  });
+
+  final String id;
+  final String uid;
+  final String cardId;
+  final String brand;
+  final int faceValue;
+  final int pricePoints;
+  final String title;
+  final String status; // PENDING | ISSUED | REJECTED
+  final String? pin;
+  final String? rejectReason;
+  final String? pubgName;
+  final String? username;
+  final String? phone;
+  final bool ownershipVerified;
+  final bool isFlaggedAbuse;
+  final int abuseScore;
+  final List<String> abuseFlags;
+  final DateTime? createdAt;
+  final DateTime? reviewedAt;
+
+  bool get isPending => status == 'PENDING';
+  bool get isSuspicious => isFlaggedAbuse || abuseScore > 0 || !ownershipVerified;
+
+  factory AdminRedemptionItem.fromJson(Map<String, dynamic> json) {
+    final rawFlags = json['abuseFlags'] as List<dynamic>? ?? const [];
+    return AdminRedemptionItem(
+      id: json['id']?.toString() ?? '',
+      uid: json['uid']?.toString() ?? '',
+      cardId: json['cardId']?.toString() ?? '',
+      brand: json['brand']?.toString() ?? '상품권',
+      faceValue: (json['faceValue'] as num?)?.toInt() ?? 0,
+      pricePoints: (json['pricePoints'] as num?)?.toInt() ?? 0,
+      title: json['title']?.toString() ?? '상품권',
+      status: (json['status']?.toString() ?? 'PENDING').toUpperCase(),
+      pin: json['pin']?.toString(),
+      rejectReason: json['rejectReason']?.toString(),
+      pubgName: json['pubgName']?.toString(),
+      username: json['username']?.toString(),
+      phone: json['phone']?.toString(),
+      ownershipVerified: json['ownershipVerified'] == true,
+      isFlaggedAbuse: json['isFlaggedAbuse'] == true,
+      abuseScore: (json['abuseScore'] as num?)?.toInt() ?? 0,
+      abuseFlags: rawFlags.map((e) => e.toString()).toList(),
+      createdAt: DateTime.tryParse(json['createdAt']?.toString() ?? ''),
+      reviewedAt: DateTime.tryParse(json['reviewedAt']?.toString() ?? ''),
+    );
+  }
+}
+
 /// P1-13: 어드민 원장(Ledger) 조회 항목
 class AdminLedgerItem {
   const AdminLedgerItem({
@@ -554,5 +627,96 @@ class AdminService {
         .whereType<Map>()
         .map((e) => AdminErrorReport.fromJson(Map<String, dynamic>.from(e)))
         .toList();
+  }
+
+  /// P3-05: 상품권 교환 신청 목록 조회
+  Future<({List<AdminRedemptionItem> items, int pendingCount})> listRedemptions({
+    String status = 'PENDING',
+    int limit = 50,
+  }) async {
+    if (isMock) {
+      final mockList = [
+        AdminRedemptionItem(
+          id: 'ord_mock_1',
+          uid: 'mock_uid_001',
+          cardId: 'cul-5k',
+          brand: '문화상품권',
+          faceValue: 5000,
+          pricePoints: 5000,
+          title: '문화상품권 5,000원',
+          status: 'PENDING',
+          pubgName: 'Chicken_Hunter',
+          username: 'hunter01',
+          ownershipVerified: true,
+          createdAt: DateTime.now().subtract(const Duration(minutes: 15)),
+        ),
+        AdminRedemptionItem(
+          id: 'ord_mock_2',
+          uid: 'mock_flagged_001',
+          cardId: 'gp-5k',
+          brand: '구글플레이 기프트코드',
+          faceValue: 5000,
+          pricePoints: 5000,
+          title: '구글플레이 기프트코드 5,000원',
+          status: 'PENDING',
+          pubgName: 'AFK_Bot_99',
+          username: 'afk_farmer',
+          ownershipVerified: true,
+          isFlaggedAbuse: true,
+          abuseScore: 45,
+          abuseFlags: const ['SUICIDE_ZERO_ACTIVITY'],
+          createdAt: DateTime.now().subtract(const Duration(minutes: 40)),
+        ),
+      ];
+      final filtered = status == 'ALL'
+          ? mockList
+          : mockList.where((e) => e.status == status).toList();
+      return (
+        items: filtered,
+        pendingCount: mockList.where((e) => e.isPending).length,
+      );
+    }
+
+    final res = await _callFunction('adminListRedemptions', {
+      'status': status,
+      'limit': limit,
+    });
+    final raw = res['redemptions'] as List<dynamic>? ?? const [];
+    final items = raw
+        .whereType<Map>()
+        .map((e) => AdminRedemptionItem.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
+    final pendingCount = (res['pendingCount'] as num?)?.toInt() ?? 0;
+    return (items: items, pendingCount: pendingCount);
+  }
+
+  /// P3-05: 어드민 단건 승인(PIN 발급) 또는 반려(포인트 환불)
+  Future<int> reviewRedemption({
+    required String orderId,
+    required String decision, // APPROVE | REJECT
+    String? pin,
+    String? reason,
+  }) async {
+    if (isMock) return 1;
+    final res = await _callFunction('adminReviewRedemption', {
+      'orderId': orderId,
+      'decision': decision,
+      if (pin != null && pin.trim().isNotEmpty) 'pin': pin.trim(),
+      if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
+    });
+    final processed = res['processed'] as List<dynamic>? ?? const [];
+    return processed.length;
+  }
+
+  /// P3-05: 어드민 정상 건 일괄 승인
+  Future<int> batchApproveRedemptions(List<String> orderIds) async {
+    if (orderIds.isEmpty) return 0;
+    if (isMock) return orderIds.length;
+    final res = await _callFunction('adminReviewRedemption', {
+      'orderIds': orderIds,
+      'decision': 'APPROVE',
+    });
+    final processed = res['processed'] as List<dynamic>? ?? const [];
+    return processed.length;
   }
 }

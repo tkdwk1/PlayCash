@@ -4560,3 +4560,384 @@ exports.getPubgPatchNotes = onCall(
     };
   }
 );
+
+// ═══════════════════════════════════════════════════════════════════════
+// P3-04 · P3-05: 상품권 교환 (포인트 홀드 · 수동 검수 · PIN 발급 / 반려 환불)
+// ═══════════════════════════════════════════════════════════════════════
+const GIFT_CARD_CATALOG = {
+  "cul-5k": { id: "cul-5k", brand: "문화상품권", faceValue: 5000, pricePoints: 5000 },
+  "cul-10k": { id: "cul-10k", brand: "문화상품권", faceValue: 10000, pricePoints: 9900 },
+  "cul-50k": { id: "cul-50k", brand: "문화상품권", faceValue: 50000, pricePoints: 49000 },
+  "gp-5k": { id: "gp-5k", brand: "구글플레이 기프트코드", faceValue: 5000, pricePoints: 5000 },
+  "gp-10k": { id: "gp-10k", brand: "구글플레이 기프트코드", faceValue: 10000, pricePoints: 9900 },
+  "cvs-3k": { id: "cvs-3k", brand: "편의점 모바일상품권", faceValue: 3000, pricePoints: 3000 },
+};
+
+function generateBetaGiftPin() {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const seg = () =>
+    Array.from({ length: 4 }, () => chars[Math.floor(Math.random() * chars.length)]).join("");
+  return `PLAY-${seg()}-${seg()}-${seg()}`;
+}
+
+function serializeRedemptionDoc(doc) {
+  const d = doc.data() || {};
+  const createdMs = toEpochMs(d.createdAt) || doc.createTime?.toMillis() || Date.now();
+  const reviewedMs = toEpochMs(d.reviewedAt) || null;
+  return {
+    id: doc.id,
+    uid: String(d.uid || ""),
+    cardId: String(d.cardId || ""),
+    brand: String(d.brand || "상품권"),
+    faceValue: Number(d.faceValue || 0),
+    pricePoints: Number(d.pricePoints || 0),
+    title: String(d.title || `${d.brand || "상품권"} ${d.faceValue || 0}원`),
+    status: String(d.status || "PENDING"), // PENDING | ISSUED | REJECTED
+    pin: d.pin ? String(d.pin) : null,
+    rejectReason: d.rejectReason ? String(d.rejectReason) : null,
+    pubgName: d.pubgName ? String(d.pubgName) : null,
+    username: d.username ? String(d.username) : null,
+    phone: d.phone ? String(d.phone) : null,
+    ownershipVerified: Boolean(d.ownershipVerified),
+    isFlaggedAbuse: Boolean(d.isFlaggedAbuse),
+    abuseScore: Number(d.abuseScore || 0),
+    abuseFlags: Array.isArray(d.abuseFlags) ? d.abuseFlags.map(String) : [],
+    reviewedBy: d.reviewedBy ? String(d.reviewedBy) : null,
+    createdAt: new Date(createdMs).toISOString(),
+    reviewedAt: reviewedMs ? new Date(reviewedMs).toISOString() : null,
+    _createdMs: createdMs,
+  };
+}
+
+/**
+ * P3-04: 상품권 교환 신청 (원자적 포인트 홀드 + redemptions/{orderId} 생성)
+ */
+exports.requestRedemption = onCall(
+  { cors: true, region: "us-central1", memory: "256MiB", timeoutSeconds: 30 },
+  async (request) => {
+    if (!request.auth) {
+      throw new HttpsError("unauthenticated", "로그인이 필요합니다.");
+    }
+    const uid = request.auth.uid;
+    const cardId = String(request.data?.cardId || "").trim();
+    const card = GIFT_CARD_CATALOG[cardId];
+    if (!card) {
+      throw new HttpsError("invalid-argument", "유효하지 않은 상품권입니다.");
+    }
+
+    const title = `${card.brand} ${card.faceValue.toLocaleString("ko-KR")}원`;
+    const userRef = db.collection("users").doc(uid);
+    const redemptionRef = db.collection("redemptions").doc();
+
+    const result = await db.runTransaction(async (t) => {
+      const uSnap = await t.get(userRef);
+      if (!uSnap.exists) {
+        throw new HttpsError("not-found", "유저 정보를 찾을 수 없습니다.");
+      }
+      const uData = uSnap.data() || {};
+      assertNotBanned(uData);
+
+      const curPts = Number(uData.currentPoints || 0);
+      if (curPts < card.pricePoints) {
+        throw new HttpsError(
+          "failed-precondition",
+          `보유 포인트가 부족합니다. (필요 ${card.pricePoints}P / 보유 ${curPts}P)`
+        );
+      }
+
+      const newPoints = curPts - card.pricePoints;
+      const nowIso = new Date().toISOString();
+      const orderPayload = {
+        id: redemptionRef.id,
+        uid,
+        cardId: card.id,
+        brand: card.brand,
+        faceValue: card.faceValue,
+        pricePoints: card.pricePoints,
+        title,
+        status: "PENDING",
+        pin: null,
+        rejectReason: null,
+        pubgName: uData.pubgName || null,
+        username: uData.username || null,
+        phone: uData.phone || uData.phoneNumber || null,
+        ownershipVerified: Boolean(uData.ownershipVerified),
+        isFlaggedAbuse: Boolean(uData.isFlaggedAbuse),
+        abuseScore: Number(uData.abuseScore || 0),
+        abuseFlags: Array.isArray(uData.abuseFlags) ? uData.abuseFlags : [],
+        reviewedBy: null,
+        reviewedAt: null,
+        createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      };
+
+      t.update(userRef, {
+        currentPoints: newPoints,
+        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+      t.set(redemptionRef, orderPayload);
+
+      const ledgerRef = userRef.collection("ledger").doc();
+      t.set(ledgerRef, {
+        id: ledgerRef.id,
+        uid,
+        type: "EXCHANGE_HOLD",
+        orderId: redemptionRef.id,
+        amount: -card.pricePoints,
+        balanceAfter: newPoints,
+        description: `${title} 교환 신청 (포인트 홀드 -${card.pricePoints}P)`,
+        createdAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+
+      return {
+        newPoints,
+        order: {
+          ...orderPayload,
+          createdAt: nowIso,
+          reviewedAt: null,
+        },
+      };
+    });
+
+    logger.info(
+      `🎁 [상품권 교환 신청] UID ${uid} orderId=${redemptionRef.id} ${title} (-${card.pricePoints}P, 잔액 ${result.newPoints}P)`
+    );
+    return {
+      success: true,
+      order: result.order,
+      newPoints: result.newPoints,
+    };
+  }
+);
+
+/**
+ * P3-04: 내 상품권 교환 내역 조회 (최신순 최대 30건)
+ */
+exports.getUserRedemptions = onCall(
+  { cors: true, region: "us-central1", memory: "256MiB", timeoutSeconds: 30 },
+  async (request) => {
+    if (!request.auth) {
+      throw new HttpsError("unauthenticated", "로그인이 필요합니다.");
+    }
+    const uid = request.auth.uid;
+    const snap = await db
+      .collection("redemptions")
+      .where("uid", "==", uid)
+      .limit(40)
+      .get();
+
+    const orders = snap.docs
+      .map(serializeRedemptionDoc)
+      .sort((a, b) => b._createdMs - a._createdMs)
+      .slice(0, 30)
+      .map(({ _createdMs, ...rest }) => rest);
+
+    return { success: true, orders };
+  }
+);
+
+/**
+ * P3-05: 어드민 상품권 교환 신청 목록 조회 (의심 계정 플래그 포함)
+ */
+exports.adminListRedemptions = onCall(
+  { cors: true, region: "us-central1", memory: "256MiB", timeoutSeconds: 30 },
+  async (request) => {
+    await verifyAdmin(request);
+    const statusFilter = String(request.data?.status || "PENDING").toUpperCase();
+    const limit = Math.max(1, Math.min(100, Number(request.data?.limit) || 50));
+
+    let snap;
+    if (
+      statusFilter === "PENDING" ||
+      statusFilter === "ISSUED" ||
+      statusFilter === "REJECTED"
+    ) {
+      snap = await db
+        .collection("redemptions")
+        .where("status", "==", statusFilter)
+        .limit(limit)
+        .get();
+    } else {
+      snap = await db.collection("redemptions").limit(limit).get();
+    }
+
+    const items = snap.docs
+      .map(serializeRedemptionDoc)
+      .sort((a, b) => b._createdMs - a._createdMs)
+      .map(({ _createdMs, ...rest }) => rest);
+
+    const pendingSnap =
+      statusFilter === "PENDING"
+        ? snap
+        : await db
+            .collection("redemptions")
+            .where("status", "==", "PENDING")
+            .limit(100)
+            .get();
+
+    return {
+      success: true,
+      redemptions: items,
+      pendingCount: pendingSnap.size,
+    };
+  }
+);
+
+/**
+ * P3-05: 어드민 상품권 교환 단건 승인(PIN 발급) / 반려(포인트 환불) / 일괄 승인
+ */
+exports.adminReviewRedemption = onCall(
+  { cors: true, region: "us-central1", memory: "256MiB", timeoutSeconds: 30 },
+  async (request) => {
+    const adminUid = await verifyAdmin(request);
+    const decision = String(request.data?.decision || "").toUpperCase();
+    if (decision !== "APPROVE" && decision !== "REJECT") {
+      throw new HttpsError("invalid-argument", "decision은 APPROVE 또는 REJECT여야 합니다.");
+    }
+
+    const rawIds = Array.isArray(request.data?.orderIds)
+      ? request.data.orderIds.map((x) => String(x || "").trim()).filter(Boolean)
+      : [];
+    const singleId = String(request.data?.orderId || "").trim();
+    const targetIds = rawIds.length > 0 ? rawIds.slice(0, 30) : singleId ? [singleId] : [];
+    if (targetIds.length === 0) {
+      throw new HttpsError("invalid-argument", "처리할 orderId가 필요합니다.");
+    }
+    if (decision === "REJECT" && targetIds.length > 1) {
+      throw new HttpsError("invalid-argument", "반려는 단건으로만 처리할 수 있습니다.");
+    }
+
+    const customPin = String(request.data?.pin || "").trim();
+    const rejectReason =
+      String(request.data?.reason || "").trim() || "운영 검수 기준 미충족";
+
+    const processed = [];
+    const skipped = [];
+
+    for (const orderId of targetIds) {
+      const orderRef = db.collection("redemptions").doc(orderId);
+      let pushPayload = null;
+
+      try {
+        const txOut = await db.runTransaction(async (t) => {
+          const oSnap = await t.get(orderRef);
+          if (!oSnap.exists) {
+            return { skippedReason: "not-found" };
+          }
+          const oData = oSnap.data() || {};
+          if (oData.status !== "PENDING") {
+            return { skippedReason: `already-${oData.status}` };
+          }
+
+          const userRef = db.collection("users").doc(String(oData.uid || ""));
+          const uSnap = await t.get(userRef);
+          const uData = uSnap.exists ? uSnap.data() || {} : {};
+
+          if (decision === "APPROVE") {
+            const issuedPin =
+              targetIds.length === 1 && customPin.length >= 4
+                ? customPin
+                : generateBetaGiftPin();
+            t.update(orderRef, {
+              status: "ISSUED",
+              pin: issuedPin,
+              reviewedBy: adminUid,
+              reviewedAt: admin.firestore.FieldValue.serverTimestamp(),
+              updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+            });
+            return {
+              orderId,
+              status: "ISSUED",
+              pin: issuedPin,
+              uid: oData.uid,
+              fcmToken: uData.fcmToken || null,
+              title: oData.title || "상품권",
+            };
+          } else {
+            const refundPts = Math.max(0, Number(oData.pricePoints || 0));
+            const newPoints = Number(uData.currentPoints || 0) + refundPts;
+            if (uSnap.exists && refundPts > 0) {
+              t.update(userRef, {
+                currentPoints: newPoints,
+                updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+              });
+              const ledgerRef = userRef.collection("ledger").doc();
+              t.set(ledgerRef, {
+                id: ledgerRef.id,
+                uid: oData.uid,
+                type: "EXCHANGE_REFUND",
+                orderId,
+                amount: refundPts,
+                balanceAfter: newPoints,
+                adminUid,
+                description: `${oData.title || "상품권"} 교환 반려 환불 (${rejectReason})`,
+                createdAt: admin.firestore.FieldValue.serverTimestamp(),
+              });
+            }
+            t.update(orderRef, {
+              status: "REJECTED",
+              rejectReason,
+              reviewedBy: adminUid,
+              reviewedAt: admin.firestore.FieldValue.serverTimestamp(),
+              updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+            });
+            return {
+              orderId,
+              status: "REJECTED",
+              refundedPoints: refundPts,
+              newPoints,
+              uid: oData.uid,
+              fcmToken: uData.fcmToken || null,
+              title: oData.title || "상품권",
+            };
+          }
+        });
+
+        if (txOut.skippedReason) {
+          skipped.push({ orderId, reason: txOut.skippedReason });
+        } else {
+          processed.push({
+            orderId: txOut.orderId,
+            status: txOut.status,
+            pin: txOut.pin || null,
+            refundedPoints: txOut.refundedPoints || 0,
+          });
+          if (txOut.fcmToken) {
+            pushPayload = {
+              userRef: db.collection("users").doc(String(txOut.uid)),
+              token: txOut.fcmToken,
+              title:
+                txOut.status === "ISSUED"
+                  ? "상품권 PIN이 발급되었어요!"
+                  : "상품권 교환 반려 및 포인트 환불",
+              body:
+                txOut.status === "ISSUED"
+                  ? `${txOut.title} 발급 완료! 스토어 > 교환 내역에서 PIN을 확인하세요.`
+                  : `${txOut.title} 교환이 반려되어 ${txOut.refundedPoints}P가 환불되었습니다. (${rejectReason})`,
+            };
+          }
+        }
+      } catch (err) {
+        skipped.push({ orderId, reason: err.message || "error" });
+      }
+
+      if (pushPayload) {
+        await sendPushSafe(pushPayload.userRef, pushPayload.token, {
+          title: pushPayload.title,
+          body: pushPayload.body,
+          data: { type: "redemption_review", orderId },
+        });
+      }
+    }
+
+    logger.info(
+      `🛡️ [어드민 교환 검수] admin=${adminUid} decision=${decision} processed=${processed.length} skipped=${skipped.length}`
+    );
+    return {
+      success: true,
+      decision,
+      processed,
+      skipped,
+    };
+  }
+);

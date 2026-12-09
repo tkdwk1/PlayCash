@@ -3588,6 +3588,76 @@ class AppState extends ChangeNotifier {
   // 스토어 (수동 검수 → 발급)
   // ════════════════════════════════════════
 
+  /// P3-04: 서버 트랜잭션 기반 상품권 교환 신청 (포인트 홀드 → 수동 검수 대기)
+  /// 성공 시 null 반환, 실패 시 사용자 안내 오류 메시지 반환
+  Future<String?> requestExchangeAsync(GiftCard card) async {
+    if (points < card.pricePoints) {
+      return '보유 포인트가 부족합니다.';
+    }
+
+    if (boxRewardService.isMock) {
+      final ok = exchange(card);
+      return ok ? null : '교환 신청에 실패했습니다.';
+    }
+
+    try {
+      final res = await _runSerializedServerCall(
+        () => boxRewardService.requestRedemptionOnServer(card.id),
+      );
+      if (res != null && res['success'] == true) {
+        final rawOrder = res['order'];
+        if (rawOrder is Map) {
+          final order = ExchangeOrder.fromServerMap(
+            Map<String, dynamic>.from(rawOrder),
+            MockData.giftCards,
+          );
+          orders.removeWhere((o) => o.id == order.id);
+          orders.insert(0, order);
+        }
+        final serverPts = (res['newPoints'] as num?)?.toInt();
+        if (serverPts != null) {
+          points = serverPts;
+        } else {
+          points = max(0, points - card.pricePoints);
+        }
+        logs.insert(
+          0,
+          RewardLog(
+            at: _now(),
+            title: '${card.title} 교환 신청 (포인트 홀드)',
+            points: -card.pricePoints,
+            source: RewardSource.exchange,
+          ),
+        );
+        _persistSession();
+        notifyListeners();
+        return null;
+      }
+      return '서버 교환 신청에 실패했습니다. 잠시 후 다시 시도해주세요.';
+    } catch (e) {
+      debugPrint('[AppState] requestExchangeAsync error: $e');
+      return '교환 신청 중 오류가 발생했습니다.';
+    }
+  }
+
+  /// P3-04: 서버에서 내 상품권 교환 내역(검수 중 / 발급 완료 / 반려·환불) 동기화
+  Future<void> refreshOrdersFromServer() async {
+    if (boxRewardService.isMock) return;
+    try {
+      final rawList = await boxRewardService.fetchUserRedemptionsOnServer();
+      if (rawList == null) return;
+      final parsed = rawList
+          .map((m) => ExchangeOrder.fromServerMap(m, MockData.giftCards))
+          .toList();
+      orders
+        ..clear()
+        ..addAll(parsed);
+      notifyListeners();
+    } catch (e) {
+      debugPrint('[AppState] refreshOrdersFromServer notice: $e');
+    }
+  }
+
   bool exchange(GiftCard card) {
     if (points < card.pricePoints) return false;
     final order = ExchangeOrder(

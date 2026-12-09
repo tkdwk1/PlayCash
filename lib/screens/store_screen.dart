@@ -236,84 +236,160 @@ class _GiftCardTile extends StatelessWidget {
         ],
       ),
     );
-    if (ok == true && s.exchange(card) && context.mounted) {
-      showSnack(context, '교환 신청 완료! 검수 후 교환 내역에서 PIN을 확인하세요.');
+    if (ok == true && context.mounted) {
+      final err = await s.requestExchangeAsync(card);
+      if (!context.mounted) return;
+      if (err == null) {
+        showSnack(context, '교환 신청 완료! 포인트가 홀드되었으며 검수 후 PIN이 발급됩니다.');
+      } else {
+        showSnack(context, err);
+      }
     }
   }
 }
 
-class _OrdersTab extends StatelessWidget {
+class _OrdersTab extends StatefulWidget {
   const _OrdersTab();
+
+  @override
+  State<_OrdersTab> createState() => _OrdersTabState();
+}
+
+class _OrdersTabState extends State<_OrdersTab> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        AppScope.read(context).refreshOrdersFromServer();
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
     if (s.orders.isEmpty) {
-      return Center(
-        child: Text('교환 내역이 없어요', style: TextStyle(color: AppColors.textSecondary)),
+      return RefreshIndicator(
+        onRefresh: () => s.refreshOrdersFromServer(),
+        child: ListView(
+          children: [
+            const SizedBox(height: 140),
+            Center(
+              child: Text(
+                '교환 내역이 없어요',
+                style: TextStyle(color: AppColors.textSecondary),
+              ),
+            ),
+          ],
+        ),
       );
     }
-    return ListView.separated(
-      padding: const EdgeInsets.all(16),
-      itemCount: s.orders.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 10),
-      itemBuilder: (context, i) {
-        final o = s.orders[i];
-        final issued = o.status == OrderStatus.issued;
-        return AccentCard(
-          color: issued ? AppColors.teal : AppColors.orange,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(o.card.title,
-                        style: const TextStyle(fontWeight: FontWeight.w800)),
-                  ),
-                  TagChip(issued ? '발급 완료' : '검수 중',
-                      color: issued ? AppColors.teal : AppColors.orange),
-                ],
-              ),
-              const SizedBox(height: 4),
-              Text('${fmtTime(o.at)} · ${fmtNum(o.card.pricePoints)}P 사용',
-                  style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
-              if (issued) ...[
-                const SizedBox(height: 10),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: AppColors.surfaceHigh,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(o.pin!,
-                            style: const TextStyle(
-                                fontFamily: 'monospace',
-                                fontSize: 16,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 1)),
+    return RefreshIndicator(
+      onRefresh: () => s.refreshOrdersFromServer(),
+      child: ListView.separated(
+        padding: const EdgeInsets.all(16),
+        itemCount: s.orders.length,
+        separatorBuilder: (_, __) => const SizedBox(height: 10),
+        itemBuilder: (context, i) {
+          final o = s.orders[i];
+          final issued = o.status == OrderStatus.issued;
+          final rejected = o.status == OrderStatus.rejected;
+          final accent = issued
+              ? AppColors.teal
+              : (rejected ? AppColors.coral : AppColors.orange);
+          final statusText = issued
+              ? '발급 완료'
+              : (rejected ? '반려 · 환불 완료' : '검수 중');
+
+          return AccentCard(
+            color: accent,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        o.card.title,
+                        style: const TextStyle(fontWeight: FontWeight.w800),
                       ),
-                      IconButton(
-                        icon: const Icon(Icons.copy, size: 18),
-                        onPressed: () {
-                          Clipboard.setData(ClipboardData(text: o.pin!));
-                          showSnack(context, 'PIN 번호를 복사했어요');
-                        },
-                      ),
-                    ],
-                  ),
+                    ),
+                    TagChip(statusText, color: accent),
+                  ],
                 ),
-              ] else ...[
-                const SizedBox(height: 10),
-                LinearProgressIndicator(color: AppColors.orange),
+                const SizedBox(height: 4),
+                Text(
+                  '${fmtTime(o.at)} · ${fmtNum(o.card.pricePoints)}P ${rejected ? "환불됨" : "홀드/사용"}',
+                  style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                ),
+                if (issued && o.pin != null) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceHigh,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            o.pin!,
+                            style: const TextStyle(
+                              fontFamily: 'monospace',
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 1,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.copy, size: 18),
+                          onPressed: () {
+                            Clipboard.setData(ClipboardData(text: o.pin!));
+                            showSnack(context, 'PIN 번호를 복사했어요');
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                ] else if (rejected) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: AppColors.coral.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      '반려 사유: ${o.rejectReason ?? "운영 검수 기준 미충족"}\n사용하신 ${fmtNum(o.card.pricePoints)}P는 계정에 자동 환불되었습니다.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        height: 1.45,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                  ),
+                ] else ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    '운영자 수동 검수 대기 중입니다. 승인 시 PIN이 발급되고 알림으로 안내드려요.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  LinearProgressIndicator(color: AppColors.orange),
+                ],
               ],
-            ],
-          ),
-        );
-      },
+            ),
+          );
+        },
+      ),
     );
   }
 }

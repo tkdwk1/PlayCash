@@ -33,6 +33,10 @@ class _AdminScreenState extends State<AdminScreen> {
   AdminEconomySummary? _economy;
   List<AdminUserSummary> _flaggedUsers = const [];
   List<AdminErrorReport> _errorReports = const [];
+  List<AdminRedemptionItem> _redemptions = const [];
+  int _pendingRedemptionCount = 0;
+  String _redemptionFilter = 'PENDING';
+  bool _loadingRedemptions = false;
   AdminUserSummary? _user;
   List<AdminLedgerItem> _ledger = const [];
 
@@ -43,6 +47,201 @@ class _AdminScreenState extends State<AdminScreen> {
     _loadEconomySummary();
     _loadFlaggedUsers();
     _loadErrorReports();
+    _loadRedemptions();
+  }
+
+  Future<void> _loadRedemptions({String? status}) async {
+    final targetStatus = status ?? _redemptionFilter;
+    setState(() {
+      _redemptionFilter = targetStatus;
+      _loadingRedemptions = true;
+    });
+    try {
+      final res = await _service.listRedemptions(status: targetStatus);
+      if (!mounted) return;
+      setState(() {
+        _redemptions = res.items;
+        _pendingRedemptionCount = res.pendingCount;
+      });
+    } on AdminServiceException {
+      // 권한 미설정 시 조용히 스킵
+    } finally {
+      if (mounted) setState(() => _loadingRedemptions = false);
+    }
+  }
+
+  Future<void> _approveSingleRedemption(AdminRedemptionItem item) async {
+    final pinCtrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: Text('${item.title} 승인'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '신청자: ${item.pubgName ?? item.username ?? item.uid}\n'
+              '사용 포인트: ${fmtNum(item.pricePoints)}P',
+              style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+            ),
+            if (item.isSuspicious) ...[
+              const SizedBox(height: 8),
+              Text(
+                '⚠️ 의심 계정(점수 ${item.abuseScore})입니다. 검수 후 승인하세요.',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.coral,
+                ),
+              ),
+            ],
+            const SizedBox(height: 12),
+            TextField(
+              controller: pinCtrl,
+              decoration: const InputDecoration(
+                labelText: '발급 PIN 번호 (비워두면 베타 테스트 PIN 자동 생성)',
+                hintText: '예) 1234-5678-9012-3456',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('취소'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('승인 및 발급'),
+          ),
+        ],
+      ),
+    );
+    final pin = pinCtrl.text.trim();
+    pinCtrl.dispose();
+    if (ok != true || !mounted) return;
+
+    setState(() => _submitting = true);
+    try {
+      final n = await _service.reviewRedemption(
+        orderId: item.id,
+        decision: 'APPROVE',
+        pin: pin.isEmpty ? null : pin,
+      );
+      if (!mounted) return;
+      showSnack(context, n > 0 ? '상품권 승인 및 PIN 발급 완료!' : '이미 처리된 신청입니다.');
+      await _loadRedemptions();
+    } on AdminServiceException catch (e) {
+      if (mounted) showSnack(context, e.message);
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  Future<void> _rejectSingleRedemption(AdminRedemptionItem item) async {
+    final reasonCtrl = TextEditingController(text: '어뷰징 의심 계정 검수 반려');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: Text('${item.title} 반려 (환불)'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '반려 시 홀드된 ${fmtNum(item.pricePoints)}P가 유저 계정에 즉시 환불됩니다.',
+              style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: reasonCtrl,
+              decoration: const InputDecoration(labelText: '반려 사유'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('취소'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.coral),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('반려 및 환불'),
+          ),
+        ],
+      ),
+    );
+    final reason = reasonCtrl.text.trim();
+    reasonCtrl.dispose();
+    if (ok != true || !mounted) return;
+
+    setState(() => _submitting = true);
+    try {
+      final n = await _service.reviewRedemption(
+        orderId: item.id,
+        decision: 'REJECT',
+        reason: reason.isEmpty ? '운영 검수 기준 미충족' : reason,
+      );
+      if (!mounted) return;
+      showSnack(
+        context,
+        n > 0 ? '교환 반려 및 ${fmtNum(item.pricePoints)}P 환불 완료!' : '이미 처리된 신청입니다.',
+      );
+      await _loadRedemptions();
+    } on AdminServiceException catch (e) {
+      if (mounted) showSnack(context, e.message);
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  Future<void> _batchApproveSafeRedemptions() async {
+    final safeIds = _redemptions
+        .where((e) => e.isPending && !e.isSuspicious)
+        .map((e) => e.id)
+        .toList();
+    if (safeIds.isEmpty) {
+      showSnack(context, '일괄 승인할 정상 대기 건이 없습니다. (의심 계정은 개별 확인 필요)');
+      return;
+    }
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: const Text('정상 건 일괄 승인'),
+        content: Text(
+          '의심 플래그가 없는 정상 대기 건 ${safeIds.length}건을 한 번에 승인하고 PIN을 발급할까요?\n'
+          '(어뷰징 의심 계정은 안전을 위해 자동 제외됩니다.)',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('취소'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text('${safeIds.length}건 일괄 승인'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+
+    setState(() => _submitting = true);
+    try {
+      final count = await _service.batchApproveRedemptions(safeIds);
+      if (!mounted) return;
+      showSnack(context, '$count건 일괄 승인 및 PIN 발급 완료!');
+      await _loadRedemptions();
+    } on AdminServiceException catch (e) {
+      if (mounted) showSnack(context, e.message);
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
   }
 
   Future<void> _loadErrorReports() async {
@@ -276,6 +475,7 @@ class _AdminScreenState extends State<AdminScreen> {
                                 _loadEconomySummary();
                                 _loadFlaggedUsers();
                                 _loadErrorReports();
+                                _loadRedemptions();
                               },
                         icon: _loadingEconomy
                             ? const SizedBox(
@@ -342,6 +542,240 @@ class _AdminScreenState extends State<AdminScreen> {
                       ],
                     ),
                   ],
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+
+          // 0-a. 상품권 교환 검수 큐 (P3-05)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.card_giftcard_rounded,
+                          size: 18, color: AppColors.gold),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          '상품권 교환 검수 (대기 $_pendingRedemptionCount건)',
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      if (_redemptionFilter == 'PENDING' &&
+                          _redemptions.any((e) => e.isPending && !e.isSuspicious))
+                        FilledButton.tonal(
+                          onPressed: _submitting ? null : _batchApproveSafeRedemptions,
+                          style: FilledButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 4),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          child: const Text(
+                            '정상 건 일괄 승인',
+                            style: TextStyle(
+                                fontSize: 12, fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final entry in const [
+                        ('PENDING', '대기 중'),
+                        ('ISSUED', '발급 완료'),
+                        ('REJECTED', '반려됨'),
+                        ('ALL', '전체'),
+                      ])
+                        ChoiceChip(
+                          label: Text(
+                            entry.$1 == 'PENDING'
+                                ? '${entry.$2} ($_pendingRedemptionCount)'
+                                : entry.$2,
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                          selected: _redemptionFilter == entry.$1,
+                          onSelected: _loadingRedemptions
+                              ? null
+                              : (_) => _loadRedemptions(status: entry.$1),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  if (_loadingRedemptions)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 16),
+                      child: Center(
+                        child: SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                      ),
+                    )
+                  else if (_redemptions.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      child: Text(
+                        '해당 상태의 교환 신청 내역이 없습니다.',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    )
+                  else
+                    for (final item in _redemptions) ...[
+                      Container(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        padding: const EdgeInsets.all(11),
+                        decoration: BoxDecoration(
+                          color: item.isSuspicious
+                              ? AppColors.coral.withValues(alpha: 0.08)
+                              : AppColors.surfaceHigh,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: item.isSuspicious
+                                ? AppColors.coral.withValues(alpha: 0.45)
+                                : AppColors.border,
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    '${item.title} (${fmtNum(item.pricePoints)}P)',
+                                    style: const TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                                TagChip(
+                                  item.status == 'ISSUED'
+                                      ? '발급 완료'
+                                      : (item.status == 'REJECTED'
+                                          ? '반려·환불'
+                                          : '검수 대기'),
+                                  color: item.status == 'ISSUED'
+                                      ? AppColors.teal
+                                      : (item.status == 'REJECTED'
+                                          ? AppColors.coral
+                                          : AppColors.orange),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              '신청자: ${item.pubgName ?? item.username ?? item.uid}'
+                              '${item.createdAt != null ? " · ${fmtTime(item.createdAt!)}" : ""}',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                            if (item.isSuspicious) ...[
+                              const SizedBox(height: 5),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 4,
+                                children: [
+                                  TagChip(
+                                    item.isFlaggedAbuse || item.abuseScore > 0
+                                        ? '의심 계정 (점수 ${item.abuseScore})'
+                                        : '본인인증 미완료',
+                                    color: AppColors.coral,
+                                  ),
+                                  for (final fl in item.abuseFlags.take(2))
+                                    TagChip(fl, color: AppColors.orange),
+                                ],
+                              ),
+                            ],
+                            if (item.pin != null && item.pin!.isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                'PIN: ${item.pin}',
+                                style: TextStyle(
+                                  fontFamily: 'monospace',
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.teal,
+                                ),
+                              ),
+                            ],
+                            if (item.rejectReason != null &&
+                                item.rejectReason!.isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                '반려 사유: ${item.rejectReason}',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: AppColors.coral,
+                                ),
+                              ),
+                            ],
+                            if (item.isPending) ...[
+                              const SizedBox(height: 8),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: OutlinedButton(
+                                      onPressed: _submitting
+                                          ? null
+                                          : () => _rejectSingleRedemption(item),
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: AppColors.coral,
+                                        side: BorderSide(
+                                            color: AppColors.coral
+                                                .withValues(alpha: 0.6)),
+                                        minimumSize: const Size.fromHeight(36),
+                                      ),
+                                      child: const Text(
+                                        '반려 (환불)',
+                                        style: TextStyle(
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w800),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: FilledButton(
+                                      onPressed: _submitting
+                                          ? null
+                                          : () => _approveSingleRedemption(item),
+                                      style: FilledButton.styleFrom(
+                                        minimumSize: const Size.fromHeight(36),
+                                      ),
+                                      child: const Text(
+                                        '승인 (PIN 발급)',
+                                        style: TextStyle(
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w800),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
                 ],
               ),
             ),

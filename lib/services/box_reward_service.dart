@@ -246,6 +246,30 @@ class BoxRewardService {
     return res != null && res['success'] == true;
   }
 
+  /// P3-04: 서버 상품권 교환 신청 (원자적 포인트 홀드 + PENDING 생성)
+  Future<Map<String, dynamic>?> requestRedemptionOnServer(String cardId) async {
+    if (isMock) return null;
+    return await _callFunction(
+      'requestRedemption',
+      {'cardId': cardId},
+      const Duration(seconds: 15),
+    );
+  }
+
+  /// P3-04: 서버에서 내 상품권 교환 내역 목록 조회
+  Future<List<Map<String, dynamic>>?> fetchUserRedemptionsOnServer() async {
+    if (isMock) return null;
+    final res = await _callFunction(
+      'getUserRedemptions',
+      {},
+      const Duration(seconds: 12),
+    );
+    if (res == null || res['success'] != true) return null;
+    final raw = res['orders'];
+    if (raw is! List) return const [];
+    return raw.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+  }
+
   /// Firestore `users/{uid}/ledger` 서브컬렉션에서 내 포인트/상자 원장 실시간 이력 조회
   Stream<List<Map<String, dynamic>>> streamUserLedger() {
     if (isMock) return const Stream.empty();

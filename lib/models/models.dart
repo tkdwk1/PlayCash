@@ -415,16 +415,63 @@ class GiftCard {
   int get pricePoints => (faceValue * (1 - discountRate)).round();
 }
 
-enum OrderStatus { reviewing, issued }
+enum OrderStatus { reviewing, issued, rejected }
 
 class ExchangeOrder {
-  ExchangeOrder({required this.id, required this.card, required this.at});
+  ExchangeOrder({
+    required this.id,
+    required this.card,
+    required this.at,
+    this.status = OrderStatus.reviewing,
+    this.pin,
+    this.rejectReason,
+    this.reviewedAt,
+  });
 
   final String id;
   final GiftCard card;
   final DateTime at;
-  OrderStatus status = OrderStatus.reviewing;
+  OrderStatus status;
   String? pin;
+  String? rejectReason;
+  DateTime? reviewedAt;
+
+  factory ExchangeOrder.fromServerMap(
+    Map<String, dynamic> map,
+    List<GiftCard> catalog,
+  ) {
+    final cardId = map['cardId']?.toString() ?? '';
+    final faceValue = (map['faceValue'] as num?)?.toInt() ?? 5000;
+    final brand = map['brand']?.toString() ?? '상품권';
+    final card = catalog.firstWhere(
+      (c) => c.id == cardId,
+      orElse: () => GiftCard(
+        id: cardId.isNotEmpty ? cardId : 'custom-$faceValue',
+        brand: brand,
+        faceValue: faceValue,
+        color: const Color(0xFF7A9BFF),
+        icon: Icons.card_giftcard,
+      ),
+    );
+    final rawStatus = (map['status']?.toString() ?? 'PENDING').toUpperCase();
+    final status = switch (rawStatus) {
+      'ISSUED' => OrderStatus.issued,
+      'REJECTED' => OrderStatus.rejected,
+      _ => OrderStatus.reviewing,
+    };
+    final created =
+        DateTime.tryParse(map['createdAt']?.toString() ?? '') ?? DateTime.now();
+    final reviewed = DateTime.tryParse(map['reviewedAt']?.toString() ?? '');
+    return ExchangeOrder(
+      id: map['id']?.toString() ?? '',
+      card: card,
+      at: created,
+      status: status,
+      pin: map['pin']?.toString(),
+      rejectReason: map['rejectReason']?.toString(),
+      reviewedAt: reviewed,
+    );
+  }
 }
 
 class PartyPost {
