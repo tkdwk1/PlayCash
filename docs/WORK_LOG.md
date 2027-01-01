@@ -711,3 +711,7 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
 - **포그라운드 상단 알람 배너 & 앱 설정 UI (`lib/main.dart`, `lib/screens/profile_screen.dart`, `test/notification_settings_test.dart`)**:
   - `_RootState`에서 `FcmService.onInAppAlarm`을 구독해 `푸시 알림`·`알람 팝업`·`진동 알람` 설정에 맞춰 상단 오버레이 팝업(4초 자동 닫힘·스와이프/X 닫기) 및 진동 피드백을 실행하도록 구현.
   - `ProfileScreen`의 `화면 설정`을 **`앱 설정`**으로 통합해 `다크 모드`, `푸시 알림`, `알람 팝업`, `진동 알람`, `알림 미리보기` 제공 및 `notification_settings_test.dart` 단위/위젯 테스트 추가.
+
+- **필수 강제 업데이트 팝업 적용 (`v0.1.17+24`, `lib/services/app_update_service.dart`, `test/app_update_service_test.dart`)**:
+  - 업데이트 안내 팝업에서 `나중에` 버튼을 제거하고 `barrierDismissible: false` 및 `PopScope(canPop: false)`를 적용해 뒤로가기·바깥 터치를 전면 차단.
+  - `업데이트 받기` 클릭 시에도 팝업을 닫지 않고 유지하여 최신 APK를 설치하기 전에는 구버전 앱을 이용할 수 없도록 강제.

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -61,6 +62,64 @@ void main() {
       expect(info.buildNumber, 99);
       expect(info.releaseNotes, '버그 수정');
       mockClient.close();
+    });
+
+    testWidgets('강제 업데이트 팝업에는 나중에 버튼이 없고 뒤로가기·바깥 터치·다운로드 후에도 닫히지 않는다',
+        (tester) async {
+      Uri? launchedUri;
+      const info = AppUpdateInfo(
+        version: '9.9.9',
+        buildNumber: 999,
+        downloadUrl: 'https://playcash-app.web.app/downloads/playcash-latest.apk',
+        releaseNotes: '필수 보안 업데이트',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: ElevatedButton(
+                onPressed: () => AppUpdateService.showForceUpdateDialog(
+                  context,
+                  info,
+                  onLaunchDownload: (uri) async {
+                    launchedUri = uri;
+                    return true;
+                  },
+                ),
+                child: const Text('열기'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('열기'));
+      await tester.pumpAndSettle();
+
+      // '나중에' 버튼 없음, '업데이트 받기' 버튼만 존재
+      expect(find.text('나중에'), findsNothing);
+      expect(find.text('업데이트 받기'), findsOneWidget);
+
+      // 바깥 배경(배리어) 터치 시 닫히지 않음
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      expect(find.text('업데이트 받기'), findsOneWidget);
+
+      // 뒤로가기(maybePop) 시도 시에도 닫히지 않음
+      final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+      await navigator.maybePop();
+      await tester.pumpAndSettle();
+      expect(find.text('업데이트 받기'), findsOneWidget);
+
+      // 업데이트 받기 탭 시 다운로드 URL만 실행하고 팝업은 유지
+      await tester.tap(find.text('업데이트 받기'));
+      await tester.pumpAndSettle();
+      expect(
+        launchedUri?.toString(),
+        'https://playcash-app.web.app/downloads/playcash-latest.apk',
+      );
+      expect(find.text('업데이트 받기'), findsOneWidget);
     });
   });
 }

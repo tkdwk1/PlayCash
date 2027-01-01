@@ -1,6 +1,6 @@
 {
-  "version": "0.1.16",
-  "buildNumber": 23,
-  "downloadUrl": "https://playcash-app.web.app/downloads/playcash-latest.apk?v=23",
-  "releaseNotes": "v0.1.16: 앱 설정 내 푸시 알림·알람 팝업·진동 알람 제어 기능 추가"
+  "version": "0.1.17",
+  "buildNumber": 24,
+  "downloadUrl": "https://playcash-app.web.app/downloads/playcash-latest.apk?v=24",
+  "releaseNotes": "v0.1.17: 신규 버전 출시 시 필수 업데이트(나중에 버튼 제거·미설치 시 이용 불가) 적용"
 }
