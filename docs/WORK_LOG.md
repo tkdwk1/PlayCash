@@ -719,3 +719,4 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
 - **전용 정식 릴리즈 서명 키 고정 적용 (`v0.1.18+25`, `android/app/build.gradle.kts`, `android/key.properties.example`)**:
   - PC별 `debug.keystore` 불일치로 인한 APK 덮어쓰기 업데이트 호환 불가 문제를 원천 차단하기 위해 전용 2048-bit RSA 키스토어(`android/app/upload-keystore.jks`, alias `playcash`)를 생성하고 `release` 서명에 고정 연결.
   - `key.properties` / 환경변수(`PLAYCASH_*`) 미설정 상태에서 `Release` 빌드 실행 시 `GradleException`으로 즉시 차단해 서명 불일치 재발을 영구 방지.
+  - `v0.1.18` APK를 GitHub Releases(`tkdwk1/PlayCash/releases/tag/v0.1.18`)에 업로드하고 `public/downloads/latest.json`을 GitHub Release 다운로드 URL로 복원해 Firebase Hosting 대역폭 소모 제거.
