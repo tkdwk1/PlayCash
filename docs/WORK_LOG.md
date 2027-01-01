@@ -715,3 +715,7 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
 - **필수 강제 업데이트 팝업 적용 (`v0.1.17+24`, `lib/services/app_update_service.dart`, `test/app_update_service_test.dart`)**:
   - 업데이트 안내 팝업에서 `나중에` 버튼을 제거하고 `barrierDismissible: false` 및 `PopScope(canPop: false)`를 적용해 뒤로가기·바깥 터치를 전면 차단.
   - `업데이트 받기` 클릭 시에도 팝업을 닫지 않고 유지하여 최신 APK를 설치하기 전에는 구버전 앱을 이용할 수 없도록 강제.
+
+- **전용 정식 릴리즈 서명 키 고정 적용 (`v0.1.18+25`, `android/app/build.gradle.kts`, `android/key.properties.example`)**:
+  - PC별 `debug.keystore` 불일치로 인한 APK 덮어쓰기 업데이트 호환 불가 문제를 원천 차단하기 위해 전용 2048-bit RSA 키스토어(`android/app/upload-keystore.jks`, alias `playcash`)를 생성하고 `release` 서명에 고정 연결.
+  - `key.properties` / 환경변수(`PLAYCASH_*`) 미설정 상태에서 `Release` 빌드 실행 시 `GradleException`으로 즉시 차단해 서명 불일치 재발을 영구 방지.

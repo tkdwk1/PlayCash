@@ -1,6 +1,6 @@
 {
-  "version": "0.1.17",
-  "buildNumber": 24,
-  "downloadUrl": "https://playcash-app.web.app/downloads/playcash-latest.apk?v=24",
-  "releaseNotes": "v0.1.17: 신규 버전 출시 시 필수 업데이트(나중에 버튼 제거·미설치 시 이용 불가) 적용"
+  "version": "0.1.18",
+  "buildNumber": 25,
+  "downloadUrl": "https://playcash-app.web.app/downloads/playcash-latest.apk?v=25",
+  "releaseNotes": "v0.1.18: 전용 정식 릴리즈 서명 키(upload-keystore.jks) 고정 적용으로 향후 모든 업데이트 호환성 보장"
 }

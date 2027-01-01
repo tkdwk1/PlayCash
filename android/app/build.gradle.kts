@@ -1,3 +1,6 @@
+import java.io.FileInputStream
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // START: FlutterFire Configuration
@@ -46,11 +49,58 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        create("release") {
+            val keystoreProperties = Properties()
+            val keystorePropertiesFile = rootProject.file("key.properties")
+            if (keystorePropertiesFile.exists()) {
+                FileInputStream(keystorePropertiesFile).use { keystoreProperties.load(it) }
+            }
+
+            val resolvedStoreFile =
+                System.getenv("PLAYCASH_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+                    ?: keystoreProperties.getProperty("storeFile")
+            val resolvedStorePassword =
+                System.getenv("PLAYCASH_STORE_PASSWORD")?.takeIf { it.isNotBlank() }
+                    ?: keystoreProperties.getProperty("storePassword")
+            val resolvedKeyAlias =
+                System.getenv("PLAYCASH_KEY_ALIAS")?.takeIf { it.isNotBlank() }
+                    ?: keystoreProperties.getProperty("keyAlias")
+            val resolvedKeyPassword =
+                System.getenv("PLAYCASH_KEY_PASSWORD")?.takeIf { it.isNotBlank() }
+                    ?: keystoreProperties.getProperty("keyPassword")
+
+            if (!resolvedStoreFile.isNullOrBlank()) {
+                storeFile = file(resolvedStoreFile)
+            }
+            storePassword = resolvedStorePassword
+            keyAlias = resolvedKeyAlias
+            keyPassword = resolvedKeyPassword
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            val releaseSigning = signingConfigs.getByName("release")
+            val hasReleaseKey = releaseSigning.storeFile?.exists() == true &&
+                !releaseSigning.storePassword.isNullOrBlank() &&
+                !releaseSigning.keyAlias.isNullOrBlank() &&
+                !releaseSigning.keyPassword.isNullOrBlank()
+
+            val isReleaseTask = gradle.startParameter.taskNames.any {
+                it.contains("Release", ignoreCase = true)
+            }
+            if (!hasReleaseKey && isReleaseTask) {
+                throw GradleException(
+                    "Release signing config is missing! Copy android/app/upload-keystore.jks and android/key.properties (see android/key.properties.example) so all APKs share the same signature."
+                )
+            }
+
+            signingConfig = if (hasReleaseKey) {
+                releaseSigning
+            } else {
+                signingConfigs.getByName("debug")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
