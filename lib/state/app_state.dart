@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -620,6 +621,70 @@ class AppState extends ChangeNotifier {
     } catch (_) {}
   }
 
+  // ── 앱 알림 설정 (푸시 알림 · 알람 팝업 · 진동 알람) ──
+  bool pushEnabled = true;
+  bool alarmPopupEnabled = true;
+  bool alarmVibrationEnabled = true;
+
+  Future<void> setPushEnabled(bool value) async {
+    if (pushEnabled == value) return;
+    pushEnabled = value;
+    await _saveAndSyncNotificationSettings(
+      prefKey: _prefPushEnabled,
+      prefValue: value,
+    );
+  }
+
+  Future<void> setAlarmPopupEnabled(bool value) async {
+    if (alarmPopupEnabled == value) return;
+    alarmPopupEnabled = value;
+    await _saveAndSyncNotificationSettings(
+      prefKey: _prefAlarmPopupEnabled,
+      prefValue: value,
+    );
+  }
+
+  Future<void> setAlarmVibrationEnabled(bool value) async {
+    if (alarmVibrationEnabled == value) return;
+    alarmVibrationEnabled = value;
+    if (value) {
+      unawaited(triggerAlarmHaptic());
+    }
+    await _saveAndSyncNotificationSettings(
+      prefKey: _prefAlarmVibrationEnabled,
+      prefValue: value,
+    );
+  }
+
+  Future<void> _saveAndSyncNotificationSettings({
+    required String prefKey,
+    required bool prefValue,
+  }) async {
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(prefKey, prefValue);
+    } catch (_) {}
+    if (!boxRewardService.isMock) {
+      unawaited(FcmService.ensureAndroidChannels());
+      unawaited(
+        FcmService.syncNotificationSettingsToCloud(
+          pushEnabled: pushEnabled,
+          popupEnabled: alarmPopupEnabled,
+          vibrationEnabled: alarmVibrationEnabled,
+        ),
+      );
+    }
+  }
+
+  /// 진동 알람 설정이 켜져 있을 때만 가벼운 기기 진동/햅틱 피드백 실행
+  Future<void> triggerAlarmHaptic() async {
+    if (!alarmVibrationEnabled) return;
+    try {
+      await HapticFeedback.mediumImpact();
+    } catch (_) {}
+  }
+
   // ── 스토어 ──
   final List<ExchangeOrder> orders = [];
 
@@ -628,6 +693,9 @@ class AppState extends ChangeNotifier {
   // ════════════════════════════════════════
 
   static const _prefDarkMode = 'playcash_dark_mode';
+  static const _prefPushEnabled = 'playcash_push_enabled';
+  static const _prefAlarmPopupEnabled = 'playcash_alarm_popup_enabled';
+  static const _prefAlarmVibrationEnabled = 'playcash_alarm_vibration_enabled';
   static const prefSaveId = 'playcash_save_id';
   static const prefSavedLoginId = 'playcash_saved_login_id';
   static const prefAutoLogin = 'playcash_auto_login';
@@ -1323,6 +1391,9 @@ class AppState extends ChangeNotifier {
       final prefs = await SharedPreferences.getInstance();
       isDarkMode = prefs.getBool(_prefDarkMode) ?? false;
       AppColors.setDarkMode(isDarkMode);
+      pushEnabled = prefs.getBool(_prefPushEnabled) ?? true;
+      alarmPopupEnabled = prefs.getBool(_prefAlarmPopupEnabled) ?? true;
+      alarmVibrationEnabled = prefs.getBool(_prefAlarmVibrationEnabled) ?? true;
 
       var hasFirebaseApp = false;
       try {
@@ -1579,6 +1650,9 @@ class AppState extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool(_prefDarkMode, isDarkMode);
+      await prefs.setBool(_prefPushEnabled, pushEnabled);
+      await prefs.setBool(_prefAlarmPopupEnabled, alarmPopupEnabled);
+      await prefs.setBool(_prefAlarmVibrationEnabled, alarmVibrationEnabled);
       await prefs.setBool(_prefPhoneVerified, phoneVerified);
       if (userName != null) await prefs.setString(_prefUserName, userName!);
       if (phone != null) await prefs.setString(_prefPhone, phone!);
@@ -4005,6 +4079,9 @@ class AppState extends ChangeNotifier {
       final prefs = await SharedPreferences.getInstance();
       await prefs.clear();
       await prefs.setBool(_prefDarkMode, isDarkMode);
+      await prefs.setBool(_prefPushEnabled, pushEnabled);
+      await prefs.setBool(_prefAlarmPopupEnabled, alarmPopupEnabled);
+      await prefs.setBool(_prefAlarmVibrationEnabled, alarmVibrationEnabled);
     } catch (_) {}
 
     notifyListeners();
@@ -4090,6 +4167,9 @@ class AppState extends ChangeNotifier {
       final prefs = await SharedPreferences.getInstance();
       await prefs.clear();
       await prefs.setBool(_prefDarkMode, isDarkMode);
+      await prefs.setBool(_prefPushEnabled, pushEnabled);
+      await prefs.setBool(_prefAlarmPopupEnabled, alarmPopupEnabled);
+      await prefs.setBool(_prefAlarmVibrationEnabled, alarmVibrationEnabled);
     } catch (_) {}
 
     notifyListeners();

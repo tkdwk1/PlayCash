@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../config/economy.dart';
 import '../data/legal_content.dart';
 import '../models/models.dart';
+import '../services/fcm_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../utils/format.dart';
@@ -76,26 +77,130 @@ class ProfileScreen extends StatelessWidget {
               ),
             ),
           ),
-          const SectionTitle('화면 설정'),
+          const SectionTitle('앱 설정'),
           Card(
             clipBehavior: Clip.antiAlias,
-            child: SwitchListTile(
-              secondary: Icon(
-                s.isDarkMode ? Icons.dark_mode_rounded : Icons.light_mode_rounded,
-                color: s.isDarkMode ? AppColors.purple : AppColors.orange,
-              ),
-              title: const Text(
-                '다크 모드',
-                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
-              ),
-              subtitle: Text(
-                s.isDarkMode
-                    ? '어두운 다크 네이비 테마 사용 중'
-                    : '밝은 화이트 모드(기본) 사용 중',
-                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-              ),
-              value: s.isDarkMode,
-              onChanged: (v) => s.setDarkMode(v),
+            child: Column(
+              children: [
+                SwitchListTile(
+                  secondary: Icon(
+                    s.isDarkMode ? Icons.dark_mode_rounded : Icons.light_mode_rounded,
+                    color: s.isDarkMode ? AppColors.purple : AppColors.orange,
+                  ),
+                  title: const Text(
+                    '다크 모드',
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                  ),
+                  subtitle: Text(
+                    s.isDarkMode
+                        ? '어두운 다크 네이비 테마 사용 중'
+                        : '밝은 화이트 모드(기본) 사용 중',
+                    style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                  ),
+                  value: s.isDarkMode,
+                  onChanged: (v) => s.setDarkMode(v),
+                ),
+                Divider(height: 1, indent: 16, endIndent: 16, color: AppColors.border),
+                SwitchListTile(
+                  secondary: Icon(
+                    s.pushEnabled
+                        ? Icons.notifications_active_rounded
+                        : Icons.notifications_off_outlined,
+                    color: s.pushEnabled ? AppColors.teal : AppColors.textSecondary,
+                  ),
+                  title: const Text(
+                    '푸시 알림',
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                  ),
+                  subtitle: Text(
+                    s.pushEnabled
+                        ? '매치 정산 · 보급상자 · 상품권 발급 알림 수신 중'
+                        : '모든 푸시 알림이 꺼져 있습니다',
+                    style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                  ),
+                  value: s.pushEnabled,
+                  onChanged: (v) => s.setPushEnabled(v),
+                ),
+                Divider(height: 1, indent: 16, endIndent: 16, color: AppColors.border),
+                SwitchListTile(
+                  secondary: Icon(
+                    s.alarmPopupEnabled
+                        ? Icons.mark_chat_unread_outlined
+                        : Icons.notifications_paused_outlined,
+                    color: (s.pushEnabled && s.alarmPopupEnabled)
+                        ? AppColors.blue
+                        : AppColors.textSecondary,
+                  ),
+                  title: const Text(
+                    '알람 팝업',
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                  ),
+                  subtitle: Text(
+                    !s.pushEnabled
+                        ? '푸시 알림이 꺼져 있어 비활성화됨'
+                        : (s.alarmPopupEnabled
+                            ? '앱 내 상단 팝업 및 헤드업 알림 표시'
+                            : '상단 팝업 없이 조용히 알림만 저장'),
+                    style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                  ),
+                  value: s.alarmPopupEnabled,
+                  onChanged: s.pushEnabled ? (v) => s.setAlarmPopupEnabled(v) : null,
+                ),
+                Divider(height: 1, indent: 16, endIndent: 16, color: AppColors.border),
+                SwitchListTile(
+                  secondary: Icon(
+                    s.alarmVibrationEnabled
+                        ? Icons.vibration_rounded
+                        : Icons.smartphone_rounded,
+                    color: (s.pushEnabled && s.alarmVibrationEnabled)
+                        ? AppColors.gold
+                        : AppColors.textSecondary,
+                  ),
+                  title: const Text(
+                    '진동 알람',
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                  ),
+                  subtitle: Text(
+                    !s.pushEnabled
+                        ? '푸시 알림이 꺼져 있어 비활성화됨'
+                        : (s.alarmVibrationEnabled
+                            ? '알림 수신 시 진동 울림 사용 중'
+                            : '진동 알람 꺼짐 (무진동)'),
+                    style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                  ),
+                  value: s.alarmVibrationEnabled,
+                  onChanged:
+                      s.pushEnabled ? (v) => s.setAlarmVibrationEnabled(v) : null,
+                ),
+                Divider(height: 1, indent: 16, endIndent: 16, color: AppColors.border),
+                ListTile(
+                  leading: Icon(Icons.campaign_outlined, color: AppColors.purple),
+                  title: const Text(
+                    '알림 미리보기',
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                  ),
+                  subtitle: Text(
+                    '현재 알람 팝업·진동 설정으로 테스트 알림 확인',
+                    style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                  ),
+                  trailing: Icon(Icons.chevron_right, color: AppColors.textSecondary),
+                  onTap: () {
+                    if (!s.pushEnabled) {
+                      showSnack(context, '🔕 푸시 알림이 꺼져 있어 테스트 알림이 표시되지 않습니다.');
+                      return;
+                    }
+                    FcmService.emitTestAlarm();
+                    if (!s.alarmPopupEnabled) {
+                      showSnack(
+                        context,
+                        s.alarmVibrationEnabled
+                            ? '📳 알람 팝업 꺼짐 · 진동 알람만 실행되었어요.'
+                            : '🔕 알람 팝업과 진동이 모두 꺼져 있습니다.',
+                      );
+                    }
+                  },
+                ),
+              ],
             ),
           ),
           const SectionTitle('연결된 계정 (배틀그라운드 집중)'),

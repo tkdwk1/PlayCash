@@ -1,6 +1,6 @@
 {
-  "version": "0.1.15",
-  "buildNumber": 22,
-  "downloadUrl": "https://github.com/tkdwk1/PlayCash/releases/download/v0.1.15/playcash-latest.apk",
-  "releaseNotes": "v0.1.15: 보급상자 착지 후 낙하산 분리·빨간 연막(2.8초) 및 빠른 포인트 카운트업 적용"
+  "version": "0.1.16",
+  "buildNumber": 23,
+  "downloadUrl": "https://playcash-app.web.app/downloads/playcash-latest.apk?v=23",
+  "releaseNotes": "v0.1.16: 앱 설정 내 푸시 알림·알람 팝업·진동 알람 제어 기능 추가"
 }

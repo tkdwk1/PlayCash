@@ -700,3 +700,14 @@ powershell -NoProfile -File tool/roadmap.ps1                   # 진행률 및 d
 - **어드민 상품권 교환 검수 항목 탭 → 신청자 즉시 조회 (`admin_screen.dart`)**: 교환 검수 카드에 `신청자 조회 >` 링크 및 카드 탭 이벤트를 연결해 항목을 누르면 해당 신청자 UID로 즉시 유저 조회(전적·어뷰징·제재·원장 이력)를 실행하고 조회 카드로 부드럽게 스크롤되도록 개선.
 
 - **어드민 유저 조회 시 개인별 추정 광고 수익·순수익 표시 (`functions/index.js`, `admin_service.dart`, `admin_screen.dart`)**: `recordDailyEconomyMetric` 실행 시 `users/{uid}.revenueStats`에 유저별 추정 광고수익·누적 지급액·광고 시청 횟수를 누적 기록하고, `adminLookupUser`에서 기존 이벤트(`analytics_events`) 보완 집계를 포함해 `estimatedAdRevenueKrw`·`totalPointsAwarded`·`netMarginKrw`를 반환. `AdminScreen` 유저 조회 카드에 **`이 유저 추정 수익 현황`**(추정 광고수익·누적 지급액·추정 순수익·광고 유형별 횟수) 표시.
+
+### 2027-01-01: 앱 설정 내 알람 설정(푸시 알림 · 알람 팝업 · 진동 알람) 추가
+- **알림 상태 관리 & 영구 보존 (`lib/state/app_state.dart`, `lib/services/fcm_service.dart`)**:
+  - `pushEnabled`, `alarmPopupEnabled`, `alarmVibrationEnabled` 상태 및 `SharedPreferences` 저장/복원(로그아웃·탈퇴 후에도 기기 설정 유지)과 Firestore `users/{uid}.notificationSettings` 클라우드 동기화 추가.
+  - `FcmService.notificationChannelId()` 및 `emitTestAlarm()`, `triggerAlarmHaptic()` 신설.
+- **Android 알림 채널 분리 & 서버 푸시 반영 (`android/.../MainActivity.kt`, `functions/index.js`)**:
+  - Android 8+ `NotificationChannel` 4종(`playcash_rewards_pv`, `playcash_rewards_p`, `playcash_rewards_v`, `playcash_rewards_silent`) 등록으로 OS 백그라운드 알림에서도 알람 팝업(중요도 HIGH/DEFAULT/LOW)과 진동 on/off가 실제 반영되도록 구현.
+  - `functions/index.js` `sendPushSafe`가 `users/{uid}.notificationSettings`를 읽어 푸시 OFF 시 발송 생략, 알람 팝업/진동 설정에 맞는 `channelId`·`priority`로 전송하도록 보강.
+- **포그라운드 상단 알람 배너 & 앱 설정 UI (`lib/main.dart`, `lib/screens/profile_screen.dart`, `test/notification_settings_test.dart`)**:
+  - `_RootState`에서 `FcmService.onInAppAlarm`을 구독해 `푸시 알림`·`알람 팝업`·`진동 알람` 설정에 맞춰 상단 오버레이 팝업(4초 자동 닫힘·스와이프/X 닫기) 및 진동 피드백을 실행하도록 구현.
+  - `ProfileScreen`의 `화면 설정`을 **`앱 설정`**으로 통합해 `다크 모드`, `푸시 알림`, `알람 팝업`, `진동 알람`, `알림 미리보기` 제공 및 `notification_settings_test.dart` 단위/위젯 테스트 추가.

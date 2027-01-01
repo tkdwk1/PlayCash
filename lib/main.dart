@@ -203,6 +203,147 @@ class _Root extends StatefulWidget {
 
 class _RootState extends State<_Root> {
   bool _updateChecked = false;
+  StreamSubscription<InAppAlarmMessage>? _alarmSub;
+  OverlayEntry? _alarmOverlay;
+  Timer? _alarmDismissTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _alarmSub = FcmService.onInAppAlarm.listen(_handleInAppAlarm);
+  }
+
+  @override
+  void dispose() {
+    _alarmSub?.cancel();
+    _removeAlarmOverlay();
+    super.dispose();
+  }
+
+  void _removeAlarmOverlay() {
+    _alarmDismissTimer?.cancel();
+    _alarmDismissTimer = null;
+    _alarmOverlay?.remove();
+    _alarmOverlay = null;
+  }
+
+  void _handleInAppAlarm(InAppAlarmMessage msg) {
+    if (!mounted) return;
+    final s = AppScope.read(context);
+    if (!s.pushEnabled) return;
+
+    if (s.alarmVibrationEnabled) {
+      unawaited(s.triggerAlarmHaptic());
+    }
+
+    if (!s.alarmPopupEnabled) return;
+    _showInAppAlarmBanner(msg);
+  }
+
+  void _showInAppAlarmBanner(InAppAlarmMessage msg) {
+    final overlay = Overlay.maybeOf(context);
+    if (overlay == null) return;
+    _removeAlarmOverlay();
+
+    late final OverlayEntry entry;
+    entry = OverlayEntry(
+      builder: (ctx) {
+        final topPad = MediaQuery.of(ctx).padding.top + 8;
+        return Positioned(
+          top: topPad,
+          left: 14,
+          right: 14,
+          child: Material(
+            color: Colors.transparent,
+            child: Dismissible(
+              key: ValueKey('alarm_${msg.title}_${msg.body}'),
+              direction: DismissDirection.up,
+              onDismissed: (_) => _removeAlarmOverlay(),
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: AppColors.gold.withValues(alpha: 0.45),
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.18),
+                      blurRadius: 16,
+                      offset: const Offset(0, 6),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: AppColors.gold.withValues(alpha: 0.16),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        Icons.notifications_active_rounded,
+                        color: AppColors.gold,
+                        size: 20,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            msg.title,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 13.5,
+                              color: AppColors.textPrimary,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          if (msg.body.isNotEmpty) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              msg.body,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppColors.textSecondary,
+                              ),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      onPressed: _removeAlarmOverlay,
+                      icon: Icon(
+                        Icons.close_rounded,
+                        size: 18,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+
+    _alarmOverlay = entry;
+    overlay.insert(entry);
+    _alarmDismissTimer = Timer(const Duration(seconds: 4), _removeAlarmOverlay);
+  }
 
   @override
   void didChangeDependencies() {

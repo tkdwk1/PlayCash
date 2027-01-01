@@ -26,19 +26,39 @@ function getPubgBaseUrl(platform) {
   return `https://api.pubg.com/shards/${shard}`;
 }
 
+function resolveNotificationChannel(settings = {}) {
+  const popup = settings.alarmPopupEnabled !== false;
+  const vibration = settings.alarmVibrationEnabled !== false;
+  if (popup && vibration) return { channelId: "playcash_rewards_pv", priority: "high" };
+  if (popup && !vibration) return { channelId: "playcash_rewards_p", priority: "high" };
+  if (!popup && vibration) return { channelId: "playcash_rewards_v", priority: "normal" };
+  return { channelId: "playcash_rewards_silent", priority: "normal" };
+}
+
 /**
- * P1-11: 안전한 FCM 푸시 발송 (유효하지 않은 토큰이면 user 문서에서 정리)
+ * P1-11: 안전한 FCM 푸시 발송 (알림 설정 반영 + 유효하지 않은 토큰이면 user 문서에서 정리)
  */
 async function sendPushSafe(userRef, token, { title, body, data = {} }) {
   if (!token) return;
   try {
+    let settings = {};
+    try {
+      const userSnap = await userRef.get();
+      settings = userSnap.exists ? userSnap.data()?.notificationSettings || {} : {};
+    } catch (_) {}
+
+    if (settings.pushEnabled === false) {
+      return;
+    }
+    const { channelId, priority } = resolveNotificationChannel(settings);
+
     await admin.messaging().send({
       token,
       notification: { title, body },
       data,
       android: {
-        priority: "high",
-        notification: { channelId: "playcash_rewards" },
+        priority,
+        notification: { channelId },
       },
     });
   } catch (err) {

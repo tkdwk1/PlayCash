@@ -481,10 +481,10 @@ void main() {
     // 내 정보(프로필) 탭으로 이동해 다크 모드 스위치 확인 및 토글
     await tester.tap(find.text('내 정보'));
     await tester.pumpAndSettle();
-    expect(find.text('화면 설정'), findsOneWidget);
+    expect(find.text('앱 설정'), findsOneWidget);
     expect(find.text('다크 모드'), findsOneWidget);
 
-    await tester.tap(find.byType(Switch));
+    await tester.tap(find.widgetWithText(SwitchListTile, '다크 모드'));
     await tester.pumpAndSettle();
 
     expect(state.isDarkMode, isTrue);
@@ -493,7 +493,7 @@ void main() {
     expect(darkApp.theme?.brightness, Brightness.dark);
 
     // 다시 화이트 모드로 원복
-    await tester.tap(find.byType(Switch));
+    await tester.tap(find.widgetWithText(SwitchListTile, '다크 모드'));
     await tester.pumpAndSettle();
     expect(state.isDarkMode, isFalse);
     expect(AppColors.isDark, isFalse);
